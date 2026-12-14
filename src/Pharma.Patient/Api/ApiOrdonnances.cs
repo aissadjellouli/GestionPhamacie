@@ -10,7 +10,7 @@ public sealed record CreationOrdonnanceDto(List<ChoixOrdonnanceDto>? Choix, int?
 
 public sealed record ChoixOrdonnanceDto(string? OfficineId, int Ordre, int Taille, int Morceaux);
 
-public sealed record VersionTexteDto(string? Type, string? Version);
+public sealed record VersionTexteDto(string? Type, string? Version, string? Langue = null, string? Empreinte = null);
 
 /// <summary>Corps de POST /ordonnances/{id}/renvoyer : taille de la nouvelle enveloppe et nombre de morceaux (même officine que le refus).</summary>
 public sealed record RenvoiOrdonnanceDto(int Taille, int Morceaux, int? NbPages);
@@ -50,7 +50,7 @@ public static partial class ApiOrdonnances
             ApiPatient.AvecSession(ctx, sessions, o, ct, async s =>
             {
                 var r = await service.CreerAsync(s, new DemandeEnvoi(dto.Choix?.Select(c => new ChoixDemande(c.OfficineId, c.Ordre, c.Taille, c.Morceaux)).ToList(), dto.NbPages,
-                    dto.Consentements?.Select(v => new VersionAcceptee(v.Type, v.Version)).ToList()), ct);
+                    dto.Consentements?.Select(v => new VersionAcceptee(v.Type, v.Version, v.Langue, v.Empreinte)).ToList()), ct);
                 return r.Succes ? ApiPatient.Json(202, r.Valeur) : ApiPatient.Erreur(ctx, r.Erreur!, o);
             }));
 

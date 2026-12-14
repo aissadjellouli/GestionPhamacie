@@ -47,7 +47,7 @@ public sealed partial class ServiceOrdonnances(DepotPatient depot, DepotOrdonnan
     {
         if (!int.TryParse(commune, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) || id <= 0)
             return Resultat<IReadOnlyList<OfficineListeDto>>.Echec(400, "parametres");
-        var liste = await dep.OfficinesDeLaCommuneAsync(id, OfficinesMax, ct);
+        var liste = await dep.OfficinesDeLaCommuneAsync(id, OfficinesMax, RotationNeutre.JourAlgerie(horloge.GetUtcNow()), ct);
         return Resultat<IReadOnlyList<OfficineListeDto>>.Ok(liste.Select(o => new OfficineListeDto(o.Id, o.Nom, o.Adresse, new CommuneDto(o.CommuneNom, o.CommuneNomAr, o.CommuneId),
             new WilayaDto(o.WilayaCode, o.WilayaNom, o.WilayaNomAr), o.ClePublique)).ToList());
     }
@@ -55,7 +55,7 @@ public sealed partial class ServiceOrdonnances(DepotPatient depot, DepotOrdonnan
     /// <summary>Contenu détaillé de la vue (vide tant que le central n'a rien envoyé : « {} » en base).</summary>
     private static ContenuVue Contenu(LigneVue? vue)
     {
-        var c = vue is null ? null : JsonSerializer.Deserialize<ContenuVue>(vue.Contenu, JsonRelais.Options);
+        var c = vue is null ? null : JsonSerializer.Deserialize<ContenuVue>(vue.Contenu, JsonRelais.OptionsVueEnregistree);
         return new ContenuVue(c?.Reservations ?? [], c?.Manquants ?? [], c?.Proposition);
     }
 
@@ -133,8 +133,9 @@ public sealed partial class ServiceOrdonnances(DepotPatient depot, DepotOrdonnan
         {
             if (versions?.FirstOrDefault(x => x.Type == type) is not { } v) continue;
             if (v.Version != courante) return new Refus(422, "version_obsolete");
+            if (TextesConsentement.Controler(type, v.Langue, s.Langue, v.Empreinte, out var langue) is { } refus) return refus;
             var existants = await depot.ConsentementsAsync(s.CompteId, ct);
-            if (!existants.Any(c => c.Type == type && c.Version == courante)) await depot.DonnerConsentementAsync(s.CompteId, type, courante, horloge.GetUtcNow(), ct);
+            if (!existants.Any(c => c.Type == type && c.Version == courante)) await depot.DonnerConsentementAsync(s.CompteId, type, courante, langue, horloge.GetUtcNow(), ct);
         }
         return await consentements.PeutEnvoyerOrdonnanceAsync(s, ct) ? null : new Refus(422, "consentement_requis");
     }
@@ -232,7 +233,7 @@ public sealed partial class ServiceOrdonnances(DepotPatient depot, DepotOrdonnan
             Math.Max(0, options.Ordonnances.RenvoisMax - o.RenvoiRang), o.RenvoiDe,
             choix.Select(c => new ChoixDto(c.Ordre, Vers(c.OfficineId, officines))).ToList(),
             contenu.Reservations.Select(r => new ReservationDto(Vers(r.OfficineId, officines), r.Rang, r.Code, Textes.HeureAlgerie(r.LimiteLe),
-                r.Lignes.Select(l => new LigneReservationDto(l.Nom, l.Quantite, l.Prix)).ToList())).ToList(),
+                r.Lignes.Select(l => new LigneReservationDto(l.Nom, l.Quantite)).ToList())).ToList(),
             contenu.Manquants,
             contenu.Proposition is { } pr ? new PropositionDto(Vers(pr.OfficineId, officines), pr.HorsWilaya, Textes.HeureAlgerie(pr.ExpireLe), pr.Origine, vue!.PropositionRepondueLe is not null) : null,
             (vue?.Ajouts ?? []).Select(a => Vers(a, officines)).ToList(),
@@ -253,6 +254,7 @@ public sealed partial class ServiceOrdonnances(DepotPatient depot, DepotOrdonnan
         {
             var o = await dep.OrdonnanceDuCompteAsync(id, s.CompteId, ct, tx, verrou: true);
             if (o is null) return Resultat<bool>.Echec(404, "introuvable");
+            await Carnet.NoterAsync(tx, Carnet.Origines.Patient, Carnet.Motifs.AnnulationPatient, ct);
             if (o.Statut == "en_envoi")
             {
                 await dep.SupprimerOrdonnanceAsync(tx, id, ct);   // le central ne l'a jamais vue : aucune trace

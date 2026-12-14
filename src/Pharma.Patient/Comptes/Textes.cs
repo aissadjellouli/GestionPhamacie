@@ -18,10 +18,7 @@ public static class Textes
     private static string Choisir(string langue, string fr, string ar, string en) => langue switch { "ar" => ar, "en" => en, _ => fr };
 
     /// <summary>Avertissement avant l'envoi d'une ordonnance (plan T3).</summary>
-    public static string Avertissement(string langue) => Choisir(langue,
-        "Les ordonnances avec psychotrope ne sont pas traitées par Qarib.",
-        "الوصفات الطبية التي تحتوي على مؤثرات عقلية لا تعالجها قريب.",
-        "Prescriptions containing psychotropic drugs are not handled by Qarib.");
+    public static string Avertissement(string langue) => TextesConsentement.Texte(TypesConsentement.Avertissement, TextesConsentement.LangueConnue(langue) ? langue : "fr");
 
     public static string CaseJAiCompris(string langue) => Choisir(langue, "J'ai compris", "لقد فهمت", "I understand");
 

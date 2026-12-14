@@ -48,6 +48,7 @@ public sealed class OptionsVitrine
         if (!developpement && string.IsNullOrWhiteSpace(Dossier)) e.Add("Vitrine:Dossier est obligatoire hors développement.");
         if (Ingestion.Port is < 0 or > 65535) e.Add("Vitrine:Ingestion:Port hors bornes.");
         if (Public.Port is < 0 or > 65535) e.Add("Vitrine:Public:Port hors bornes.");
+        if (Public.HttpsDeveloppement && !developpement) e.Add("Vitrine:Public:HttpsDeveloppement est réservé au développement (en production, TLS est terminé par le proxy inverse).");
         if (PatientEssai is { Length: > 0 } essai && essai is not ("simule" or "reel")) e.Add("Vitrine:PatientEssai : « simule » ou « reel » seulement (vide : fichier livré).");
         else if (PatientEssai.Length > 0 && !developpement) e.Add("Vitrine:PatientEssai est réservé au développement.");
         if (PatientEssai == "reel" && !(Uri.TryCreate(PatientEssaiAdresse, UriKind.Absolute, out var u) && u.IsLoopback && u.Scheme == Uri.UriSchemeHttp))
@@ -121,6 +122,11 @@ public sealed class OptionsPublic
 
     /// <summary>Adresse publique (ex. https://qarib.dz) pour le champ « type » des ProblemDetails ; vide : chemin relatif « /erreurs/… ».</summary>
     public string UrlPublique { get; set; } = "";
+
+    /// <summary>Développement seulement : sert le port public en https avec le certificat de développement ASP.NET (« dotnet dev-certs https »),
+    /// pour essayer en local les liens en https (ex. Ecrans:AdresseDemande = https://localhost:5096/). Refusé hors développement : en
+    /// production, TLS est terminé par le proxy inverse.</summary>
+    public bool HttpsDeveloppement { get; set; }
 }
 
 /// <summary>Limites publiques (Q13), par adresse vue (IPv6 : préfixe /64).</summary>

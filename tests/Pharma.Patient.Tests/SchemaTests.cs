@@ -98,11 +98,13 @@ public class SchemaTests(FixtureBase fixture)
         Base.Executer("UPDATE appareil SET revoque_le = now() WHERE compte_id = @c", ("c", id));
         Base.Executer("INSERT INTO appareil (id, compte_id) VALUES (@a, @c)", ("a", Guid.NewGuid()), ("c", id));
 
-        Base.Executer("INSERT INTO consentement (compte_id, type, version) VALUES (@c, 'ordonnance', 'v1')", ("c", id));
-        Assert.Throws<PostgresException>(() => Base.Executer("INSERT INTO consentement (compte_id, type, version) VALUES (@c, 'ordonnance', 'v2')", ("c", id)));
-        Assert.Throws<PostgresException>(() => Base.Executer("INSERT INTO consentement (compte_id, type, version) VALUES (@c, 'autre', 'v1')", ("c", id)));
+        // Script 008 : un consentement exige un texte enregistré (type, version, langue)
+        Base.Executer("INSERT INTO texte_consentement (type, version, langue, texte, empreinte) VALUES ('ordonnance', 'v1', 'fr', 'Texte v1', repeat('0', 64)), ('ordonnance', 'v2', 'fr', 'Texte v2', repeat('0', 64)) ON CONFLICT DO NOTHING");
+        Base.Executer("INSERT INTO consentement (compte_id, type, version, langue) VALUES (@c, 'ordonnance', 'v1', 'fr')", ("c", id));
+        Assert.Throws<PostgresException>(() => Base.Executer("INSERT INTO consentement (compte_id, type, version, langue) VALUES (@c, 'ordonnance', 'v2', 'fr')", ("c", id)));
+        Assert.Throws<PostgresException>(() => Base.Executer("INSERT INTO consentement (compte_id, type, version, langue) VALUES (@c, 'autre', 'v1', 'fr')", ("c", id)));
         Base.Executer("UPDATE consentement SET retire_le = now() WHERE compte_id = @c", ("c", id));
-        Base.Executer("INSERT INTO consentement (compte_id, type, version) VALUES (@c, 'ordonnance', 'v2')", ("c", id));
+        Base.Executer("INSERT INTO consentement (compte_id, type, version, langue) VALUES (@c, 'ordonnance', 'v2', 'fr')", ("c", id));
         Base.Executer("DELETE FROM compte WHERE id = @id", ("id", id));   // cascade
         Assert.Equal(0L, Base.Scalaire<long>("SELECT count(*) FROM consentement WHERE compte_id = @c", ("c", id)));
         Assert.Equal(0L, Base.Scalaire<long>("SELECT count(*) FROM appareil WHERE compte_id = @c", ("c", id)));
@@ -159,7 +161,7 @@ public class SchemaTests(FixtureBase fixture)
     }
 
     [Fact]
-    public void L_init_est_la_suite_des_scripts_001_003_004_005_006_et_007()
+    public void L_init_est_la_suite_des_scripts_001_003_004_005_006_007_008_et_009()
     {
         // L'init du service patient est la suite des scripts, dans l'ordre (à régénérer à chaque nouveau script ; 002 réservé au lot Z)
         var init = File.ReadAllText(Path.Combine(Chemins.DossierPatient(), "..", "..", "init", "qarib", "01_schema_patient.sql"));
@@ -167,7 +169,9 @@ public class SchemaTests(FixtureBase fixture)
             + File.ReadAllText(Path.Combine(Chemins.DossierPatient(), "004_reservations_non_retirees.sql")) + "\n"
             + File.ReadAllText(Path.Combine(Chemins.DossierPatient(), "005_limites_envoi.sql"))
             + "\n" + File.ReadAllText(Path.Combine(Chemins.DossierPatient(), "006_interrupteur_envois.sql"))
-            + "\n" + File.ReadAllText(Path.Combine(Chemins.DossierPatient(), "007_demandes_tracodex.sql")), init);
+            + "\n" + File.ReadAllText(Path.Combine(Chemins.DossierPatient(), "007_demandes_tracodex.sql"))
+            + "\n" + File.ReadAllText(Path.Combine(Chemins.DossierPatient(), "008_consentements_empreinte_texte.sql"))
+            + "\n" + File.ReadAllText(Path.Combine(Chemins.DossierPatient(), "009_carnet_operations.sql")), init);
     }
 
     [Fact]

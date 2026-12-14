@@ -145,6 +145,11 @@ public class RelaisAuthentificationTests(FixtureBase fixture) : IClassFixture<Fi
         Assert.Equal((400, "format"), await Essayer("{\"format\":\"qarib-relais-v1\"}", E, "evenements"));
         Assert.Equal((400, "format"), await Essayer("{\"format\":\"qarib-relais-v1\",\"evenements\":[{\"type\":\"suspension\",\"id\":\"pas-un-guid\",\"pseudonyme\":\"x\"}]}", E, "evenements"));
         Assert.Equal((200, "ok"), await Essayer("{\"format\":\"qarib-relais-v1\",\"accuses\":[],\"limite\":5}", R, "releve"));
+        // Qarib ne donne jamais de prix (2026-12-13) : une ligne de réservation qui porte un « prix » est refusée en entier (membre inconnu)
+        var vue = AideRelais.Vue(Guid.NewGuid(), "reserve", 1, 1, reservations: [AideOrdonnances.Reservation(Guid.NewGuid().ToString("D"))]);
+        var lot = JsonSerializer.Serialize(new LotEvenementsV1("qarib-relais-v1", [new EvenementDossierV1(AideRelais.Id(), vue)]), JsonRelais.Options);
+        Assert.Contains("\"quantite\":2}", lot, StringComparison.Ordinal);
+        Assert.Equal((400, "format"), await Essayer(lot.Replace("\"quantite\":2}", "\"quantite\":2,\"prix\":100}", StringComparison.Ordinal), E, "evenements"));
     }
 
     [FactBase]

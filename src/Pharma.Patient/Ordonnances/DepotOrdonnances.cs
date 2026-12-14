@@ -101,10 +101,15 @@ public sealed class DepotOrdonnances(NpgsqlDataSource source)
         return liste;
     }
 
-    public async Task<IReadOnlyList<LigneOfficine>> OfficinesDeLaCommuneAsync(int communeId, int max, CancellationToken ct)
+    /// <summary>
+    /// Officines actives d'une commune, dans un ordre NEUTRE qui tourne chaque jour (empreinte de l'identifiant et du jour d'Algérie) : ni ordre alphabétique,
+    /// ni mise en avant, ni classement payé (décision du titulaire du 2026-12-13 : seul critère de classement de Qarib, la distance ; dans une même commune,
+    /// aucune n'est plus proche qu'une autre pour le service, qui ne connaît pas la position du patient).
+    /// </summary>
+    public async Task<IReadOnlyList<LigneOfficine>> OfficinesDeLaCommuneAsync(int communeId, int max, DateOnly jour, CancellationToken ct)
     {
-        await using var c = source.CreateCommand($"SELECT {ColonnesOfficine} FROM officine_adherente WHERE actif AND commune_id = @c ORDER BY nom, id LIMIT @n");
-        c.Parameters.AddRange(new[] { P("c", communeId), P("n", max) });
+        await using var c = source.CreateCommand($"SELECT {ColonnesOfficine} FROM officine_adherente WHERE actif AND commune_id = @c ORDER BY md5(id || ':' || @j), id LIMIT @n");
+        c.Parameters.AddRange(new[] { P("c", communeId), P("n", max), P("j", RotationNeutre.Jour(jour)) });
         await using var r = await c.ExecuteReaderAsync(ct);
         var liste = new List<LigneOfficine>();
         while (await r.ReadAsync(ct)) liste.Add(LireOfficine(r));
@@ -268,6 +273,8 @@ public sealed class DepotOrdonnances(NpgsqlDataSource source)
     /// <summary>L'envoi est terminé : l'ordonnance devient « complete », sa vue est créée (état « recu ») et l'élément de relève est posé.</summary>
     public async Task TerminerEnvoiAsync(Tx tx, Guid ordonnanceId, DateTimeOffset maintenant, string elementJson, CancellationToken ct)
     {
+        // Carnet (script 009) : dépôt par le patient, officines choisies en destinataires (écrit par la base)
+        await Carnet.NoterAsync(tx, Carnet.Origines.Patient, Carnet.Motifs.DepotOrdonnance, ct);
         await using (var c = Cmd("UPDATE ordonnance SET statut = 'complete', complete_le = @now WHERE id = @id", tx))
         {
             c.Parameters.AddRange(new[] { P("id", ordonnanceId), T("now", maintenant) });
@@ -435,6 +442,8 @@ public sealed class DepotOrdonnances(NpgsqlDataSource source)
     public async Task<int> AccuserAsync(Tx tx, IReadOnlyCollection<long> ids, DateTimeOffset maintenant, CancellationToken ct)
     {
         if (ids.Count == 0) return 0;
+        // Carnet (script 009) : transmission accusée par le central, photos et premières demandes effacées ici (écrit par la base)
+        await Carnet.NoterAsync(tx, Carnet.Origines.Relais, Carnet.Motifs.AccuseCentral, ct);
         var ordonnances = new List<Guid>();
         var demandes = new List<Guid>();
         var n = 0;

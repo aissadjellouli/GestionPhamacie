@@ -74,6 +74,8 @@ const message = (type, extra = {}) => etat.messages.unshift({ type, motif: null,
 
 /** Interrupteur de l'éditeur : toujours ouvert dans la simulation. */
 export async function envoisOuverts() { await attendre(20); return true; }
+/** Simulation : aucun texte servi ; l'écran montre ses propres textes (identiques à ceux du service) et n'envoie aucune empreinte. */
+export async function textesConsentement() { await attendre(10); return { textes: [] }; }
 
 export async function moi() {
   await attendre(60);
@@ -313,7 +315,7 @@ export async function recours() {
 const enCours = () => etat.dossiers.slice().reverse().find((x) => !TERMINES.includes(x.etat)) ?? null;
 const chezChoix = () => etat.dossiers.slice().reverse().find((x) => x.etat.startsWith('chez_choix_')) ?? null;
 
-const LIGNES = [{ nom: 'Produit d\'essai 1', quantite: 2, prix: 420 }, { nom: 'Produit d\'essai 2', quantite: 1, prix: 1250 }];
+const LIGNES = [{ nom: 'Produit d\'essai 1', quantite: 2 }, { nom: 'Produit d\'essai 2', quantite: 1 }];   // jamais de prix (2026-12-13)
 const reservation = (officine, rang, lignes) => ({ officine: sansCle(officine), rang, code: alea(8), limiteLe: iso(Date.now() + JOUR), lignes: structuredClone(lignes) });
 
 function autreOfficine(d, horsWilaya) {

@@ -23,6 +23,8 @@ public sealed class ServiceComptes(DepotPatient depot, CoffreCles coffre, Option
         if (!Saisies.LangueConnue(langue)) return Resultat<CompteCree>.Echec(400, "langue_invalide");
         if (string.IsNullOrEmpty(d.VersionConditions)) return Resultat<CompteCree>.Echec(422, "consentement_requis");
         if (d.VersionConditions != options.Textes.VersionConditions) return Resultat<CompteCree>.Echec(422, "version_obsolete");
+        // Texte lu dans la langue de la création : son empreinte est contrôlée si l'application l'envoie ; la base la trace (script 008)
+        if (TextesConsentement.Controler(TypesConsentement.Compte, langue, langue, d.EmpreinteConditions, out _) is { } refusTexte) return Resultat<CompteCree>.Echec(refusTexte.Statut, refusTexte.Code);
 
         var maintenant = horloge.GetUtcNow();
         var empreinte = coffre.EmpreinteTelephone(e164);
@@ -32,7 +34,7 @@ public sealed class ServiceComptes(DepotPatient depot, CoffreCles coffre, Option
         {
             // Compte clos dont le blocage est terminé : la réouverture repart d'un compte neuf (activation au comptoir)
             if (existant.Etat != EtatsCompte.Clos) doublon = true;
-            else await depot.SupprimerCompteAsync(existant.Id, ct);
+            else await depot.SupprimerCompteAsync(existant.Id, Carnet.Origines.Patient, Carnet.Motifs.ReouvertureApresCloture, ct);
         }
 
         var id = Guid.NewGuid();
@@ -46,7 +48,7 @@ public sealed class ServiceComptes(DepotPatient depot, CoffreCles coffre, Option
         {
             await depot.CreerCompteAsync(new NouveauCompte(id, coffre.Pseudonyme(id), coffre.Chiffrer(e164, id), empreinte, prenom, langue,
                 Guid.NewGuid(), Guid.NewGuid(), CoffreCles.HacherJeton(jeton), session, CoffreCles.HacherJeton(code), activationExpire,
-                options.Textes.VersionConditions, maintenant), ct);
+                options.Textes.VersionConditions, maintenant, langue), ct);
         }
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
         {
@@ -119,6 +121,8 @@ public sealed class ServiceComptes(DepotPatient depot, CoffreCles coffre, Option
         {
             var (activation, compte, refus) = await ChargerActivationAsync(code, tx, true, ct);
             if (refus is not null) return Resultat<string>.Echec(refus.Statut, refus.Code);
+            // Carnet (script 009) : activation au comptoir ; l'officine n'y figure que par sa référence opaque
+            await Carnet.NoterAsync(tx, Carnet.Origines.Comptoir, Carnet.Motifs.ActivationComptoir, ct, string.IsNullOrWhiteSpace(officineRef) ? null : officineRef);
             await depot.MarquerActivationUtiliseeAsync(tx, activation!.Id, officineRef, maintenant, ct);
             await depot.ChangerEtatAsync(tx, compte!.Id, EtatsCompte.Actif, maintenant, ct);
             return Resultat<string>.Ok(compte.Pseudonyme);
@@ -194,7 +198,7 @@ public sealed class ServiceComptes(DepotPatient depot, CoffreCles coffre, Option
     public async Task<Resultat<bool>> SupprimerAsync(LigneSession s, CancellationToken ct)
     {
         if (s.Etat is EtatsCompte.Suspendu or EtatsCompte.Clos) return Resultat<bool>.Echec(409, "suppression_impossible");
-        var supprime = await depot.SupprimerCompteAsync(s.CompteId, ct);
+        var supprime = await depot.SupprimerCompteAsync(s.CompteId, Carnet.Origines.Patient, Carnet.Motifs.DemandePatient, ct);
         if (supprime) journal.LogInformation("Compte supprimé à la demande du patient");
         return Resultat<bool>.Ok(supprime);
     }

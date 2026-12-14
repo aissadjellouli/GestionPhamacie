@@ -410,7 +410,7 @@ public class SuiviOrdonnanceTests(FixtureBase fixture)
         Assert.Equal("reserve_partiel", d.Etat);
         var r = Assert.Single(d.Reservations);
         Assert.Equal((a.Id, 1, "ABCD2345"), (r.Officine.Id, r.Rang, r.Code));
-        Assert.Equal([("Doliprane 1000 mg", 2, 420m), ("Amoxicilline 500 mg", 1, 1250m)], r.Lignes.Select(l => (l.Nom, l.Quantite, l.Prix!.Value)));
+        Assert.Equal([("Doliprane 1000 mg", 2), ("Amoxicilline 500 mg", 1)], r.Lignes.Select(l => (l.Nom, l.Quantite)));
         Assert.Equal(2, d.Manquants.Count);
         Assert.True(d.Annulable);   // déjà réservée : annulable depuis le 2026-12-05 (produits remis en vente)
         // Version ancienne ou égale : ignorée

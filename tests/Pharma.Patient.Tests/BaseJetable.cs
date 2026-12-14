@@ -188,9 +188,14 @@ public sealed class FixtureBase : IDisposable
         if (BaseJetable.Indisponibilite() is not null && Environment.GetEnvironmentVariable(BaseJetable.VariableExiger) != "1") return;
         Base = BaseJetable.Creer(Path.Combine(Chemins.DossierPatient(), "001_schema_patient.sql"), Path.Combine(Chemins.DossierPatient(), "003_ordonnances_relais.sql"), Path.Combine(Chemins.DossierPatient(), "004_reservations_non_retirees.sql"),
             Path.Combine(Chemins.DossierPatient(), "005_limites_envoi.sql"), Path.Combine(Chemins.DossierPatient(), "006_interrupteur_envois.sql"),
-            Path.Combine(Chemins.DossierPatient(), "007_demandes_tracodex.sql"));
+            Path.Combine(Chemins.DossierPatient(), "007_demandes_tracodex.sql"), Path.Combine(Chemins.DossierPatient(), "008_consentements_empreinte_texte.sql"),
+            Path.Combine(Chemins.DossierPatient(), "009_carnet_operations.sql"));
         source = NpgsqlDataSource.Create(Base.ConnexionApplicative);
+        Base.Executer(OuvrirEnvois);   // envois fermés sans état reçu du central (2026-12-13) : la base des essais est ouverte explicitement
     }
+
+    /// <summary>Interrupteur de l'éditeur ouvert, comme le central l'envoie une fois Qarib ouvert.</summary>
+    public const string OuvrirEnvois = "INSERT INTO reglage_interrupteur (id, envois_ouverts, recu_le) VALUES (1, true, now()) ON CONFLICT (id) DO UPDATE SET envois_ouverts = true, recu_le = now()";
 
     public NpgsqlDataSource Source => source ?? throw new InvalidOperationException("Base indisponible.");
 
@@ -243,6 +248,7 @@ public sealed class Contexte
         Recours = new ServiceRecours(Depot, DepotOrd, Horloge, NullLogger<ServiceRecours>.Instance);
         options.Relais.EmpreintesClients.Add(Central.Empreinte);
         Relais = new ServiceRelais(Depot, DepotOrd, Comptes, Sanctions, Demandes, options, [Central.ClePublique], Horloge, NullLogger<ServiceRelais>.Instance);
+        Depot.EnregistrerTextesConsentementAsync(options.Textes, default).GetAwaiter().GetResult();   // script 008 : textes des versions réglées
     }
 
     /// <summary>Numéro de mobile fictif unique (07 + 8 chiffres), pour ne jamais heurter un autre test.</summary>

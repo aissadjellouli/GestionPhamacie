@@ -5,10 +5,10 @@ using Pharma.Patient.Securite;
 namespace Pharma.Patient.Api;
 
 /// <summary>Corps de POST /comptes. Le téléphone n'est jamais renvoyé, ni journalisé.</summary>
-public sealed record CreationCompteDto(string? Telephone, string? Prenom, string? Langue, string? VersionConditions);
+public sealed record CreationCompteDto(string? Telephone, string? Prenom, string? Langue, string? VersionConditions, string? EmpreinteConditions = null);
 
-/// <summary>Corps de POST /consentements/{type} : version du texte lu par le patient.</summary>
-public sealed record ConsentementDto(string? Version);
+/// <summary>Corps de POST /consentements/{type} : version du texte lu par le patient (langue et empreinte SHA-256 du texte facultatives, contrôlées si présentes).</summary>
+public sealed record ConsentementDto(string? Version, string? Langue = null, string? Empreinte = null);
 
 /// <summary>
 /// Routes publiques du service patient, lot Q1 (plan § 6.1) : comptes, activation, /moi, consentements, avertissement. Cookie de session
@@ -28,8 +28,15 @@ public static class ApiPatient
             envois = await depot.EnvoisOuvertsAsync(ct),
             version = o.Textes.VersionAvertissement,
             textes = new { fr = Textes.Avertissement("fr"), ar = Textes.Avertissement("ar"), en = Textes.Avertissement("en") },
+            empreintes = new { fr = TextesConsentement.Empreinte(TypesConsentement.Avertissement, "fr"), ar = TextesConsentement.Empreinte(TypesConsentement.Avertissement, "ar"), en = TextesConsentement.Empreinte(TypesConsentement.Avertissement, "en") },
             caseAcceptation = new { fr = Textes.CaseJAiCompris("fr"), ar = Textes.CaseJAiCompris("ar"), en = Textes.CaseJAiCompris("en") },
             versions = new { conditions = o.Textes.VersionConditions, ordonnance = o.Textes.VersionOrdonnance, avertissement = o.Textes.VersionAvertissement },
+        }));
+
+        // Textes exacts des consentements (version, texte, empreinte SHA-256) : l'application montre CE texte et renvoie son empreinte (2026-12-13)
+        g.MapGet("/consentements/textes", (OptionsPatient o) => Json(200, new
+        {
+            textes = TextesConsentement.AEnregistrer(o.Textes).Select(x => new { type = x.Type, version = x.Version, langue = x.Langue, texte = x.Texte, empreinte = TextesConsentement.Empreinte(x.Texte) }),
         }));
 
         g.MapPost("/comptes", async (HttpContext ctx, CreationCompteDto dto, ServiceComptes comptes, LimitesPatient limites, CoffreCles coffre, OptionsPatient o, TimeProvider horloge, CancellationToken ct) =>
@@ -40,7 +47,7 @@ public static class ApiPatient
                 ctx.Response.Headers.RetryAfter = LimitesPatient.EnTeteRetryAfter(attente);
                 return Erreur(ctx, new Refus(429, "trop_de_requetes"), o);
             }
-            var r = await comptes.CreerAsync(new DemandeCreation(dto.Telephone, dto.Prenom, dto.Langue, dto.VersionConditions), ct);
+            var r = await comptes.CreerAsync(new DemandeCreation(dto.Telephone, dto.Prenom, dto.Langue, dto.VersionConditions, dto.EmpreinteConditions), ct);
             if (!r.Succes) return Erreur(ctx, r.Erreur!, o);
             var c = r.Valeur!;
             PoserCookie(ctx, o, c.JetonSession, c.SessionExpireLe, horloge.GetUtcNow());
@@ -84,7 +91,7 @@ public static class ApiPatient
         g.MapPost("/consentements/{type}", (HttpContext ctx, string type, ConsentementDto dto, ServiceConsentements consentements, ServiceSessions sessions, OptionsPatient o, CancellationToken ct) =>
             AvecSession(ctx, sessions, o, ct, async s =>
             {
-                var r = await consentements.DonnerAsync(s, type, dto.Version, ct);
+                var r = await consentements.DonnerAsync(s, type, dto.Version, ct, dto.Langue, dto.Empreinte);
                 return r.Succes ? Json(200, r.Valeur) : Erreur(ctx, r.Erreur!, o);
             }));
 

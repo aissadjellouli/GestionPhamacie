@@ -125,9 +125,10 @@ public sealed class OptionsInactivite
 /// <summary>Versions des textes acceptés (tracées avec chaque consentement). Une nouvelle version impose un nouveau consentement.</summary>
 public sealed class OptionsTextes
 {
-    public string VersionConditions { get; set; } = "2026-12-04-1";
-    public string VersionOrdonnance { get; set; } = "2026-12-04-1";
-    public string VersionAvertissement { get; set; } = "2026-12-04-1";
+    // Textes exacts dans Comptes/TextesConsentement.cs (empreinte SHA-256 tracée, script qarib 008) ; un texte changé exige une nouvelle version
+    public string VersionConditions { get; set; } = Comptes.TextesConsentement.Version;
+    public string VersionOrdonnance { get; set; } = Comptes.TextesConsentement.Version;
+    public string VersionAvertissement { get; set; } = Comptes.TextesConsentement.Version;
 }
 
 /// <summary>Refus comptés et clôture (décisions T13 et T14, valeurs du plan ; réglables).</summary>

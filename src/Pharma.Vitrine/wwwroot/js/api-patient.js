@@ -67,10 +67,12 @@ async function televerser(id, enveloppes, progression) {
 const reel = {
   /** 401 (non_connecte) quand il n'y a pas de session : rendu null. */
   moi: () => appel('GET', '/moi', undefined, { tolere401: true }),
-  /** Interrupteur de l'éditeur (central) : faux = nouveaux comptes et nouveaux envois suspendus, le suivi reste ouvert (2026-12-08). */
-  async envoisOuverts() { return (await appel('GET', '/avertissement'))?.envois !== false; },
+  /** Interrupteur de l'éditeur (central) : faux = nouveaux comptes et nouveaux envois suspendus, le suivi reste ouvert (2026-12-08). Ouvert seulement sur un « vrai » explicite (fermé par défaut, 2026-12-13). */
+  async envoisOuverts() { return (await appel('GET', '/avertissement'))?.envois === true; },
+  /** Textes EXACTS des consentements (2026-12-13) : { textes: [{ type, version, langue, texte, empreinte }] } ; l'écran montre ce texte et renvoie son empreinte SHA-256. */
+  textesConsentement: () => appel('GET', '/consentements/textes'),
   async creerCompte(d) {
-    const r = await appel('POST', '/comptes', { telephone: d.telephone, prenom: d.prenom, langue: d.langue, versionConditions: d.versionConditions });
+    const r = await appel('POST', '/comptes', { telephone: d.telephone, prenom: d.prenom, langue: d.langue, versionConditions: d.versionConditions, empreinteConditions: d.empreinteConditions });
     const a = { code: r.activation.code, expireLe: r.activation.expireLe };
     garderActivation(a);
     return { etat: r.compte.etat, activation: qrActivation(a) };
@@ -95,7 +97,7 @@ const reel = {
   officines: (commune) => appel('GET', '/officines?commune=' + encodeURIComponent(commune.id)),
   /** Wilayas et communes où une officine adhérente reçoit les ordonnances (2026-12-05) : { wilayas: [{ code, nom, nomAr }], communes: [{ id, nom, nomAr, wilaya }] }. */
   lieux: () => appel('GET', '/lieux'),
-  /** choix : [{ officine, enveloppe }] dans l'ordre du patient ; versions : [{ type, version }]. Rend { id }. */
+  /** choix : [{ officine, enveloppe }] dans l'ordre du patient ; versions : [{ type, version, langue, empreinte }]. Rend { id }. */
   async envoyerOrdonnance({ choix, nbPages, versions }, progression) {
     const cree = await appel('POST', '/ordonnances', {
       choix: choix.map((c, i) => ({ officineId: c.officine.id, ordre: i + 1, ...tailleEtMorceaux(c.enveloppe) })),

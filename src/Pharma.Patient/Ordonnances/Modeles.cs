@@ -6,7 +6,8 @@ namespace Pharma.Patient.Ordonnances;
 public sealed record ChoixDemande(string? OfficineId, int Ordre, int Taille, int Morceaux);
 
 /// <summary>Version d'un texte acceptée par le patient au moment de l'envoi (types « ordonnance » et « avertissement_psychotrope »).</summary>
-public sealed record VersionAcceptee(string? Type, string? Version);
+/// <summary>Version (et, depuis le 2026-12-13, langue et empreinte SHA-256 facultatives) du texte lu par le patient.</summary>
+public sealed record VersionAcceptee(string? Type, string? Version, string? Langue = null, string? Empreinte = null);
 
 public sealed record DemandeEnvoi(IReadOnlyList<ChoixDemande>? Choix, int? NbPages, IReadOnlyList<VersionAcceptee>? Consentements);
 
@@ -59,7 +60,8 @@ public sealed record OfficineListeDto(string Id, string Nom, string Adresse, Com
 
 public sealed record ChoixDto(int Ordre, OfficineDto Officine);
 
-public sealed record LigneReservationDto(string Nom, int Quantite, decimal? Prix);
+/// <summary>Produit mis de côté et sa quantité. Jamais de prix (décision du titulaire du 2026-12-13).</summary>
+public sealed record LigneReservationDto(string Nom, int Quantite);
 
 public sealed record ReservationDto(OfficineDto Officine, int Rang, string Code, DateTimeOffset LimiteLe, IReadOnlyList<LigneReservationDto> Lignes);
 

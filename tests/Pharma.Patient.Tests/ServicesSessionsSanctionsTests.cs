@@ -119,6 +119,77 @@ public class ConsentementsTests(FixtureBase fixture)
 
     private static (int, string) Cle<T>(Resultat<T> r) => (r.Erreur!.Statut, r.Erreur.Code);
 
+    // ---- Consentement lié à l'empreinte SHA-256 du texte accepté (script qarib 008, décision du titulaire du 2026-12-13) ----
+
+    [FactBase]
+    public async Task Chaque_consentement_trace_la_langue_et_l_empreinte_du_texte_accepte()
+    {
+        var ctx = fixture.Nouveau();
+        var (cree, s, _) = await ctx.CreerAsync(activer: true);
+        var b = fixture.Base!;
+        string Empreinte(string type) => b.Scalaire<string>("SELECT texte_empreinte FROM consentement WHERE compte_id = @c AND type = @t AND retire_le IS NULL", ("c", cree.CompteId), ("t", type));
+        // Création du compte (langue de la création) : empreinte du texte « compte » relue par la base
+        Assert.Equal(TextesConsentement.Empreinte(TypesConsentement.Compte, "fr"), Empreinte("compte"));
+        // Empreinte envoyée par l'application : contrôlée ; autre langue lue : tracée
+        var mauvaise = await ctx.Consentements.DonnerAsync(s, "ordonnance", ctx.Options.Textes.VersionOrdonnance, default, "ar", TextesConsentement.Empreinte(TypesConsentement.Ordonnance, "fr"));
+        Assert.Equal((422, "texte_modifie"), Cle(mauvaise));
+        Assert.Equal((400, "langue_invalide"), Cle(await ctx.Consentements.DonnerAsync(s, "ordonnance", ctx.Options.Textes.VersionOrdonnance, default, "de")));
+        var bonne = await ctx.Consentements.DonnerAsync(s, "ordonnance", ctx.Options.Textes.VersionOrdonnance, default, "ar", TextesConsentement.Empreinte(TypesConsentement.Ordonnance, "ar"));
+        Assert.True(bonne.Succes);
+        Assert.Equal(TextesConsentement.Empreinte(TypesConsentement.Ordonnance, "ar"), Empreinte("ordonnance"));
+        Assert.Equal("ar", b.Scalaire<string>("SELECT langue FROM consentement WHERE compte_id = @c AND type = 'ordonnance' AND retire_le IS NULL", ("c", cree.CompteId)));
+    }
+
+    [FactBase]
+    public async Task Un_texte_change_sans_nouvelle_version_empeche_le_demarrage()
+    {
+        var ctx = fixture.Nouveau();
+        var version = "essai-" + Guid.NewGuid().ToString("N")[..8];
+        fixture.Base!.Executer("INSERT INTO texte_consentement (type, version, langue, texte, empreinte) VALUES ('compte', @v, 'fr', 'Ancien texte', repeat('0', 64))", ("v", version));
+        var o = new OptionsTextes { VersionConditions = version };
+        await Assert.ThrowsAsync<TexteConsentementModifieException>(() => ctx.Depot.EnregistrerTextesConsentementAsync(o, default));
+        // Même texte déjà enregistré : rien ne change (rejouable)
+        await ctx.Depot.EnregistrerTextesConsentementAsync(ctx.Options.Textes, default);
+        Assert.Equal(TextesConsentement.Empreinte(TypesConsentement.Avertissement, "en"),
+            fixture.Base.Scalaire<string>("SELECT empreinte FROM texte_consentement WHERE type = 'avertissement_psychotrope' AND version = @v AND langue = 'en'", ("v", ctx.Options.Textes.VersionAvertissement)));
+    }
+
+    [Fact]
+    public void Les_textes_disent_sans_prix_sans_obligation_liberation_automatique_et_psychotropes_exclus()
+    {
+        Assert.Equal("2026-12-13-1", new OptionsTextes().VersionConditions);
+        var ordonnance = TextesConsentement.Texte(TypesConsentement.Ordonnance, "fr");
+        foreach (var attendu in new[] { "sans prix", "sans paiement", "sans obligation", "limitée dans le temps", "libérée automatiquement", "au comptoir" })
+            Assert.Contains(attendu, ordonnance);
+        Assert.Contains("aucun prix", TextesConsentement.Texte(TypesConsentement.Compte, "fr"));
+        Assert.Contains("ni mise de côté", TextesConsentement.Texte(TypesConsentement.Avertissement, "fr"));
+        Assert.Contains("no price", TextesConsentement.Texte(TypesConsentement.Ordonnance, "en"));
+        foreach (var type in new[] { TypesConsentement.Compte, TypesConsentement.Ordonnance, TypesConsentement.Avertissement })
+        {
+            var textes = TextesConsentement.Langues.Select(l => TextesConsentement.Texte(type, l)).ToList();
+            Assert.Equal(3, textes.Distinct().Count());
+            Assert.All(textes, t => Assert.DoesNotMatch(@"\d+[.,]?\d*\s*(DA|DZD|دج)", t));
+        }
+        Assert.Equal("2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881", TextesConsentement.Empreinte("x"));   // SHA-256 de « x » (UTF-8), comme sha256() de PostgreSQL
+    }
+
+    [Theory]
+    [InlineData("fr")]
+    [InlineData("ar")]
+    [InlineData("en")]
+    public void L_application_patient_montre_exactement_les_memes_textes_que_le_service(string langue)
+    {
+        // Sans texte servi (simulation, service injoignable), l'application montre ses propres textes : ils doivent être identiques
+        var chemin = Path.Combine(Chemins.DossierPatient(), "..", "..", "..", "src", "Pharma.Vitrine", "wwwroot", "i18n", langue + ".json");
+        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(chemin));
+        string Cle(string c) => doc.RootElement.GetProperty(c).GetString()!;
+        Assert.Equal(TextesConsentement.Texte(TypesConsentement.Compte, langue), Cle("pat.creer.consentement"));
+        Assert.Equal(TextesConsentement.Texte(TypesConsentement.Ordonnance, langue), Cle("pat.rec.consentement"));
+        Assert.Equal(TextesConsentement.Texte(TypesConsentement.Avertissement, langue), Cle("pat.avert.phrase"));
+        var config = File.ReadAllText(Path.Combine(Chemins.DossierPatient(), "..", "..", "..", "src", "Pharma.Vitrine", "wwwroot", "js", "config.js"));
+        Assert.Contains($"compte: '{TextesConsentement.Version}', ordonnance: '{TextesConsentement.Version}', avertissement_psychotrope: '{TextesConsentement.Version}'", config);
+    }
+
     [FactBase]
     public async Task Envoi_d_ordonnance_possible_seulement_avec_les_deux_consentements_a_jour()
     {

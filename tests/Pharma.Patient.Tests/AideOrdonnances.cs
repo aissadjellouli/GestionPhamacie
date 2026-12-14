@@ -99,7 +99,7 @@ public static class AideOrdonnances
     }
 
     public static ReservationVueV1 Reservation(string officineId, int rang = 1, string code = "ABCD2345") =>
-        new(officineId, rang, code, Chemins.Depart.AddHours(30), [new LigneVueV1("Doliprane 1000 mg", 2, 420m), new LigneVueV1("Amoxicilline 500 mg", 1, 1250m)]);
+        new(officineId, rang, code, Chemins.Depart.AddHours(30), [new LigneVueV1("Doliprane 1000 mg", 2), new LigneVueV1("Amoxicilline 500 mg", 1)]);
 
     /// <summary>Éléments de la file du relais pour une ordonnance (lecture directe de la table, par le propriétaire).</summary>
     public static List<ElementReleveV1> Sortants(this Contexte ctx, string? type = null, Guid? ordonnance = null)

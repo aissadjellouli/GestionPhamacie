@@ -43,7 +43,12 @@ public class RelaisEvenementsTests(FixtureBase fixture) : IClassFixture<FixtureB
         var avant = (await ctx.Ordonnances.CreerAsync(s, ctx.Demande(choix: a), default)).Valeur!;
         try
         {
-            // Aucun état reçu : ouvert (comme avant le script 006)
+            // Aucun état reçu : FERMÉ (Qarib fermé par défaut, 2026-12-13) ; la base partagée des essais est ouverte par la fixture
+            fixture.Base!.Executer("DELETE FROM reglage_interrupteur");
+            Assert.False(await ctx.Depot.EnvoisOuvertsAsync(default));
+            var ferme = await ctx.Comptes.CreerAsync(ctx.Demande(), default);
+            Assert.Equal((503, "envois_suspendus"), (ferme.Erreur!.Statut, ferme.Erreur.Code));
+            Assert.Equal("ok", (await ctx.EvenementAsync(new EvenementInterrupteurV1(AideRelais.Id(), true))).Statut);
             Assert.True(await ctx.Depot.EnvoisOuvertsAsync(default));
             Assert.Equal("ok", (await ctx.EvenementAsync(new EvenementInterrupteurV1(AideRelais.Id(), false))).Statut);
             Assert.False(await ctx.Depot.EnvoisOuvertsAsync(default));
@@ -60,7 +65,7 @@ public class RelaisEvenementsTests(FixtureBase fixture) : IClassFixture<FixtureB
             Assert.True((await ctx.Comptes.CreerAsync(ctx.Demande(), default)).Succes);
             Assert.True((await ctx.Ordonnances.CreerAsync(s, ctx.Demande(choix: a), default)).Succes);
         }
-        finally { fixture.Base!.Executer("DELETE FROM reglage_interrupteur"); }   // base partagée : les autres tests restent ouverts
+        finally { fixture.Base!.Executer(FixtureBase.OuvrirEnvois); }   // base partagée : les autres tests restent ouverts
     }
 
     // ===== Annuaire des officines =====================================================================================================
@@ -90,6 +95,25 @@ public class RelaisEvenementsTests(FixtureBase fixture) : IClassFixture<FixtureB
 
         await ctx.EvenementAsync(new EvenementOfficinesV1(AideRelais.Id(), [a2, b]));
         Assert.Equal(2, (await ctx.Ordonnances.OfficinesAsync(commune.ToString(), default)).Valeur!.Count);
+    }
+
+    [FactBase]
+    public async Task Les_officines_d_une_commune_suivent_un_ordre_neutre_qui_tourne_chaque_jour_jamais_alphabetique()
+    {
+        // Décision du titulaire du 2026-12-13 : aucun classement payé ni mise en avant ; dans une commune, ordre neutre du jour (empreinte id + jour d'Algérie)
+        var ctx = Ctx();
+        var commune = 70_000 + Random.Shared.Next(0, 9_000);
+        var officines = Enumerable.Range(0, 8).Select(i => OfficineEssai.Adherente(Idf(), commune) with { Nom = $"Pharmacie {(char)('A' + i)}" }).ToList();
+        Assert.Equal("ok", (await ctx.EvenementAsync(new EvenementOfficinesV1(AideRelais.Id(), officines))).Statut);
+        var jour = RotationNeutre.JourAlgerie(ctx.Horloge.GetUtcNow());
+        var lue = (await ctx.Ordonnances.OfficinesAsync(commune.ToString(), default)).Valeur!.Select(o => o.Id).ToList();
+        Assert.Equal(officines.Select(o => o.Id).OrderBy(id => RotationNeutre.Cle(id, jour), StringComparer.Ordinal).ThenBy(id => id, StringComparer.Ordinal), lue);
+        // Même ordre toute la journée ; un autre jour, l'ordre change (8 officines : au moins un des sept jours suivants diffère)
+        Assert.Equal(lue, (await ctx.Ordonnances.OfficinesAsync(commune.ToString(), default)).Valeur!.Select(o => o.Id));
+        var autres = Enumerable.Range(1, 7).Select(d => officines.Select(o => o.Id).OrderBy(id => RotationNeutre.Cle(id, jour.AddDays(d)), StringComparer.Ordinal).ToList());
+        Assert.Contains(autres, o => !o.SequenceEqual(lue));
+        // Jour d'Algérie : UTC+1 (23 h 30 UTC = 00 h 30 le lendemain à Alger)
+        Assert.Equal(new DateOnly(2026, 12, 14), RotationNeutre.JourAlgerie(new DateTimeOffset(2026, 12, 13, 23, 30, 0, TimeSpan.Zero)));
     }
 
     [FactBase]
@@ -172,8 +196,7 @@ public class RelaisEvenementsTests(FixtureBase fixture) : IClassFixture<FixtureB
             ("code de réservation invalide", AideRelais.Vue(e.Id, "reserve", 1, 1, reservations: [AideOrdonnances.Reservation(a.Id, 1, "a b")]), "vue_invalide"),
             ("rang invalide", AideRelais.Vue(e.Id, "reserve", 1, 1, reservations: [AideOrdonnances.Reservation(a.Id, 3)]), "vue_invalide"),
             ("réservation sans ligne", AideRelais.Vue(e.Id, "reserve", 1, 1, reservations: [new(a.Id, 1, "ABCD2345", Chemins.Depart, [])]), "vue_invalide"),
-            ("quantité nulle", AideRelais.Vue(e.Id, "reserve", 1, 1, reservations: [new(a.Id, 1, "ABCD2345", Chemins.Depart, [new("X", 0, 1m)])]), "vue_invalide"),
-            ("prix négatif", AideRelais.Vue(e.Id, "reserve", 1, 1, reservations: [new(a.Id, 1, "ABCD2345", Chemins.Depart, [new("X", 1, -1m)])]), "vue_invalide"),
+            ("quantité nulle", AideRelais.Vue(e.Id, "reserve", 1, 1, reservations: [new(a.Id, 1, "ABCD2345", Chemins.Depart, [new("X", 0)])]), "vue_invalide"),
             ("mention inconnue", AideRelais.Vue(e.Id, "reserve_partiel", 1, 1, manquants: [new("X", 1, "autre")]), "vue_invalide"),
             ("proposition d'origine inconnue", AideRelais.Vue(e.Id, "complement_en_attente_patient", 1, 1, proposition: new(a.Id, false, Chemins.Depart, "magie")), "vue_invalide"),
             ("quatre réservations", AideRelais.Vue(e.Id, "reserve", 1, 1, reservations: Enumerable.Range(0, 4).Select(_ => AideOrdonnances.Reservation(a.Id)).ToList()), "vue_invalide"),

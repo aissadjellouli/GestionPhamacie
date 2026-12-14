@@ -5,10 +5,11 @@
 export const PATIENT = Object.freeze({ actif: false, simule: true });
 
 // Versions des textes que le patient accepte (tracées avec le consentement, § 5.4 : « consentement … avec version »).
-// À CHANGER à chaque modification du texte correspondant (fr, ar, en), après relecture du juriste (loi 18-07).
-// Le service refuse (422 version_obsolete) toute version différente de la sienne (réglage Patient:Textes:Version*, défaut « 2026-12-04-1 ») :
+// À CHANGER à chaque modification du texte correspondant (fr, ar, en), après relecture du juriste (loi 18-07). Textes exacts :
+// Pharma.Patient/Comptes/TextesConsentement.cs (servis par GET /consentements/textes avec leur empreinte SHA-256, 2026-12-13).
+// Le service refuse (422 version_obsolete) toute version différente de la sienne (réglage Patient:Textes:Version*, défaut « 2026-12-13-1 ») :
 // les deux côtés doivent être changés ensemble.
-export const VERSIONS = Object.freeze({ compte: '2026-12-04-1', ordonnance: '2026-12-04-1', avertissement_psychotrope: '2026-12-04-1' });
+export const VERSIONS = Object.freeze({ compte: '2026-12-13-1', ordonnance: '2026-12-13-1', avertissement_psychotrope: '2026-12-13-1' });
 
 // Version légère, première demande d'adhésion (demande.html) : version du texte accepté par le pharmacien. Elle doit être celle du service
 // patient (réglage Patient:Demandes:VersionTexte, défaut « 2026-12-10-1 ») : la page refuse d'envoyer si le service en annonce une autre.

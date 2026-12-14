@@ -25,6 +25,7 @@ public sealed class ServiceSanctions(DepotPatient depot, OptionsPatient options,
         var o = options.Sanctions;
         var resultat = await depot.TransactionAsync(async tx =>
         {
+            await Carnet.NoterAsync(tx, Carnet.Origines.Relais, Carnet.Motifs.RefusOrdonnance, ct);
             var compte = await depot.CompteParPseudonymeAsync(pseudonyme, ct, tx, verrou: true);
             if (compte is null) return Resultat<ResultatRefus>.Echec(404, "compte_inconnu");
             // Un compte déjà clos ne reçoit plus de refus : le blocage est déjà posé
@@ -92,6 +93,7 @@ public sealed class ServiceSanctions(DepotPatient depot, OptionsPatient options,
         var maintenant = horloge.GetUtcNow();
         return await depot.TransactionAsync(async tx =>
         {
+            await Carnet.NoterAsync(tx, Carnet.Origines.Relais, Carnet.Motifs.Signalement, ct);
             var compte = await depot.CompteParPseudonymeAsync(pseudonyme, ct, tx, verrou: true);
             if (compte is null) return Resultat<bool>.Echec(404, "compte_inconnu");
             if (compte.Etat == EtatsCompte.Suspendu) return Resultat<bool>.Ok(true);
@@ -109,6 +111,7 @@ public sealed class ServiceSanctions(DepotPatient depot, OptionsPatient options,
         var fin = maintenant.AddDays(options.Sanctions.BlocageSignalementJours);
         return await depot.TransactionAsync(async tx =>
         {
+            await Carnet.NoterAsync(tx, Carnet.Origines.Relais, Carnet.Motifs.SignalementConfirme, ct);
             var compte = await depot.CompteParPseudonymeAsync(pseudonyme, ct, tx, verrou: true);
             if (compte is null) return Resultat<DateTimeOffset>.Echec(404, "compte_inconnu");
             await depot.ChangerEtatAsync(tx, compte.Id, EtatsCompte.Clos, maintenant, ct);
@@ -127,6 +130,7 @@ public sealed class ServiceSanctions(DepotPatient depot, OptionsPatient options,
         var maintenant = horloge.GetUtcNow();
         return await depot.TransactionAsync(async tx =>
         {
+            await Carnet.NoterAsync(tx, Carnet.Origines.Relais, Carnet.Motifs.Retablissement, ct);
             var compte = await depot.CompteParPseudonymeAsync(pseudonyme, ct, tx, verrou: true);
             if (compte is null) return Resultat<bool>.Echec(404, "compte_inconnu");
             if (compte.Etat is not (EtatsCompte.Suspendu or EtatsCompte.Clos)) return Resultat<bool>.Echec(409, "etat_incompatible");
@@ -168,16 +172,16 @@ public sealed class ServiceEntretien(DepotPatient depot, OptionsPatient options,
             + "o AS (SELECT c.pseudonyme, array_agg(o.id) AS ids FROM cibles c JOIN ordonnance o ON o.compte_id = c.id AND o.statut <> 'en_envoi' GROUP BY c.pseudonyme), "
             + "i AS (INSERT INTO relais_sortant (type, contenu) SELECT 'compte_supprime', jsonb_build_object('type', 'compte_supprime', 'id', 0, 'pseudonyme', o.pseudonyme, "
             + "'ordonnanceIds', to_jsonb(o.ids)) FROM o RETURNING 1) "
-            + "DELETE FROM compte WHERE id IN (SELECT id FROM cibles)", maintenant, inact.ComptesJours, ct);
+            + "DELETE FROM compte WHERE id IN (SELECT id FROM cibles)", maintenant, inact.ComptesJours, ct, Carnet.Motifs.Inactivite);
 
         // 3. Comptes jamais activés
         var nonActives = await depot.ExecuterEntretienAsync(
-            "DELETE FROM compte WHERE etat = 'a_activer' AND cree_le < @now - make_interval(days => @j)", maintenant, options.Activation.ComptesNonActivesJours, ct);
+            "DELETE FROM compte WHERE etat = 'a_activer' AND cree_le < @now - make_interval(days => @j)", maintenant, options.Activation.ComptesNonActivesJours, ct, Carnet.Motifs.JamaisActive);
 
         // 4. Comptes clos dont plus aucun blocage n'est actif : la clôture est terminée, le compte est effacé
         var clos = await depot.ExecuterEntretienAsync(
             "DELETE FROM compte c WHERE c.etat = 'clos' AND NOT EXISTS (SELECT 1 FROM blocage_numero b WHERE b.telephone_hmac = c.telephone_hmac AND " + BlocageActif + ")",
-            maintenant, 0, ct);
+            maintenant, 0, ct, Carnet.Motifs.ClotureTerminee);
 
         // 5. Refus comptés : hors période et sans blocage de clôture actif (la trace reste pendant toute la clôture, effacée à sa fin)
         var refus = await depot.ExecuterEntretienAsync(
@@ -198,29 +202,33 @@ public sealed class ServiceEntretien(DepotPatient depot, OptionsPatient options,
 
         // 8. Ordonnances (lot Q2) : envois jamais terminés effacés ; enveloppes de plus de 7 jours effacées (dossier « expire ») ; dossiers terminés oubliés
         var envoisIncomplets = await depot.ExecuterEntretienAsync(
-            "DELETE FROM ordonnance WHERE statut = 'en_envoi' AND cree_le < @now - make_interval(hours => @j)", maintenant, options.Ordonnances.EnvoiIncompletHeures, ct);
+            "DELETE FROM ordonnance WHERE statut = 'en_envoi' AND cree_le < @now - make_interval(hours => @j)", maintenant, options.Ordonnances.EnvoiIncompletHeures, ct, Carnet.Motifs.EnvoiIncomplet);
         var enveloppes = await depot.ExecuterEntretienAsync(
             "WITH p AS (UPDATE ordonnance SET statut = 'effacee', efface_le = @now WHERE statut = 'complete' AND efface_avant < @now RETURNING id), "
             + "v AS (UPDATE dossier_vue SET etat = 'expire', mis_a_jour_le = @now WHERE ordonnance_id IN (SELECT id FROM p) AND etat NOT IN (" + DepotOrdonnances.ListeTerminaux + ")), "
             + "s AS (DELETE FROM relais_sortant WHERE type = 'ordonnance' AND ordonnance_id IN (SELECT id FROM p)) "
-            + "DELETE FROM ordonnance_morceau WHERE ordonnance_id IN (SELECT id FROM p)", maintenant, 0, ct);
+            + "DELETE FROM ordonnance_morceau WHERE ordonnance_id IN (SELECT id FROM p)", maintenant, 0, ct, Carnet.Motifs.ConservationPhotos);
         var dossiers = await depot.ExecuterEntretienAsync(
             "DELETE FROM ordonnance o USING dossier_vue v WHERE v.ordonnance_id = o.id AND v.etat IN (" + DepotOrdonnances.ListeTerminaux + ") "
-            + "AND v.mis_a_jour_le < @now - make_interval(days => @j)", maintenant, options.Ordonnances.VueConservationJours, ct);
+            + "AND v.mis_a_jour_le < @now - make_interval(days => @j)", maintenant, options.Ordonnances.VueConservationJours, ct, Carnet.Motifs.ConservationDossier);
         var evenements = await depot.ExecuterEntretienAsync("DELETE FROM relais_evenement WHERE traite_le < @now - interval '30 days'", maintenant, 0, ct);
 
         // 9. Premières demandes (version légère, 1f) : dépôts jamais terminés (le lien redevient utilisable s'il n'a pas expiré) ; demandes complètes
         //    jamais relevées, et liens échus, annulés, bloqués ou utilisés, après la durée de conservation (7 jours au plus)
         var demandes = await depot.ExecuterEntretienAsync(
             "WITH d AS (DELETE FROM demande_depot WHERE statut = 'en_envoi' AND cree_le < @now - make_interval(hours => @j) RETURNING lien_id) "
-            + "UPDATE lien_demande SET etat = 'actif', change_le = @now WHERE id IN (SELECT lien_id FROM d) AND etat = 'en_depot'", maintenant, options.Demandes.DepotIncompletHeures, ct);
+            + "UPDATE lien_demande SET etat = 'actif', change_le = @now WHERE id IN (SELECT lien_id FROM d) AND etat = 'en_depot'", maintenant, options.Demandes.DepotIncompletHeures, ct, Carnet.Motifs.DepotDemandeIncomplet);
         demandes += await depot.ExecuterEntretienAsync(
-            "DELETE FROM demande_depot WHERE statut = 'complete' AND complete_le < @now - make_interval(days => @j)", maintenant, options.Demandes.ConservationJours, ct);
+            "DELETE FROM demande_depot WHERE statut = 'complete' AND complete_le < @now - make_interval(days => @j)", maintenant, options.Demandes.ConservationJours, ct, Carnet.Motifs.ConservationDemande);
         demandes += await depot.ExecuterEntretienAsync(
             "DELETE FROM lien_demande WHERE (expire_le < @now - make_interval(days => @j)) "
             + "OR (etat IN ('annule', 'bloque', 'utilise') AND change_le < @now - make_interval(days => @j) AND NOT EXISTS (SELECT 1 FROM demande_depot d WHERE d.lien_id = lien_demande.id))",
-            maintenant, options.Demandes.ConservationJours, ct);
+            maintenant, options.Demandes.ConservationJours, ct, Carnet.Motifs.ConservationDemande);
         if (demandes > 0) journal.LogInformation("Entretien : {Demandes} premières demandes ou liens effacés", demandes);
+
+        // 10. Carnet des opérations (script 009) : purge des lignes échues, sans effet tant que l'administrateur ne l'a pas activée
+        var carnet = await depot.PurgerCarnetAsync(ct);
+        if (carnet > 0) journal.LogInformation("Entretien : {Lignes} lignes échues du carnet des opérations purgées", carnet);
 
         var resume = new ResumeEntretien(avertis, inactifs, nonActives, clos, refus, blocages, sessions, activations, envoisIncomplets, enveloppes, dossiers, evenements);
         journal.LogInformation("Entretien : {Avertis} avertis, {Inactifs} inactifs, {NonActives} non activés, {Clos} clos effacés, {Refus} refus, {Blocages} blocages, {Sessions} sessions, {Activations} codes, "

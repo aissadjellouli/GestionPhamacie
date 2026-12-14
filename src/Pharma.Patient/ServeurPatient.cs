@@ -166,6 +166,7 @@ public static class ServeurPatient
         builder.Services.AddSingleton<ServiceRelais>();
         builder.Services.AddSingleton(new LimiteRelais(options.Relais.AppelsParMinute));
         builder.Services.AddSingleton(new LimitesPatient(options.Limites, options.Ordonnances.MorceauxParMinute, options.Demandes));
+        builder.Services.AddHostedService<Comptes.EnregistrementTextesConsentement>();   // avant tout le reste : un texte changé sans nouvelle version arrête le démarrage
         if (!construction.SansEntretien) builder.Services.AddHostedService<EntretienPatient>();
         builder.Services.AddRouting();
         builder.Services.Configure<ForwardedHeadersOptions>(o =>

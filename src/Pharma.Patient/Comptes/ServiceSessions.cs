@@ -42,18 +42,19 @@ public sealed class ServiceConsentements(DepotPatient depot, OptionsPatient opti
     /// Donne un consentement. Codes : type_inconnu (400), version_obsolete (422 : le patient doit lire la version en vigueur),
     /// compte_non_actif (403 : « ordonnance » et « avertissement » exigent un compte activé au comptoir).
     /// </summary>
-    public async Task<Resultat<ConsentementDonne>> DonnerAsync(LigneSession s, string? type, string? version, CancellationToken ct)
+    public async Task<Resultat<ConsentementDonne>> DonnerAsync(LigneSession s, string? type, string? version, CancellationToken ct, string? langueLue = null, string? empreinte = null)
     {
         if (!TypesConsentement.Connu(type)) return Resultat<ConsentementDonne>.Echec(400, "type_inconnu");
         if (string.IsNullOrWhiteSpace(version)) return Resultat<ConsentementDonne>.Echec(400, "parametres");
         var autorise = type == TypesConsentement.Compte ? s.Etat is EtatsCompte.AActiver or EtatsCompte.Actif : s.Etat == EtatsCompte.Actif;
         if (!autorise) return Resultat<ConsentementDonne>.Echec(403, "compte_non_actif");
         if (version != VersionCourante(type!)) return Resultat<ConsentementDonne>.Echec(422, "version_obsolete");
+        if (TextesConsentement.Controler(type!, langueLue, s.Langue, empreinte, out var langue) is { } refus) return Resultat<ConsentementDonne>.Echec(refus.Statut, refus.Code);
         var maintenant = horloge.GetUtcNow();
         var existants = await depot.ConsentementsAsync(s.CompteId, ct);
         if (existants.FirstOrDefault(c => c.Type == type && c.Version == version) is { } deja)
             return Resultat<ConsentementDonne>.Ok(new ConsentementDonne(deja.Type, deja.Version, Textes.HeureAlgerie(deja.DonneLe)));
-        await depot.DonnerConsentementAsync(s.CompteId, type!, version, maintenant, ct);
+        await depot.DonnerConsentementAsync(s.CompteId, type!, version, langue, maintenant, ct);
         return Resultat<ConsentementDonne>.Ok(new ConsentementDonne(type!, version, Textes.HeureAlgerie(maintenant)));
     }
 

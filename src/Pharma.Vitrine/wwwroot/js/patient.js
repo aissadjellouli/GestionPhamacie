@@ -17,7 +17,6 @@ const AJOUTS_MAX = 3;                       // limite du service (« limite_ajou
 const SONDAGE_ACTIVATION_MS = 5000;
 const SONDAGE_SUIVI_MS = 20000;
 const MOTIFS = ['illisible', 'expiree', 'incomplete', 'psychotrope_sensible', 'falsification'];
-const FORMATS_PRIX = { fr: 'fr-FR', ar: 'ar-DZ-u-nu-latn', en: 'en-GB' };
 // Annulable aussi après la réservation (décision du titulaire du 2026-12-05) : les produits mis de côté sont remis en vente
 const ANNULABLES = ['recu', 'chez_choix_1', 'chez_choix_2', 'chez_choix_3', 'juge_conforme', 'complement_en_proposition', 'complement_en_attente_patient', 'complement_en_confirmation', 'reserve', 'reserve_partiel'];
 
@@ -34,8 +33,6 @@ const nomLocal = (o) => (langue() === 'ar' && o.nomAr ? o.nomAr : o.nom);
 const texteWilaya = (w) => `${w.code} · ${nomLocal(w)}`;
 const noeudWilaya = (w) => h('span', null, h('bdi', { class: 'ltr' }, w.code), ' · ', h('span', { dir: 'auto' }, nomLocal(w)));
 const lieuOfficine = (o) => h('span', { class: 'lieu' }, h('span', { dir: 'auto' }, nomLocal(o.commune)), ' · ', noeudWilaya(o.wilaya));
-// Prix exact au centime (SHP inclus : 487,50 et non 488, 2026-12-05) ; un prix rond reste sans décimales
-const prix = (v) => new Intl.NumberFormat(FORMATS_PRIX[langue()] ?? 'fr-FR', { style: 'currency', currency: 'DZD', minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 }).format(v);
 
 const chiffresLatins = (s) => String(s).replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x6F0));
 
@@ -201,6 +198,7 @@ async function vueCompte(ctx) {
   if (!c) {
     // Interrupteur coupé au central (2026-12-08) : pas de nouveau compte, message explicite
     if (!(await envoisOuvertsOuVrai())) { if (jeton === ctx.jeton()) blocEnvoisSuspendus(ctx, t('pat.compte.titre'), 'pat.ferme.compte'); return; }
+    await chargerTextesConsentement();
     if (jeton !== ctx.jeton()) return;
     formulaireCreation(ctx);
     return;
@@ -287,9 +285,27 @@ function blocRecours(ctx, c) {
   return section;
 }
 
+// ---- textes des consentements (2026-12-13) : le texte montré est celui du service, son empreinte SHA-256 est renvoyée avec le consentement
+
+let textesServis = null;
+/** Charge une fois les textes servis par le service (à appeler avant de monter un écran de consentement). */
+async function chargerTextesConsentement() {
+  if (textesServis) return;
+  try { textesServis = (await (await patient()).textesConsentement())?.textes ?? []; } catch { textesServis = null; }
+}
+/** { texte, consentement: { type, version, langue, empreinte } } dans la langue de l'écran ; sans texte servi, celui de l'application (identique, sans empreinte). */
+function texteConsentement(type, cle) {
+  const l = langue();
+  const servi = (textesServis ?? []).find((x) => x.type === type && x.langue === l && x.version === VERSIONS[type]);
+  return servi
+    ? { texte: servi.texte, consentement: { type, version: servi.version, langue: l, empreinte: servi.empreinte } }
+    : { texte: t(cle), consentement: { type, version: VERSIONS[type], langue: l } };
+}
+
 // ---- création
 
 function formulaireCreation(ctx) {
+  const lu = texteConsentement('compte', 'pat.creer.consentement');
   const tel = h('input', { type: 'tel', id: 'pat-tel', name: 'tel', inputmode: 'tel', autocomplete: 'tel', dir: 'ltr', 'aria-describedby': 'pat-tel-aide', required: true });
   const prenom = h('input', { type: 'text', id: 'pat-prenom', name: 'prenom', autocomplete: 'given-name', maxlength: '40', required: true });
   const consent = h('input', { type: 'checkbox', id: 'pat-consent-compte' });
@@ -314,7 +330,7 @@ function formulaireCreation(ctx) {
     envoyer.disabled = true;
     try {
       const nom = prenom.value.trim().replace(/\s+/g, ' ');
-      await (await patient()).creerCompte({ telephone: numero, prenom: nom, langue: langue(), versionConditions: VERSIONS.compte });
+      await (await patient()).creerCompte({ telephone: numero, prenom: nom, langue: langue(), versionConditions: lu.consentement.version, empreinteConditions: lu.consentement.empreinte });
       await ecranActivation(ctx, { prenom: nom });   // même écran pour un nouveau compte et pour un numéro déjà inscrit : le service ne les distingue pas
     } catch (e) {
       erreurs.replaceChildren(messageErreurBloc(erreurTexte(e, ctx)));   // saisie gardée
@@ -329,7 +345,7 @@ function formulaireCreation(ctx) {
     h('form', { class: 'panneau', novalidate: true, onsubmit: surEnvoi },
       h('div', { class: 'champ' }, h('label', { for: 'pat-tel' }, t('pat.creer.telephone')), tel, h('p', { class: 'detail', id: 'pat-tel-aide' }, t('pat.creer.telephone_aide'))),
       h('div', { class: 'champ' }, h('label', { for: 'pat-prenom' }, t('pat.creer.prenom')), prenom),
-      h('label', { class: 'case', for: 'pat-consent-compte' }, consent, h('span', null, t('pat.creer.consentement'))),
+      h('label', { class: 'case', for: 'pat-consent-compte' }, consent, h('span', null, lu.texte)),
       h('p', { class: 'detail' }, h('a', { href: '#/confidentialite' }, t('pied.confidentialite'))),
       erreurs,
       h('div', { class: 'actions' }, envoyer)),
@@ -427,6 +443,7 @@ async function vueOrdonnance(ctx) {
   if (c.etat !== 'actif' || c.reservationsSuspenduesJusquau) { resumeCompte(ctx, c); return; }
   // Interrupteur coupé au central (2026-12-08) : pas de nouvel envoi ; le suivi des demandes reste ouvert
   if (envoi.etape === 1 && !(await envoisOuvertsOuVrai())) { if (jeton === ctx.jeton()) blocEnvoisSuspendus(ctx, t('pat.env.titre'), 'pat.ferme.envoi', true); return; }
+  await chargerTextesConsentement();
   if (jeton !== ctx.jeton()) return;
   etapeEnvoi(ctx);
 }
@@ -473,7 +490,7 @@ function etape1(ctx) {
   return h('section', { class: 'panneau', 'aria-labelledby': 'pat-avert-t' },
     h('h2', { id: 'pat-avert-t' }, t('pat.avert.titre')),
     h('div', { class: 'bandeau-attention' },
-      h('p', null, h('strong', null, t('pat.avert.phrase'))),
+      h('p', null, h('strong', null, texteConsentement('avertissement_psychotrope', 'pat.avert.phrase').texte)),
       h('p', null, t('pat.avert.suite'))),
     h('ul', { class: 'liste-simple' }, ['pat.avert.p1', 'pat.avert.p2', 'pat.avert.p3'].map((k) => h('li', null, t(k)))),
     h('label', { class: 'case', for: 'pat-compris' }, case1, h('span', null, h('strong', null, t('pat.avert.compris')))),
@@ -695,6 +712,7 @@ async function actualiserCles(ctx) {
 }
 
 function etape4(ctx) {
+  const luOrdonnance = texteConsentement('ordonnance', 'pat.rec.consentement');
   const consent = h('input', { type: 'checkbox', id: 'pat-consent-ord', checked: envoi.consent, onchange: (ev) => { envoi.consent = ev.target.checked; } });
   const etat = zoneAnnonce();
   const erreur = h('div');
@@ -715,7 +733,7 @@ function etape4(ctx) {
       etat.textContent = t('pat.rec.envoi');
       const { id } = await (await patient()).envoyerOrdonnance({
         choix, nbPages: pages.length,
-        versions: [{ type: 'ordonnance', version: VERSIONS.ordonnance }, { type: 'avertissement_psychotrope', version: VERSIONS.avertissement_psychotrope }],
+        versions: [luOrdonnance.consentement, texteConsentement('avertissement_psychotrope', 'pat.avert.phrase').consentement],
       }, (n, total) => { etat.textContent = t('pat.rec.envoi_n', { n, total }); });
       viderEnvoi();   // photos effacées du téléphone dès l'envoi réussi
       location.hash = '#/suivi/' + encodeURIComponent(id);
@@ -737,7 +755,7 @@ function etape4(ctx) {
       h('span', { class: 'pat-rang' }, t('pat.choix.rang', { n: i + 1 })),
       h('div', { class: 'pat-choisie-texte' }, h('strong', { dir: 'auto' }, o.nom), lieuOfficine(o))))),
     h('p', { class: 'bandeau' }, t('pat.choix.confidentialite')),
-    h('label', { class: 'case', for: 'pat-consent-ord' }, consent, h('span', null, t('pat.rec.consentement'))),
+    h('label', { class: 'case', for: 'pat-consent-ord' }, consent, h('span', null, luOrdonnance.texte)),
     etat, erreur,
     h('div', { class: 'actions' }, bouton(t('pat.env.precedent'), () => allerA(ctx, 3)), boutonEnvoyer),
     h('p', { class: 'detail' }, t('provisoire')));
@@ -807,12 +825,13 @@ function blocReservation(r) {
     h('h3', { dir: 'auto' }, t(r.rang === 2 ? 'pat.suivi.code2_titre' : 'pat.suivi.code1_titre')),
     h('p', null, h('strong', { dir: 'auto' }, r.officine.nom)), h('p', { dir: 'auto' }, r.officine.adresse), h('p', { class: 'lieu' }, lieuOfficine(r.officine)),
     h('table', { class: 'horaires' }, h('tbody', null, r.lignes.map((l) => h('tr', null,
-      h('th', { scope: 'row', dir: 'auto' }, l.nom), h('td', null, h('bdi', { class: 'ltr' }, `× ${l.quantite}`)),
-      h('td', null, l.prix === null || l.prix === undefined ? '' : h('bdi', { class: 'ltr' }, prix(l.prix * l.quantite))))))),   // prix unitaire annoncé par l'officine × quantité
+      // Qarib ne donne JAMAIS de prix (décision du titulaire du 2026-12-13) : produit et quantité seulement
+      h('th', { scope: 'row', dir: 'auto' }, l.nom), h('td', null, h('bdi', { class: 'ltr' }, `× ${l.quantite}`)))))),
     h('p', null, h('strong', null, t(r.rang === 2 ? 'pat.suivi.code2' : 'pat.suivi.code')), ' ', h('bdi', { class: 'pat-code ltr' }, r.code)),
     // Le QR de retrait porte le code seul (8 caractères) : le champ de la caisse reconnaît « le code ou le QR » (plan § 7.1). À VÉRIFIER au lot E3 (retrait par code à la caisse).
     h('div', { class: 'pat-qr-cadre' }, qrCanvas(r.code, t('pat.suivi.qr_etiquette'))),
-    h('p', { class: 'detail' }, t('pat.suivi.limite', { date: fmtJourHeure(r.limiteLe) })));
+    h('p', { class: 'detail' }, t('pat.suivi.limite', { date: fmtJourHeure(r.limiteLe) })),
+    h('p', { class: 'detail' }, t('pat.suivi.sans_engagement')));
 }
 
 /** Proposition d'officine pour le complément : accepter ou garder son choix (30 min) ; hors wilaya : accord explicite, à chaque dossier. */

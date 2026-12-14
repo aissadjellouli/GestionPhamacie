@@ -32,6 +32,7 @@ public sealed class DepotDemandes(NpgsqlDataSource source)
     public async Task<bool> CreerLienAsync(Tx tx, Guid id, byte[] jetonSha256, string codeEmpreinte, string indice, string cleId, string clePublique,
         DateTimeOffset expireLe, DateTimeOffset maintenant, CancellationToken ct)
     {
+        await Carnet.NoterAsync(tx, Carnet.Origines.Relais, null, ct);   // carnet (script 009) : lien reçu du central
         await using var c = Cmd("INSERT INTO lien_demande (id, jeton_sha256, code_empreinte, indice, cle_id, cle_publique, expire_le, recu_le, change_le) "
                                 + "VALUES (@id, @j, @c, @i, @k, @p, @e, @now, @now) ON CONFLICT DO NOTHING", tx);
         c.Parameters.AddRange(new[] { P("id", id), H("j", jetonSha256), P("c", codeEmpreinte), P("i", indice), P("k", cleId), P("p", clePublique), T("e", expireLe), T("now", maintenant) });
@@ -41,6 +42,7 @@ public sealed class DepotDemandes(NpgsqlDataSource source)
     /// <summary>Annulation par l'éditeur : la demande pas encore relevée est effacée (morceaux et élément de la file avec elle) ; le lien est refusé désormais.</summary>
     public async Task<bool> AnnulerLienAsync(Tx tx, Guid id, DateTimeOffset maintenant, CancellationToken ct)
     {
+        await Carnet.NoterAsync(tx, Carnet.Origines.Relais, Carnet.Motifs.LienAnnule, ct);   // carnet (script 009) : demande effacée sur ordre de l'éditeur
         await using (var c = Cmd("DELETE FROM demande_depot WHERE lien_id = @id", tx))
         {
             c.Parameters.Add(P("id", id));
@@ -81,7 +83,8 @@ public sealed class DepotDemandes(NpgsqlDataSource source)
         var essais = Convert.ToInt32(await c.ExecuteScalarAsync(ct), System.Globalization.CultureInfo.InvariantCulture);
         if (essais >= essaisMax)
         {
-            // Un éventuel dépôt resté en cours d'envoi est effacé avec le blocage
+            // Un éventuel dépôt resté en cours d'envoi est effacé avec le blocage (carnet, script 009)
+            await Carnet.NoterAsync(tx, Carnet.Origines.Demandeur, Carnet.Motifs.LienBloque, ct);
             await using (var d = Cmd("DELETE FROM demande_depot WHERE lien_id = @id AND statut = 'en_envoi'", tx))
             {
                 d.Parameters.Add(P("id", id));
@@ -98,11 +101,14 @@ public sealed class DepotDemandes(NpgsqlDataSource source)
     public async Task CreerDepotAsync(Tx tx, Guid id, Guid lienId, byte[] secretSha256, string formule, string champsJson, string version, int taille, int morceaux,
         DateTimeOffset maintenant, CancellationToken ct)
     {
+        // Carnet (script 009) : dépôt repris (l'ancien est effacé), puis nouveaux champs reçus du demandeur
+        await Carnet.NoterAsync(tx, Carnet.Origines.Demandeur, Carnet.Motifs.DepotRepris, ct);
         await using (var d = Cmd("DELETE FROM demande_depot WHERE lien_id = @l AND statut = 'en_envoi'", tx))
         {
             d.Parameters.Add(P("l", lienId));
             await d.ExecuteNonQueryAsync(ct);
         }
+        await Carnet.NoterAsync(tx, Carnet.Origines.Demandeur, Carnet.Motifs.DepotDemande, ct);
         await using (var c = Cmd("INSERT INTO demande_depot (id, lien_id, secret_sha256, formule, champs, version_consentement, taille, morceaux, cree_le) "
                                  + "VALUES (@id, @l, @s, @f, @c, @v, @t, @m, @now)", tx))
         {
@@ -168,6 +174,7 @@ public sealed class DepotDemandes(NpgsqlDataSource source)
     /// <summary>Dépôt complet : empreinte gardée, lien « utilise » (usage unique), élément posé dans la file du relais ; une seule transaction.</summary>
     public async Task TerminerAsync(Tx tx, LigneDepot d, string empreinte, string elementJson, DateTimeOffset maintenant, CancellationToken ct)
     {
+        await Carnet.NoterAsync(tx, Carnet.Origines.Demandeur, Carnet.Motifs.DepotDemande, ct);   // carnet (script 009) : dépôt complet, destiné à l'éditeur
         await using (var c = Cmd("UPDATE demande_depot SET statut = 'complete', empreinte = @e, complete_le = @now WHERE id = @id", tx))
         {
             c.Parameters.AddRange(new[] { P("id", d.Id), P("e", empreinte), T("now", maintenant) });

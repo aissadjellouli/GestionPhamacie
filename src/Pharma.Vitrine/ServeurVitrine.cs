@@ -102,7 +102,11 @@ public static class ServeurVitrine
             k.Limits.MaxRequestLineSize = 4 * 1024;
             k.Limits.MaxRequestHeaderCount = 50;
             k.Listen(IPAddress.Parse(options.Public.Adresse), options.Public.Port, l =>
-                l.Use(suite => ctx => { ctx.Items[CleCanal] = CanalPublic; return suite(ctx); }));
+            {
+                l.Use(suite => ctx => { ctx.Items[CleCanal] = CanalPublic; return suite(ctx); });
+                // Développement seulement (refusé ailleurs par Controler) : certificat de développement ASP.NET
+                if (dev && options.Public.HttpsDeveloppement) l.UseHttps();
+            });
             if (construction.CertificatIngestion is { } certificat)
                 k.Listen(IPAddress.Parse(options.Ingestion.Adresse), options.Ingestion.Port, l =>
                 {

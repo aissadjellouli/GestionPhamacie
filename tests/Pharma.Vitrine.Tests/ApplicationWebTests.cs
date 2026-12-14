@@ -255,7 +255,9 @@ public class ApplicationWebTests
         Assert.DoesNotContain("M256 92C190 92", File.ReadAllText(Path.Combine(icones, "icone.svg")));
         // L'en-tête de l'application montre ce logo ; le cache de l'application change de version (les anciennes icônes sont remplacées)
         Assert.Contains("src=\"/icones/icone.svg\"", File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "index.html")));
-        Assert.Contains("const VERSION = 'qarib-v12';", File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "sw.js")));
+        // Version 12 au moins (v13 le 2026-12-13 : réservations sans prix) : le cache ne revient jamais en arrière
+        var version = Regex.Match(File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "sw.js")), @"const VERSION = 'qarib-v(\d+)';");
+        Assert.True(version.Success && int.Parse(version.Groups[1].Value) >= 12);
     }
 
     [Fact]

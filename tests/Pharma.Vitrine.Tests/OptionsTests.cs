@@ -22,6 +22,16 @@ public class OptionsTests
     }
 
     [Fact]
+    public void Https_du_port_public_reserve_au_developpement()
+    {
+        Assert.False(new OptionsVitrine().Public.HttpsDeveloppement);
+        var o = new OptionsVitrine { Dossier = "x" };
+        o.Public.HttpsDeveloppement = true;
+        Assert.Empty(o.Controler(developpement: true));
+        Assert.Contains(o.Controler(developpement: false), e => e.Contains("HttpsDeveloppement est réservé au développement", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Essai_patient_simule_reserve_au_developpement()
     {
         Assert.Equal("", new OptionsVitrine().PatientEssai);

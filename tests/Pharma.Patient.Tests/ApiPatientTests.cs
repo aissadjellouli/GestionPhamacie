@@ -290,6 +290,24 @@ public class ApiPatientTests(FixtureBase fixture)
     }
 
     [FactBase]
+    public async Task Les_textes_des_consentements_sont_servis_avec_leur_empreinte_sha256()
+    {
+        await using var s = await ServeurEssai.DemarrerAsync(fixture);
+        var r = await s.Client.SendAsync(s.Requete(HttpMethod.Get, "/consentements/textes"));
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        var textes = (await Json(r)).GetProperty("textes").EnumerateArray().ToList();
+        Assert.Equal(9, textes.Count);   // 3 types × 3 langues
+        Assert.All(textes, t => Assert.Equal(Pharma.Patient.Comptes.TextesConsentement.Empreinte(t.GetProperty("texte").GetString()!), t.GetProperty("empreinte").GetString()));
+        Assert.Contains(textes, t => t.GetProperty("type").GetString() == "ordonnance" && t.GetProperty("langue").GetString() == "fr"
+            && t.GetProperty("version").GetString() == s.Options.Textes.VersionOrdonnance && t.GetProperty("texte").GetString()!.Contains("sans prix", StringComparison.Ordinal));
+        // Empreinte d'un autre texte : refusée
+        var tel = Contexte.NumeroUnique();
+        var c = await s.Client.SendAsync(s.Requete(HttpMethod.Post, "/comptes", new { telephone = tel, prenom = "Nora", langue = "fr", versionConditions = s.Options.Textes.VersionConditions, empreinteConditions = new string('a', 64) }));
+        Assert.Equal((HttpStatusCode)422, c.StatusCode);
+        Assert.Equal("texte_modifie", (await Json(c)).GetProperty("code").GetString());
+    }
+
+    [FactBase]
     public async Task Erreurs_dans_la_langue_demandee()
     {
         await using var s = await ServeurEssai.DemarrerAsync(fixture);

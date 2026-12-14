@@ -308,7 +308,7 @@ public sealed partial class ServiceRelais
         foreach (var r in v.Reservations)
         {
             if (r is null || !IdOfficine().IsMatch(r.OfficineId ?? "") || r.Rang is < 1 or > 2 || r.Code is null || (r.Code.Length > 0 && !CodeReservation().IsMatch(r.Code)) || r.Lignes is null || r.Lignes.Count is < 1 or > 50) return "vue_invalide";
-            if (r.Lignes.Any(l => l is null || !Borne(l.Nom, 1, 200) || l.Quantite is < 1 or > 999 || l.Prix is < 0 or > 10_000_000)) return "vue_invalide";
+            if (r.Lignes.Any(l => l is null || !Borne(l.Nom, 1, 200) || l.Quantite is < 1 or > 999)) return "vue_invalide";
         }
         if (v.Manquants.Any(m => m is null || !Borne(m.Nom, 1, 200) || m.Quantite is < 1 or > 999 || m.Statut is not ("a_voir_comptoir" or "manquant_partout"))) return "vue_invalide";
         if (v.Proposition is { } p && (!IdOfficine().IsMatch(p.OfficineId ?? "") || p.Origine is not ("pharmacien" or "choix_patient" or "cascade"))) return "vue_invalide";
@@ -340,14 +340,18 @@ public sealed partial class ServiceRelais
             var json = JsonSerializer.Serialize(new ContenuVue(v.Reservations, v.Manquants, v.Proposition), JsonRelais.Options);
             if (!await dep.AppliquerVueAsync(tx, v, json, maintenant, ct)) return Ok(e, "version_ancienne");
             // Dossier terminé : plus aucune enveloppe ne doit rester ici (minimisation)
-            if (EtatsDossierV1.Termine(v.Etat)) await dep.EffacerEnveloppesAsync(tx, v.OrdonnanceId, maintenant, ct);
+            if (EtatsDossierV1.Termine(v.Etat))
+            {
+                await Carnet.NoterAsync(tx, Carnet.Origines.Relais, Carnet.Motifs.DossierTermine, ct);
+                await dep.EffacerEnveloppesAsync(tx, v.OrdonnanceId, maintenant, ct);
+            }
             return Ok(e);
         }, ct);
     }
 
     private static ContenuVue Contenu(LigneVue? vue)
     {
-        var c = vue is null ? null : JsonSerializer.Deserialize<ContenuVue>(vue.Contenu, JsonRelais.Options);
+        var c = vue is null ? null : JsonSerializer.Deserialize<ContenuVue>(vue.Contenu, JsonRelais.OptionsVueEnregistree);
         return new ContenuVue(c?.Reservations ?? [], c?.Manquants ?? [], c?.Proposition);
     }
 
@@ -358,6 +362,7 @@ public sealed partial class ServiceRelais
         {
             var o = await dep.OrdonnanceAsync(e.OrdonnanceId, ct, tx, verrou: true);
             if (o is null) return Refuse(e, "ordonnance_inconnue");
+            await Carnet.NoterAsync(tx, Carnet.Origines.Relais, Carnet.Motifs.OrdreEffacement, ct);
             await dep.EffacerEnveloppesAsync(tx, e.OrdonnanceId, maintenant, ct);
             return Ok(e);
         }, ct);

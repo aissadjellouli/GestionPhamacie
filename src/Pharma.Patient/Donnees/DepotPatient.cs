@@ -37,11 +37,14 @@ public sealed class DepotPatient(NpgsqlDataSource source)
 
     // ----- Interrupteur de l'éditeur (script 006, « go fermeture qarib » du 2026-12-08) ---------------------------------------
 
-    /// <summary>Envois des patients ouverts (interrupteur reçu du central) ; vrai tant qu'aucun état n'a été reçu.</summary>
+    /// <summary>
+    /// Envois des patients ouverts (interrupteur reçu du central). FERMÉS tant qu'aucun état n'a été reçu (Qarib fermé par défaut jusqu'à l'avis de l'Ordre
+    /// et du juriste, décision du titulaire du 2026-12-13) : seul un « ouvert » explicite du central ouvre les nouveaux comptes et les nouveaux envois.
+    /// </summary>
     public async Task<bool> EnvoisOuvertsAsync(CancellationToken ct, Tx? tx = null)
     {
         await using var c = Cmd("SELECT envois_ouverts FROM reglage_interrupteur WHERE id = 1", tx);
-        return await c.ExecuteScalarAsync(ct) is not bool ouverts || ouverts;
+        return await c.ExecuteScalarAsync(ct) is true;
     }
 
     /// <summary>Enregistre l'état de l'interrupteur reçu du central (une seule ligne).</summary>
@@ -118,7 +121,15 @@ public sealed class DepotPatient(NpgsqlDataSource source)
             r.GetFieldValue<DateTimeOffset>(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), r.GetFieldValue<DateTimeOffset>(9));
     }
 
-    public async Task<bool> SupprimerCompteAsync(Guid id, CancellationToken ct, Tx? tx = null)
+    /// <summary>Efface le compte ; le carnet (script 009) inscrit l'effacement avec l'origine et le motif donnés.</summary>
+    public async Task<bool> SupprimerCompteAsync(Guid id, string origine, string motif, CancellationToken ct) =>
+        await TransactionAsync(async tx =>
+        {
+            await Carnet.NoterAsync(tx, origine, motif, ct);
+            return await SupprimerCompteAsync(tx, id, ct);
+        }, ct);
+
+    private async Task<bool> SupprimerCompteAsync(Tx tx, Guid id, CancellationToken ct)
     {
         // Un compte qui a déposé des ordonnances : le central est prévenu (élément « compte_supprime ») dans la même instruction, pour qu'il efface
         // dossiers, enveloppes et réservations. Aucun téléphone : le pseudonyme et les identifiants d'ordonnances seulement.
@@ -154,6 +165,8 @@ public sealed class DepotPatient(NpgsqlDataSource source)
     private async Task InsererCompteCompletAsync(Tx tx, NouveauCompte n, CancellationToken ct)
     {
         {
+            // Carnet (script 009) : création et consentement « compte » inscrits par la base, à la demande du patient (annulés avec l'essai neutre)
+            await Carnet.NoterAsync(tx, Carnet.Origines.Patient, Carnet.Motifs.Inscription, ct);
             await using (var c = Cmd("INSERT INTO compte (id, pseudonyme, telephone_chiffre, telephone_hmac, prenom, langue, etat, cree_le, derniere_activite_le) "
                                      + "VALUES (@id, @ps, @tc, @th, @pr, @la, 'a_activer', @now, @now)", tx))
             {
@@ -166,9 +179,10 @@ public sealed class DepotPatient(NpgsqlDataSource source)
                 await c.ExecuteNonQueryAsync(ct);
             }
             await InsererSessionAsync(tx, n.SessionId, n.JetonHash, n.Id, n.AppareilId, n.Maintenant, n.SessionExpireLe, ct);
-            await using (var c = Cmd("INSERT INTO consentement (compte_id, type, version, donne_le) VALUES (@c, 'compte', @v, @now)", tx))
+            // Script 008 : la base lie le consentement à l'empreinte du texte (type, version, langue) qu'elle a enregistré
+            await using (var c = Cmd("INSERT INTO consentement (compte_id, type, version, langue, donne_le) VALUES (@c, 'compte', @v, @l, @now)", tx))
             {
-                c.Parameters.AddRange(new NpgsqlParameter[] { P("c", n.Id), P("v", n.VersionConditions), T("now", n.Maintenant) });
+                c.Parameters.AddRange(new NpgsqlParameter[] { P("c", n.Id), P("v", n.VersionConditions), P("l", n.LangueConditions), T("now", n.Maintenant) });
                 await c.ExecuteNonQueryAsync(ct);
             }
             await InsererActivationAsync(tx, n.Id, n.CodeHash, n.Maintenant, n.ActivationExpireLe, ct);
@@ -283,6 +297,28 @@ public sealed class DepotPatient(NpgsqlDataSource source)
 
     // ----- Consentements ------------------------------------------------------------------------------------------------------
 
+    /// <summary>
+    /// Enregistre les textes exacts des consentements pour les versions réglées (script 008 : ajout seul, empreinte SHA-256 calculée par la base).
+    /// Un texte déjà enregistré pour la même version et la même langue mais DIFFÉRENT lève <see cref="TexteConsentementModifieException"/> : le service
+    /// ne démarre pas tant qu'une nouvelle version n'est pas réglée.
+    /// </summary>
+    public async Task EnregistrerTextesConsentementAsync(OptionsTextes o, CancellationToken ct)
+    {
+        foreach (var (type, version, langue, texte) in TextesConsentement.AEnregistrer(o))
+        {
+            await using var c = source.CreateCommand("""
+                INSERT INTO texte_consentement (type, version, langue, texte, empreinte) VALUES (@t, @v, @l, @x, repeat('0', 64))
+                ON CONFLICT (type, version, langue) DO NOTHING
+                """);
+            c.Parameters.AddRange(new NpgsqlParameter[] { P("t", type), P("v", version), P("l", langue), P("x", texte) });
+            await c.ExecuteNonQueryAsync(ct);
+            await using var lire = source.CreateCommand("SELECT empreinte FROM texte_consentement WHERE type = @t AND version = @v AND langue = @l");
+            lire.Parameters.AddRange(new NpgsqlParameter[] { P("t", type), P("v", version), P("l", langue) });
+            if (await lire.ExecuteScalarAsync(ct) is not string stockee || stockee != TextesConsentement.Empreinte(texte))
+                throw new TexteConsentementModifieException($"Le texte du consentement « {type} » ({langue}) a changé alors que la version {version} est déjà enregistrée : régler une nouvelle version (Patient:Textes).");
+        }
+    }
+
     public async Task<IReadOnlyList<LigneConsentement>> ConsentementsAsync(Guid compteId, CancellationToken ct)
     {
         await using var c = source.CreateCommand("SELECT type, version, donne_le FROM consentement WHERE compte_id = @c AND retire_le IS NULL ORDER BY type");
@@ -294,30 +330,34 @@ public sealed class DepotPatient(NpgsqlDataSource source)
     }
 
     /// <summary>Donne (ou renouvelle avec une nouvelle version) un consentement : l'ancien est retiré, le nouveau est tracé.</summary>
-    public async Task DonnerConsentementAsync(Guid compteId, string type, string version, DateTimeOffset maintenant, CancellationToken ct)
+    public async Task DonnerConsentementAsync(Guid compteId, string type, string version, string langue, DateTimeOffset maintenant, CancellationToken ct)
     {
         await TransactionAsync(async tx =>
         {
+            await Carnet.NoterAsync(tx, Carnet.Origines.Patient, Carnet.Motifs.NouvelleVersion, ct);
             await using (var c = Cmd("UPDATE consentement SET retire_le = @now WHERE compte_id = @c AND type = @t AND retire_le IS NULL", tx))
             {
                 c.Parameters.AddRange(new NpgsqlParameter[] { P("c", compteId), P("t", type), T("now", maintenant) });
                 await c.ExecuteNonQueryAsync(ct);
             }
-            await using (var c = Cmd("INSERT INTO consentement (compte_id, type, version, donne_le) VALUES (@c, @t, @v, @now)", tx))
+            await Carnet.NoterAsync(tx, Carnet.Origines.Patient, Carnet.Motifs.Acceptation, ct);
+            await using (var c = Cmd("INSERT INTO consentement (compte_id, type, version, langue, donne_le) VALUES (@c, @t, @v, @l, @now)", tx))
             {
-                c.Parameters.AddRange(new NpgsqlParameter[] { P("c", compteId), P("t", type), P("v", version), T("now", maintenant) });
+                c.Parameters.AddRange(new NpgsqlParameter[] { P("c", compteId), P("t", type), P("v", version), P("l", langue), T("now", maintenant) });
                 await c.ExecuteNonQueryAsync(ct);
             }
             return 0;
         }, ct);
     }
 
-    public async Task<bool> RetirerConsentementAsync(Guid compteId, string type, DateTimeOffset maintenant, CancellationToken ct)
-    {
-        await using var c = source.CreateCommand("UPDATE consentement SET retire_le = @now WHERE compte_id = @c AND type = @t AND retire_le IS NULL");
-        c.Parameters.AddRange(new NpgsqlParameter[] { P("c", compteId), P("t", type), T("now", maintenant) });
-        return await c.ExecuteNonQueryAsync(ct) > 0;
-    }
+    public async Task<bool> RetirerConsentementAsync(Guid compteId, string type, DateTimeOffset maintenant, CancellationToken ct) =>
+        await TransactionAsync(async tx =>
+        {
+            await Carnet.NoterAsync(tx, Carnet.Origines.Patient, Carnet.Motifs.RetraitPatient, ct);
+            await using var c = Cmd("UPDATE consentement SET retire_le = @now WHERE compte_id = @c AND type = @t AND retire_le IS NULL", tx);
+            c.Parameters.AddRange(new NpgsqlParameter[] { P("c", compteId), P("t", type), T("now", maintenant) });
+            return await c.ExecuteNonQueryAsync(ct) > 0;
+        }, ct);
 
     // ----- Messages et refus --------------------------------------------------------------------------------------------------
 
@@ -356,12 +396,27 @@ public sealed class DepotPatient(NpgsqlDataSource source)
 
     // ----- Entretien ----------------------------------------------------------------------------------------------------------
 
-    /// <summary>Effacements périodiques (voir ServiceEntretien) ; chaque requête renvoie le nombre de lignes touchées.</summary>
-    public async Task<int> ExecuterEntretienAsync(string sql, DateTimeOffset maintenant, int jours, CancellationToken ct)
+    /// <summary>
+    /// Effacements périodiques (voir ServiceEntretien) ; chaque requête renvoie le nombre de lignes touchées. Le carnet (script 009) inscrit chaque
+    /// effacement de donnée personnelle avec l'origine « entretien » et le motif donné.
+    /// </summary>
+    public async Task<int> ExecuterEntretienAsync(string sql, DateTimeOffset maintenant, int jours, CancellationToken ct, string motif = Carnet.Motifs.Entretien) =>
+        await TransactionAsync(async tx =>
+        {
+            await Carnet.NoterAsync(tx, Carnet.Origines.Entretien, motif, ct);
+            await using var c = Cmd(sql, tx);
+            c.Parameters.AddRange(new NpgsqlParameter[] { T("now", maintenant), P("j", jours) });
+            return await c.ExecuteNonQueryAsync(ct);
+        }, ct);
+
+    /// <summary>
+    /// Purge du carnet des opérations (script 009) : sans effet tant que l'administrateur ne l'a pas activée dans reglage_carnet (désactivée par
+    /// défaut, durée proposée 6 ans) ; seules les lignes plus anciennes que la durée partent, et la purge s'inscrit au carnet.
+    /// </summary>
+    public async Task<int> PurgerCarnetAsync(CancellationToken ct)
     {
-        await using var c = source.CreateCommand(sql);
-        c.Parameters.AddRange(new NpgsqlParameter[] { T("now", maintenant), P("j", jours) });
-        return await c.ExecuteNonQueryAsync(ct);
+        await using var c = source.CreateCommand("SELECT qarib_carnet_purger()");
+        return Convert.ToInt32(await c.ExecuteScalarAsync(ct));
     }
 }
 
@@ -379,4 +434,4 @@ public sealed record LigneMessage(string Type, string? Motif, int? Restant, Date
 
 public sealed record NouveauCompte(Guid Id, string Pseudonyme, byte[] TelephoneChiffre, byte[] TelephoneEmpreinte, string Prenom, string Langue,
     Guid AppareilId, Guid SessionId, byte[] JetonHash, DateTimeOffset SessionExpireLe, byte[] CodeHash, DateTimeOffset ActivationExpireLe,
-    string VersionConditions, DateTimeOffset Maintenant);
+    string VersionConditions, DateTimeOffset Maintenant, string LangueConditions = "fr");

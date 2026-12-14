@@ -44,7 +44,8 @@ public readonly record struct Resultat<T>(T? Valeur, Refus? Erreur)
     public static Resultat<T> Echec(int statut, string code, DateTimeOffset? finLe = null) => new(default, new Refus(statut, code, finLe));
 }
 
-public sealed record DemandeCreation(string? Telephone, string? Prenom, string? Langue, string? VersionConditions);
+/// <summary>EmpreinteConditions : empreinte SHA-256 du texte lu (facultative ; contrôlée si présente, 2026-12-13).</summary>
+public sealed record DemandeCreation(string? Telephone, string? Prenom, string? Langue, string? VersionConditions, string? EmpreinteConditions = null);
 
 public sealed record CompteCree(Guid CompteId, string Prenom, string Langue, string JetonSession, DateTimeOffset SessionExpireLe, string CodeActivation, DateTimeOffset ActivationExpireLe);
 
