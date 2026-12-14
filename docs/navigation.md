@@ -15,7 +15,7 @@
   | Caisse (Ctrl + Maj + V) | Caisse (vente, annulation, crédit, tiroir, état, relève, clôture) |
   | Stock (Ctrl + Maj + S) | Alertes, Gestion du stock, Achats (commandes, réceptions et réimpression des étiquettes d'une livraison, retours, règlements, traites à payer, grossistes), Inventaire, Registre des psychotropes, Étiquettes internes (`stock/etiquettes`), Traçabilité et rappel de lot, Réseau d'officines |
   | Finances (Ctrl + Maj + F) | Factures, Trésorerie, Dettes et créances, Financements (titulaire seul) (Chifa : à venir) |
-  | Patients (Ctrl + Maj + T) | Fichier des patients (`patients`), Droits expirés ou bientôt expirés (`patients/droits-chifa`), Patients en attente (`patients/attente`, accessible avec le seul `caisse.vendre`) |
+  | Patients (Ctrl + Maj + T) | Fichier des patients (`patients`), Droits expirés ou bientôt expirés (`patients/droits-chifa`), Patients en attente (`patients/attente`, accessible avec le seul `caisse.vendre`), Droits des patients (`patients/droits-personnes`, droit `patients.droits_personnes`, titulaire par défaut) |
   | Pilotage (Ctrl + Maj + P) | Rapports, Contrôle interne |
 
   Étiquettes internes : dans le Stock depuis le 2026-11-13 (stock.consulter ou achats.receptionner ; imprimer : achats.receptionner) ;
@@ -160,9 +160,13 @@ Code : `src/Pharma.Desktop/Services/HistoriqueNavigation.cs` (historique), `Comp
 | Financements (titulaire seul) | `financements`, `fiche-pret`, `editeur-echeancier` | rubrique dans l'adresse (`prets`, `echeances`, `titulaire`) et prêt ouvert (`&pret=…`) ; prêts : texte, état (en cours par défaut, remboursés, tous), banque, page ; échéances : prêt ou banque, état (échues et à 7 jours par défaut, échues, à venir, payées, toutes), page ; compte du titulaire : mouvement, période, page ; fiche du prêt : vue (échéancier, usages…), filtre et page de l'échéancier et des usages ; saisie de l'échéancier : « lignes incohérentes seulement », page. La saisie en cours d'un échéancier n'est pas retenue (à enregistrer avant de quitter) |
 | Contrôle interne › Pertes et vigilance | `risques` | tableau dans l'adresse (par employé, `?rubrique=jours`) ; période, pages des deux tableaux |
 | Administration › Caisse | `journal` | employé, catégorie, période, page du journal |
+| Administration › Sécurité de la base (titulaire seul) | `securite-base` | rubrique dans l'adresse (`admin/securite-base?rubrique=connexions` (défaut), `controles`, `interventions`) ; connexions : période, vues ou non, outil Tracodex, page, taille ; interventions : page, taille ; pastilles « Base : … » de la barre d'état |
+| Réglages › Protection des données (droit `protection.donnees`, titulaire par défaut ; script 253) | `admin/protection-donnees` | rubrique dans l'adresse (`?rubrique=carnet` (défaut), `violations`) ; carnet : du, au (30 derniers jours par défaut), motif, destinataire, employé, source, taille ; violations : état (`?etat=en_retard` ou `a_notifier` depuis les pastilles de la barre d'état), découverte du… au… |
 | Administration › Notifications | `notifications` | objet, statut, période, page de la file d'attente |
 | Patients › Fichier des patients | `patients` | texte (nom, prénom, n° d'assuré, téléphone), organisme, chronique, crédit, droits Chifa, accord SMS, page, taille ; liste filtrée et paginée par le serveur |
 | Patients › Droits expirés ou bientôt expirés | `patients/droits-chifa` | état, organisme, période, page, taille |
+| Patients › Droits des patients | `patients/droits-personnes` | statut, nature, patient, du, au, enRetard, page, taille (les pastilles de la barre d'état ouvrent `?retard=1` et `?statut=recue`) |
+| Barre d'état › « Nomenclature à mettre à jour » (titulaire) | `admin/nomenclature` | aucun |
 | Fiche d'un patient › Historique des achats | `patients/historique` | période, famille, page, taille (le patient est dans l'adresse : `?patient=`) |
 | Patients › Patients en attente | `patients-attente` | état des demandes, recherche (patient ou produit), page, taille (pas en fenêtre de la Caisse) |
 

@@ -2,6 +2,10 @@
 
 État au 2026-12-03 : **analyse seulement, aucun code**. À reprendre plus tard, sur décision du titulaire.
 
+Relu le 2026-12-13 : toujours aucun code FHIR ni code ATC, guides officiels de sérialisation toujours absents de
+`docs/EXEMPLE/NORME/`, décisions du § 2 toujours en attente (F1 et F2 : attendre un partenaire). Le lecteur GS1 est plus avancé que
+ce qu'en disait la note (§ 1, point 5, et § 3, corrigés).
+
 Source étudiée : `docs/EXEMPLE/NORME/FHIR officine Algerie.pdf` (guide rapide FHIR pour une officine, contexte Algérie).
 
 ## 1. Le logiciel face au guide
@@ -26,7 +30,11 @@ Le guide recommande de ne pas bâtir le logiciel autour de FHIR : base métier p
 2. **Aucun code ATC** dans le schéma (voir § 4).
 3. **Pas d'EPCIS** (annoncé après 2027) ; l'adaptateur de sérialisation pourra l'accueillir.
 4. **JWT local, pas OAuth2** : suffisant dans l'officine ; OAuth2 seulement si un échange FHIR s'ouvre vers l'extérieur.
-5. **Lecteur GS1 maison** (le guide conseille une bibliothèque GS1) : séparateur et préfixe gérés ; cas limites non vérifiés (séparateur en fin de code, autres identifiants, longueur maximale du numéro de série).
+5. **Lecteur GS1 maison** (le guide conseille une bibliothèque GS1) : séparateur et préfixe gérés. Cas limites **vérifiés par des
+   tests** (`tests/Pharma.Domain.Tests/Gs1DataMatrixTests.cs`, 18 cas au 2026-12-13) : séparateur perdu (lot trop long refusé au lieu
+   d'avaler la série), séparateur après un champ de longueur fixe, **séparateur en fin de code** et caractère isolé après le dernier
+   séparateur (ajoutés le 2026-12-13), jour « 00 » (fin de mois), identifiant ajouté par paramétrage, **longueur maximale de 20
+   caractères** du lot et de la série (`Gs1DataMatrix.LongueurMaxVariableGs1`). Reste à comparer avec les guides officiels (§ 3).
 
 ### Erreurs relevées dans le PDF
 
@@ -59,7 +67,7 @@ Principe : rien ne change dans la base ni dans les règles métier ; une couche 
 ### Lots
 
 - **F1 – Conversion** : projet `Pharma.Fhir` (dépend d'Application ; Domain ne le référence jamais, test d'architecture), fonctions de conversion pures, tests unitaires sur données factices, validation des ressources produites.
-- **F2 – Points d'accès en lecture** : `GET /fhir/r4/metadata` (CapabilityStatement), `Patient/{id}`, `Medication/{id}`, `MedicationDispense?patient=…&date=…` ; `application/fhir+json` ; JWT actuel + **nouveau droit** « export FHIR » (titulaire par défaut) ; chaque lecture inscrite dans `journal_audit`.
+- **F2 – Points d'accès en lecture** : `GET /fhir/r4/metadata` (CapabilityStatement), `Patient/{id}`, `Medication/{id}`, `MedicationDispense?patient=…&date=…` ; `application/fhir+json` ; JWT actuel + **nouveau droit** « export FHIR » (titulaire par défaut) ; chaque lecture inscrite dans `journal_audit`. Un accès FHIR est un **export de données** : il suit la règle de l'export protégé décidée le 2026-12-13 (mot de passe du titulaire redemandé même session ouverte, journal ; voir le lot « export »).
 - **F3 – Dossier d'un patient** : `Bundle` (patient, délivrances, ordonnances, médicaments) à remettre à un autre professionnel avec l'accord du patient (loi 18-07).
 - **F4 – Plus tard, avec un partenaire réel** : OAuth2 / SMART on FHIR, `Coverage`, `AuditEvent`, profil national ANNS s'il paraît.
 
@@ -68,7 +76,7 @@ Hors plan : écriture FHIR (POST/PUT), remplacement de Chifa, ouverture vers Int
 ### Décisions en attente
 
 1. F1 + F2 maintenant ou au premier partenaire ? Recommandation : **attendre** ; faire d'abord le code ATC et les tests GS1.
-2. Espace de noms des systèmes de codes propres (`https://<domaine>/fhir/CodeSystem/anpp-dci`) : nom de domaine à fixer.
+2. Espace de noms des systèmes de codes propres (`https://<domaine>/fhir/CodeSystem/anpp-dci`) : nom de domaine à fixer ; il dépend du choix de l'hébergement, non fait au 2026-12-13.
 3. Identifiants officiels de l'officine et des médecins à exposer.
 
 ## 3. Guides officiels de sérialisation (à récupérer)
@@ -89,7 +97,32 @@ Le site miph.gov.dz n'a pas répondu depuis le poste de développement (outils e
 - guide de 2026 : vise les médicaments remboursables et ceux sur ordonnance ; 2027 serait une **phase préparatoire** ; normes nationales tenues par l'IANOR ;
 - pages d'éditeurs privés (dont Antares Vision) : identifiants 01, 17, 10, 21 ; mise en place complète citée au 1er janvier 2027 (contredit la phase préparatoire) ; EPCIS et agrégation évoqués sans texte officiel ; rien de précis pour les officines.
 
-À comparer, une fois les PDF obtenus, avec `Gs1DataMatrix`, `parametre_gs1_ai` et la file `verification_serialisation` (notamment la limite de 20 caractères du numéro de série, non contrôlée aujourd'hui).
+À comparer, une fois les PDF obtenus, avec `Gs1DataMatrix`, `parametre_gs1_ai` et la file `verification_serialisation`. La limite
+de 20 caractères du lot et du numéro de série **est déjà contrôlée** (`Gs1DataMatrix.LongueurMaxVariableGs1`, testée) ; reste à vérifier
+dans les guides le jeu de caractères permis et l'agrégation. Demande des guides ajoutée à la fiche de la rencontre SNAPO (2026-12-13).
+
+### 3 bis. Lecture des guides officiels (2026-12-13)
+
+Les 5 PDF du tableau ci-dessus sont dans `docs/EXEMPLE/NORME/` (téléchargés par le titulaire depuis l'Algérie). Ce qui concerne
+Tracodex :
+
+| Point | Ce que disent les guides | Tracodex aujourd'hui | Écart |
+|---|---|---|---|
+| Calendrier | Guide d'importation **final** (avril 2026) : **2027 = phase préparatoire** (boîtes avec DataMatrix acceptées), obligation pour les importations à partir de **l'exercice 2028 (janvier 2028)**. Le brouillon de novembre 2025 disait 2027 : remplacé | — | Aucun |
+| Produits concernés | Médicaments **remboursables** et médicaments **sur ordonnance** | Lecture pour tout produit | Aucun |
+| Données obligatoires | (01) GTIN, (21) série, (10) lot, (17) péremption ; ordre conseillé 01, 21, 17, 10 | Norme par défaut 01, 17, 10, 21 ; ordre indifférent à la lecture | Aucun |
+| Numéro de série | 20 caractères au plus, chiffres ou lettres, aléatoire | Contrôlé (`LongueurMaxVariableGs1`) | Aucun |
+| Péremption | AAMMJJ « ou tout autre format validé par la réglementation algérienne » | AAMMJJ seulement (jour 00 = fin de mois) | **Possible** : autre format, s'il est validé un jour |
+| Données en plus | **Permises** (à déclarer au ministère) | Un identifiant non paramétré rend le code **illisible** | **Écart** : une boîte portant un identifiant de plus (ex. numéro national) serait refusée. Recommandation : compléter la table des identifiants GS1 courants avec leur longueur, ou ignorer un identifiant inconnu terminé par le séparateur |
+| Autre système que GS1 | **Accepté** si les données sont « identifiables, non ambiguës, exploitables » | Seuls les identifiants GS1 sont lus | **Écart** : aucun exemple réel ; à traiter quand une boîte se présente |
+| Boîtes sans DataMatrix | Vendables jusqu'à leur péremption | Vente sans code possible | Aucun (les deux circuits coexisteront plusieurs années) |
+| Agrégation | **Pas obligatoire** en Algérie | Non gérée | Aucun |
+| Rôle de l'officine | « Dernier maillon de l'authentification avant la délivrance » ; logiciels adaptés et mis à jour (stratégie, p. 8-9) | Lecteur + file `verification_serialisation`, adaptateur factice | Aucun pour l'instant |
+| Base nationale (référentiel) | Règles (gouvernance, échanges, droits d'accès, hébergement) **fixées plus tard** par le ministère (article 25 de l'arrêté n° 25 du 12 octobre 2025) ; modèle de vérification non choisi (vérification à la délivrance, suivi complet ou système distribué) | Adaptateur factice | Garder factice jusqu'au texte |
+| Format d'échange | Importateurs : données conservées en **EPCIS/XML** | Pas d'EPCIS | Aucun pour l'officine aujourd'hui |
+
+Seuls les deux écarts « données en plus » et « autre système » peuvent rendre une vraie boîte illisible. Le premier est corrigeable
+sans attendre (petit lot, sur go du titulaire).
 
 ## 4. Code ATC (en attente de deux décisions)
 

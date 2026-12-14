@@ -101,7 +101,11 @@ public class CopieGedSecondServeurTests
         Assert.Contains("definition.Principal.RunLevel = 0;", plateforme);
         Assert.Contains("MultipleInstancesPolicy = 2;", plateforme);
         Assert.Contains("const int creerOuMettreAJour = 6", plateforme);
-        Assert.DoesNotContain("RunLevel = 1", plateforme);
+        // La tâche de copie n'est jamais élevée ; la seule tâche élevée est la fermeture du compte d'intervention (compte SYSTEM, CreerUneFoisSysteme)
+        var debutCreer = plateforme.IndexOf("public void Creer(TachePlanifiee", StringComparison.Ordinal);
+        var finCreer = plateforme.IndexOf("public void Supprimer(", debutCreer, StringComparison.Ordinal);
+        Assert.True(debutCreer >= 0 && finCreer > debutCreer);
+        Assert.DoesNotContain("RunLevel = 1", plateforme[debutCreer..finCreer]);
         Assert.Contains("a.Entier(\"ToutesLesMinutes\", 0)", code);
         Assert.Contains("[int]   $ToutesLesMinutes       = 0", ScriptCopier());
         // Depuis le 2026-11-17 : la tâche est déclenchée chaque minute, la fréquence est le réglage de l'application

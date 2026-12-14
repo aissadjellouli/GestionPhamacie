@@ -49,18 +49,18 @@ public partial class RevueBaseScriptsTests
         Assert.True(manquants.Count == 0, "Numéros manquants dans database/migration/officine (ni script, ni numéro non attribué) : " + string.Join(", ", manquants));
         // Scripts à suffixe : seulement ceux documentés (docs/scripts-base-de-donnees.md, 3.1, 3.2, 3.9 et 3.10)
         var suffixes = fichiers.Where(f => SuffixeLettre().IsMatch(f!)).Select(f => f![..4]).Order().ToList();
-        Assert.Equal(["101b"], suffixes);   // 111b, 163b, 166b : database/init/officine (scripts de mise en production, InitCompletMepTests)
+        Assert.Equal(["101b"], suffixes);   // 111b, 163b, 166b, 245b : database/init/officine (scripts de mise en production, InitCompletMepTests)
     }
 
     [Fact]
     public void Les_outils_mep_de_l_officine_controlent_la_suite_sans_trou_avec_la_meme_liste_de_numeros_non_attribues()
     {
-        Assert.Equal([113, 119, 213], NumerosNonAttribues());   // 213 : réservé aux promotions Tracodex Qarib
+        Assert.Equal([113, 119, 213, 244, 245], NumerosNonAttribues());   // 213 : réservé aux promotions Tracodex Qarib ; 244, 245 : jamais attribués
         Assert.Contains("function Test-SuiteSansTrou", Lire("scripts", "mep", "outils_mep.ps1"));
         Assert.Contains("ControlerSuiteSansTrou", Lire("src", "Pharma.Outils", "CreerBaseOfficine.cs"));
         Assert.Contains("ControlerSuiteSansTrou", Lire("src", "Pharma.Outils", "MettreAJourBaseOfficine.cs"));
         // Même liste dans l'outil compilé des scripts livrés et dans outils_mep.ps1 (serveur central)
-        Assert.Contains("NumerosNonAttribues = [113, 119, 213]", Lire("src", "Pharma.Outils", "Postgres.cs"));
+        Assert.Contains("NumerosNonAttribues = [113, 119, 213, 244, 245]", Lire("src", "Pharma.Outils", "Postgres.cs"));
         Assert.Contains("113", Lire("docs", "base-de-donnees.md").Split("## Numérotation")[1]);
     }
 

@@ -157,6 +157,7 @@ dotnet run --project src\Pharma.Editeur -- signer --cle C:\MesAtlassian\cle-edit
 |---|---|---|---|
 | `pharmacie_dev` | `1ea51897-2885-4e89-bc0c-89765d819402` | `000016000000000` | Saisi le 2026-11-26 : 20 postes, packs A à H, jusqu'au 31/12/2027 |
 | `pharmacie_test` | `142d3c7d-c7a3-4e40-84dc-04d4440af2dc` | `000016000000000` | Code **version 1** saisi le 2026-11-27 (constaté le 2026-11-30) : à remplacer par un code version 2 |
+| `pharmacie_test_m108_essai` (copie d'essai de `pharmacie_test`) | `142d3c7d-c7a3-4e40-84dc-04d4440af2dc` | `000016000000000` | Même code que `pharmacie_test` (copie) ; 2 activations relevées le 2026-12-13 |
 
 Le code de `pharmacie_dev` saisi le 2026-11-26 est un code **version 1** (sans serveurs) : toujours accepté, Mon offre affiche « Code non
 lié au serveur : demandez un nouveau code ». Pour le remplacer, signer avec `--serveur <empreinte du PC de développement>`.
@@ -180,6 +181,19 @@ que le code en vigueur est un code **version 1**, signé sans empreinte de serve
 
 L'API doit garder ensuite les mêmes droits : un code version 2 n'est valable que si l'API prouve détenir la clé déclarée (sinon délai de
 grâce de 15 jours, puis offre de base).
+
+### Relevé du 2026-12-13 (lot « export », Q1) : codes version 2 à signer par le titulaire
+
+Relevé en base le 2026-12-13 (tableau ci-dessus) : `pharmacie_dev` 1 activation, `pharmacie_test` et sa copie `pharmacie_test_m108_essai`
+2 activations chacune. **L'empreinte des serveurs n'a pas pu être relevée** : sur l'API d'essai lancée sans droits d'administrateur, Mon offre
+affiche « empreinte de ce serveur illisible pour le moment ». La clé privée de l'éditeur n'a pas été utilisée. Marche à suivre, par le
+titulaire, une fois par serveur (PC de développement, PC d'essai) :
+
+1. Lancer l'API en administrateur (ou en service) sur ce serveur, ouvrir Administration › Mon offre, copier l'empreinte du serveur.
+2. Sur le PC de l'éditeur, signer avec la commande de l'étape 2 (exemple ci-dessus), en reprenant l'offre en vigueur de la base et en
+   ajoutant `--serveur <empreinte>`. `pharmacie_test` et sa copie ont le même code de l'officine et le même NIF ; si elles sont servies par le même PC, le même code devrait
+   convenir aux deux (non vérifié : le contrôler à la saisie sur chaque base).
+3. Saisir le code dans Mon offre de chaque base (étape 3) et vérifier que « Code non lié au serveur » disparaît.
 
 ## Changer une offre
 

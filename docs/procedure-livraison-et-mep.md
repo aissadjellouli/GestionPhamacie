@@ -186,14 +186,28 @@ Ce que fait le script, dans l'ordre :
 | Publication de l'API (`Api\`) et du poste (`Poste\`), win-x64, **autonomes** (runtime .NET inclus, rien à installer chez le client) | `Api\Tracodex.Api.exe`, `Api\database\`, `Poste\Tracodex.exe` |
 | Nettoyage (`nettoyer_livraison.ps1`) : pas de `.pdb`, pas de configuration de développement, SQL et PowerShell sans commentaires | — |
 | Obfuscation de nos assemblys par .NET Reactor **en version complète** (`-licensed`) | une version « d'essai » refuse : code 101 |
-| `scripts\` : seulement les scripts utiles en officine (liste fermée, 20 scripts selon protection-du-code.md § 10.6 ; point 17 du § 7) ; leur logique est dans l'outil compilé (protection-du-code.md § 10.8) | `scripts\` |
+| `scripts\` : seulement les scripts utiles en officine (liste fermée, 23 scripts depuis le 2026-12-13, protection-du-code.md § 10.6 ; point 17 du § 7) ; leur logique est dans l'outil compilé (protection-du-code.md § 10.8) | `scripts\` |
 | Signature Authenticode, si `-Certificat` est donné | `.exe`, `Pharma.*.dll` et `.ps1` signés |
 | Manifeste signé (SHA-256 et taille de chaque fichier de `Api`, `Poste`, `scripts`, runtime compris) | `manifeste-livraison.json` et `manifeste-livraison.sig` |
 | Garde ajoutée en tête de chaque script livré | — |
+| **Dossier technique de la version** (conformité fiscale, F4) : `dossier_technique_livraison.ps1`, une fois la livraison terminée | `<Sortie>-dossier-technique\<version>_script-NNN_<date>\` (**hors de la livraison**, jamais livré) |
 
 **Attendu** : le dossier `D:\Livraison` contient `Api\`, `Poste\`, `scripts\`, `manifeste-livraison.json` et `manifeste-livraison.sig`.
 Les fichiers de correspondance (`.nrmap`, qui décodent une trace d'erreur) sont rangés **hors** de la livraison, dans
 `D:\Livraison-correspondances\<date-heure>\`. **Les archiver avec la version ; ne jamais les mettre sur la clé USB ni en officine.**
+
+**Dossier technique de la version (obligation fiscale, docs/conformite-fiscale.md § 6.1)** : à la fin de chaque fabrication réussie, `creer_livraison.ps1` appelle `dossier_technique_livraison.ps1`, qui écrit
+`D:\Livraison-dossier-technique\<version>_script-<dernier script>_<AAAAMMJJ-HHMMSS>\` (emplacement réglable par `-DossierTechnique`) : description des traitements fiscaux, extraits de `regles-metier.md`
+(caisse et ventes, journal et audit, intégrité, journal fiscal, sauvegardes), `base-de-donnees.md`, liste des scripts SQL livrés avec leur SHA-256, manifeste signé, empreinte de chaque fichier du dossier.
+Ce dossier est **hors du paquet livré** (jamais sur la clé USB), en lecture seule, **jamais effacé ni écrasé par le script** (même pour une fabrication d'essai : suffixe `-essai`). **À faire par l'éditeur** : le déplacer dans
+son archivage, le sauvegarder hors du PC, le garder **6 ans après l'année de la version**, avec l'étiquette git de la version (le dossier note le commit des sources et si des fichiers étaient modifiés).
+
+**Registre des engagements délivrés** : à chaque engagement remis à une officine, ajouter une ligne :
+```powershell
+Tracodex.Editeur engagement-ajouter --registre E:\Editeur\registre-engagements.jsonl --officine "<nom>" --agrement "<n° d'agrément>" --version "<version livrée>" --signataire "<nom du signataire>"
+Tracodex.Editeur engagement-lister --registre E:\Editeur\registre-engagements.jsonl
+```
+Chaque ligne porte le SHA-256 de la précédente ; `engagement-lister` contrôle la chaîne (code 1 si elle est rompue : ne pas compléter, comparer à la sauvegarde). Noter ailleurs l'empreinte de tête affichée : la suppression de la dernière ligne ne se voit que par elle.
 
 **Si ça ne marche pas** :
 
@@ -482,6 +496,9 @@ Le service lit `scripts` pour les commandes de l'outil. Après `passer-api-compt
 .\scripts\verifier_livraison.ps1 -Proteger
 ```
 - **[À VÉRIFIER : la commande `-Proteger` donne au compte du service la lecture de `scripts`, et l'API pose ces droits à chaque démarrage (protection-du-code.md § 10.8). À confirmer sur le premier PC réel.]**
+- **Dossier `Api` fermé aux utilisateurs (2026-12-13, protection-du-code.md § 10.7 bis)** : la même commande donne à `Api` le contrôle total au système et aux administrateurs, la lecture et l'exécution au compte du service
+  et au compte `PharmaGedCopie` (2e serveur), rien aux utilisateurs. `passer-api-compte-service.ps1` donne lui-même la lecture au nouveau compte du service sur `Api`. **Attendu** : le service redémarre (`Running`) après `-Proteger`.
+  Si le service ne démarre plus après la fermeture de `Api` : lancer `icacls "C:\Program Files\Tracodex\Api" /grant "NT SERVICE\Tracodex API:(OI)(CI)RX"`, puis `Start-Service`.
 
 ### 3.8 Clé de l'offre de ce serveur (pour le code d'activation)
 
@@ -880,7 +897,7 @@ Règles pour le PC de développement :
 | 14 | Test de connexion officine vers central | § 5.4 | Vérifier avec le central |
 | 15 | Nom du magasin de certificats `PharmaOfficine Autorite pharmacie` après renommée | § 3.5, § 3.10 | Décider |
 | 16 | Arrêts Chifa (B-05) : faut-il attendre le « 0 » avant la remise en service ? | § 4.5 | Titulaire |
-| 17 | Nombre de scripts livrés en officine : 20 (liste `$scriptsLivres` de `creer_livraison.ps1`, constatée le 2026-11-29 ; manuel-mep A18 et RAF alignés) | § 2.1 | Confirmer (Q6) |
+| 17 | Nombre de scripts livrés en officine : 23 (liste `$scriptsLivres` de `creer_livraison.ps1`, 20 constatés le 2026-11-29 plus 3 scripts d'intervention du 2026-12-13 ; manuel-mep A18 et RAF à aligner par le coordinateur) | § 2.1 | Confirmer (Q6) |
 
 ---
 

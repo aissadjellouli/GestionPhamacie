@@ -64,7 +64,7 @@ public class BasculePosteCablageTests
         Assert.Contains("if (cleEnDoute) { GarderPanierEnDoute(); return; }", caisse);
         Assert.Contains("Panier.Garder(Capturer(enDoute: true));", caisse);
         // Revue : tout le panier est gardé (tiers payant, ordonnance, volet Chifa…) et la vente en attente reprise, comme une mise en attente
-        Assert.Contains("new([.. lignes], cleEncaissement, patient, mode, remisePct, enDoute, PanierActuel(), repriseAttenteId);", caisse);
+        Assert.Contains("new([.. lignes], cleEncaissement, patient, mode, remisePct, enDoute, PanierActuel(), repriseAttenteId) { JetonVente = JetonDeLaVente };", caisse);
         Assert.Contains("if (p.Contenu is { } contenu) await RestaurerEnteteAsync(contenu);", caisse);
         // Rendu avec sa clé et son doute ; un nouveau panier (vente réussie, panier vidé) lève le doute
         Assert.Contains("(cleEncaissement, patient, mode, remisePct, cleEnDoute) = (p.Cle, p.Patient, p.Mode, p.RemisePct, p.CleEnDoute);", caisse);

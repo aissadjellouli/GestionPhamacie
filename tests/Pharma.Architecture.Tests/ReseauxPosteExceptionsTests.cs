@@ -26,10 +26,10 @@ public class ReseauxPosteExceptionsTests
     {
         var source = Lire("src", "Pharma.Api", "Endpoints", "ReseauEndpoints.cs");
         // Quatorze routes : réglages (2), groupe (2), mes réseaux, exceptions (3), quitter, communes, groupe/zone/consultations (5) ; chacune porte le droit et le pack
-        Assert.Equal(21, Regex.Matches(source, @"g\.Map(Get|Put|Post|Delete)\(").Count); // 16 = + cascade et lieux (script central 067) ; 18 = + reprises et leur fermeture (retour du service, 2026-11-30) ; 19 = + réponse gardée du groupe (2026-11-30) ; 21 = + équivalent en stock et raison (script 202)
+        Assert.Equal(24, Regex.Matches(source, @"g\.Map(Get|Put|Post|Delete)\(").Count); // 24 = + liste du stock du groupe, ses officines et pages vues (script central 130) ; 16 = + cascade et lieux (script central 067) ; 18 = + reprises et leur fermeture (retour du service, 2026-11-30) ; 19 = + réponse gardée du groupe (2026-11-30) ; 21 = + équivalent en stock et raison (script 202)
         // Pack G recentré (2026-12-11) : réglages (2), mes réseaux, exceptions (3), quitter et communes ouverts sans le pack G ; les 13 autres le gardent
-        Assert.Equal(13, Regex.Matches(source, @"\.ExigerPack\(PacksOffre\.MultiOfficines\)").Count);
-        Assert.Equal(21, Regex.Matches(source, @"\.ExigerPermission\(Permissions\.Reseau(Regler|Consulter)\)").Count);
+        Assert.Equal(16, Regex.Matches(source, @"\.ExigerPack\(PacksOffre\.MultiOfficines\)").Count); // 16 = + stock du groupe (130)
+        Assert.Equal(24, Regex.Matches(source, @"\.ExigerPermission\(Permissions\.Reseau(Regler|Consulter)\)").Count); // 24 = + stock du groupe (130)
         foreach (var route in new[] { "g.MapGet(\"/exceptions\"", "g.MapPut(\"/exceptions\"", "g.MapDelete(\"/exceptions\"", "g.MapPost(\"/quitter\"" })
         {
             var debut = source.IndexOf(route, StringComparison.Ordinal);

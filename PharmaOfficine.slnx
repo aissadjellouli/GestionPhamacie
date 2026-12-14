@@ -26,6 +26,15 @@
     <File Path="docs/service-materiel-etude.md" />
     <File Path="docs/version-legere-etude.md" />
     <File Path="docs/plan-confreres-hors-tracodex.md" />
+    <File Path="docs/livrables-et-cibles.md" />
+    <File Path="docs/engagement-confidentialite-intervenant.md" />
+    <File Path="docs/veille-reglementaire.md" />
+    <File Path="docs/conformite-fiscale.md" />
+    <File Path="docs/dossier-juriste.md" />
+    <File Path="docs/questions-comptable.md" />
+    <File Path="docs/convention-dsp-garde.md" />
+    <File Path="docs/etude-carnet-registre-loi-25-11.md" />
+    <File Path="docs/registre-activites-traitement.md" />
     <File Path="docs/vitrine-exploitation.md" />
     <File Path="docs/recette-vitrine.md" />
     <File Path="docs/vitrine-dev-reelle.md" />
@@ -134,6 +143,7 @@
     <File Path="database/init/officine/04_111b_roles_integrite.sql" />
     <File Path="database/init/officine/05_163b_droit_identifiant_base.sql" />
     <File Path="database/init/officine/06_166b_droit_promotion_base.sql" />
+    <File Path="database/init/officine/07_245b_connexions_visibles_sonde.sql" />
     <File Path="database/init/officine/clean.sql" />
     <File Path="database/init/officine/mettre_a_jour_base_officine.ps1" />
   </Folder>
@@ -383,6 +393,20 @@
     <File Path="database/migration/officine/235_confrere_relie_officine_legere.sql" />
     <File Path="database/migration/officine/236_mouvements_officine_legere.sql" />
     <File Path="database/migration/officine/237_reprise_officine_legere.sql" />
+    <File Path="database/migration/officine/238_raison_lot_instance_ouverture_comptage_pharmacie_fermee.sql" />
+    <File Path="database/migration/officine/239_reseau_voir_tout_stock_groupe.sql" />
+    <File Path="database/migration/officine/240_offre_debut_essai.sql" />
+    <File Path="database/migration/officine/241_connexions_hors_api_et_interventions.sql" />
+    <File Path="database/migration/officine/242_produit_numero_attestation_classification.sql" />
+    <File Path="database/migration/officine/243_droits_des_personnes_acces_rectification.sql" />
+    <File Path="database/migration/officine/246_conservation_dix_ans_factures_remplacement.sql" />
+    <File Path="database/migration/officine/247_droit_de_timbre.sql" />
+    <File Path="database/migration/officine/248_anonymisation_patients_inactifs.sql" />
+    <File Path="database/migration/officine/249_bou_saada_familles_veterinaire_chimique_tva_9.sql" />
+    <File Path="database/migration/officine/250_registre_psychotropes_conformite_decret_19_379.sql" />
+    <File Path="database/migration/officine/251_chiffrement_sauvegardes.sql" />
+    <File Path="database/migration/officine/252_carnet_operations_motif_chainage.sql" />
+    <File Path="database/migration/officine/253_carnet_destinataires_extrait_violations_donnees.sql" />
   </Folder>
   <Folder Name="/database/migration/officine/retour/">
     <File Path="database/migration/officine/retour/162_deconnexion_inactivite_defaut_15_minutes_retour.sql" />
@@ -462,6 +486,21 @@
     <File Path="database/migration/officine/retour/235_confrere_relie_officine_legere_retour.sql" />
     <File Path="database/migration/officine/retour/236_mouvements_officine_legere_retour.sql" />
     <File Path="database/migration/officine/retour/237_reprise_officine_legere_retour.sql" />
+    <File Path="database/migration/officine/retour/238_raison_lot_instance_ouverture_comptage_pharmacie_fermee_retour.sql" />
+    <File Path="database/migration/officine/retour/239_reseau_voir_tout_stock_groupe_retour.sql" />
+    <File Path="database/migration/officine/retour/240_offre_debut_essai_retour.sql" />
+    <File Path="database/migration/officine/retour/241_connexions_hors_api_et_interventions_retour.sql" />
+    <File Path="database/migration/officine/retour/242_produit_numero_attestation_classification_retour.sql" />
+    <File Path="database/migration/officine/retour/243_droits_des_personnes_acces_rectification_retour.sql" />
+    <File Path="database/migration/officine/retour/246_conservation_dix_ans_factures_remplacement_retour.sql" />
+    <File Path="database/migration/officine/retour/247_droit_de_timbre_retour.sql" />
+    <File Path="database/migration/officine/retour/248_anonymisation_patients_inactifs_retour.sql" />
+    <File Path="database/migration/officine/retour/249_bou_saada_familles_veterinaire_chimique_tva_9_retour.sql" />
+    <File Path="database/migration/officine/retour/250_registre_psychotropes_conformite_decret_19_379_retour.sql" />
+    <File Path="database/migration/officine/retour/251_chiffrement_sauvegardes_retour.sql" />
+    <File Path="database/migration/officine/retour/252_carnet_operations_motif_chainage_retour.sql" />
+    <File Path="database/migration/officine/retour/253_carnet_destinataires_extrait_violations_donnees_retour.sql" />
+    <File Path="database/migration/officine/retour/245b_connexions_visibles_sonde_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/officine/tests/">
     <File Path="database/migration/officine/tests/101b_suppression_num_facture_chifa_tests.sql" />
@@ -579,6 +618,21 @@
     <File Path="database/migration/officine/tests/235_confrere_relie_officine_legere_tests.sql" />
     <File Path="database/migration/officine/tests/236_mouvements_officine_legere_tests.sql" />
     <File Path="database/migration/officine/tests/237_reprise_officine_legere_tests.sql" />
+    <File Path="database/migration/officine/tests/238_raison_lot_instance_ouverture_comptage_pharmacie_fermee_tests.sql" />
+    <File Path="database/migration/officine/tests/239_reseau_voir_tout_stock_groupe_tests.sql" />
+    <File Path="database/migration/officine/tests/240_offre_debut_essai_tests.sql" />
+    <File Path="database/migration/officine/tests/241_connexions_hors_api_et_interventions_tests.sql" />
+    <File Path="database/migration/officine/tests/242_produit_numero_attestation_classification_tests.sql" />
+    <File Path="database/migration/officine/tests/243_droits_des_personnes_acces_rectification_tests.sql" />
+    <File Path="database/migration/officine/tests/246_conservation_dix_ans_factures_remplacement_tests.sql" />
+    <File Path="database/migration/officine/tests/247_droit_de_timbre_tests.sql" />
+    <File Path="database/migration/officine/tests/248_anonymisation_patients_inactifs_tests.sql" />
+    <File Path="database/migration/officine/tests/249_bou_saada_familles_veterinaire_chimique_tva_9_tests.sql" />
+    <File Path="database/migration/officine/tests/250_registre_psychotropes_conformite_decret_19_379_tests.sql" />
+    <File Path="database/migration/officine/tests/251_chiffrement_sauvegardes_tests.sql" />
+    <File Path="database/migration/officine/tests/252_carnet_operations_motif_chainage_tests.sql" />
+    <File Path="database/migration/officine/tests/253_carnet_destinataires_extrait_violations_donnees_tests.sql" />
+    <File Path="database/migration/officine/tests/245b_connexions_visibles_sonde_tests.sql" />
     <File Path="database/migration/officine/tests/rejeu_complet.ps1" />
   </Folder>
   <Folder Name="/database/migration/cloud/">
@@ -711,6 +765,17 @@
     <File Path="database/migration/cloud/126_demandes_envoyees_officine_legere.sql" />
     <File Path="database/migration/cloud/127_reprise_officine_legere.sql" />
     <File Path="database/migration/cloud/128_invitation_officine_legere.sql" />
+    <File Path="database/migration/cloud/129_relations_legeres_courriel_passage_purge_invitations.sql" />
+    <File Path="database/migration/cloud/130_stock_reseau_groupe_et_majorite.sql" />
+    <File Path="database/migration/cloud/131_relation_passee_retrait_par_ancienne_legere.sql" />
+    <File Path="database/migration/cloud/132_engagement_confidentialite_intervenant.sql" />
+    <File Path="database/migration/cloud/133_purge_pages_vues_stock_groupe_et_rappel_nomenclature.sql" />
+    <File Path="database/migration/cloud/134_mouvements_legere_geles_apres_passage.sql" />
+    <File Path="database/migration/cloud/135_conservation_dix_ans_reglage_editeur_chartes_bou_saada.sql" />
+    <File Path="database/migration/cloud/136_restes_relecture_annulation_legere_page_stock_groupe.sql" />
+    <File Path="database/migration/cloud/137_qarib_sans_prix_psychotropes_exclus.sql" />
+    <File Path="database/migration/cloud/138_copie_cle_restauration_sauvegardes.sql" />
+    <File Path="database/migration/cloud/139_carnet_operations_central_motif_lectures.sql" />
   </Folder>
   <Folder Name="/database/migration/cloud/retour/">
     <File Path="database/migration/cloud/retour/045_reseau_disponibilite_retour.sql" />
@@ -797,6 +862,17 @@
     <File Path="database/migration/cloud/retour/126_demandes_envoyees_officine_legere_retour.sql" />
     <File Path="database/migration/cloud/retour/127_reprise_officine_legere_retour.sql" />
     <File Path="database/migration/cloud/retour/128_invitation_officine_legere_retour.sql" />
+    <File Path="database/migration/cloud/retour/129_relations_legeres_courriel_passage_purge_invitations_retour.sql" />
+    <File Path="database/migration/cloud/retour/130_stock_reseau_groupe_et_majorite_retour.sql" />
+    <File Path="database/migration/cloud/retour/131_relation_passee_retrait_par_ancienne_legere_retour.sql" />
+    <File Path="database/migration/cloud/retour/132_engagement_confidentialite_intervenant_retour.sql" />
+    <File Path="database/migration/cloud/retour/133_purge_pages_vues_stock_groupe_et_rappel_nomenclature_retour.sql" />
+    <File Path="database/migration/cloud/retour/134_mouvements_legere_geles_apres_passage_retour.sql" />
+    <File Path="database/migration/cloud/retour/135_conservation_dix_ans_reglage_editeur_chartes_bou_saada_retour.sql" />
+    <File Path="database/migration/cloud/retour/136_restes_relecture_annulation_legere_page_stock_groupe_retour.sql" />
+    <File Path="database/migration/cloud/retour/137_qarib_sans_prix_psychotropes_exclus_retour.sql" />
+    <File Path="database/migration/cloud/retour/138_copie_cle_restauration_sauvegardes_retour.sql" />
+    <File Path="database/migration/cloud/retour/139_carnet_operations_central_motif_lectures_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/cloud/tests/">
     <File Path="database/migration/cloud/tests/001_base_centrale_tests.sql" />
@@ -926,6 +1002,17 @@
     <File Path="database/migration/cloud/tests/126_demandes_envoyees_officine_legere_tests.sql" />
     <File Path="database/migration/cloud/tests/127_reprise_officine_legere_tests.sql" />
     <File Path="database/migration/cloud/tests/128_invitation_officine_legere_tests.sql" />
+    <File Path="database/migration/cloud/tests/129_relations_legeres_courriel_passage_purge_invitations_tests.sql" />
+    <File Path="database/migration/cloud/tests/130_stock_reseau_groupe_et_majorite_tests.sql" />
+    <File Path="database/migration/cloud/tests/131_relation_passee_retrait_par_ancienne_legere_tests.sql" />
+    <File Path="database/migration/cloud/tests/132_engagement_confidentialite_intervenant_tests.sql" />
+    <File Path="database/migration/cloud/tests/133_purge_pages_vues_stock_groupe_et_rappel_nomenclature_tests.sql" />
+    <File Path="database/migration/cloud/tests/134_mouvements_legere_geles_apres_passage_tests.sql" />
+    <File Path="database/migration/cloud/tests/135_conservation_dix_ans_reglage_editeur_chartes_bou_saada_tests.sql" />
+    <File Path="database/migration/cloud/tests/136_restes_relecture_annulation_legere_page_stock_groupe_tests.sql" />
+    <File Path="database/migration/cloud/tests/137_qarib_sans_prix_psychotropes_exclus_tests.sql" />
+    <File Path="database/migration/cloud/tests/138_copie_cle_restauration_sauvegardes_tests.sql" />
+    <File Path="database/migration/cloud/tests/139_carnet_operations_central_motif_lectures_tests.sql" />
   </Folder>
   <Folder Name="/database/migration/qarib/">
     <File Path="database/migration/qarib/001_schema_patient.sql" />
@@ -935,6 +1022,8 @@
     <File Path="database/migration/qarib/006_interrupteur_envois.sql" />
     <File Path="database/migration/qarib/README.md" />
     <File Path="database/migration/qarib/007_demandes_tracodex.sql" />
+    <File Path="database/migration/qarib/008_consentements_empreinte_texte.sql" />
+    <File Path="database/migration/qarib/009_carnet_operations.sql" />
   </Folder>
   <Folder Name="/database/migration/qarib/retour/">
     <File Path="database/migration/qarib/retour/001_schema_patient_retour.sql" />
@@ -943,12 +1032,16 @@
     <File Path="database/migration/qarib/retour/005_limites_envoi_retour.sql" />
     <File Path="database/migration/qarib/retour/006_interrupteur_envois_retour.sql" />
     <File Path="database/migration/qarib/retour/007_demandes_tracodex_retour.sql" />
+    <File Path="database/migration/qarib/retour/008_consentements_empreinte_texte_retour.sql" />
+    <File Path="database/migration/qarib/retour/009_carnet_operations_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/qarib/tests/">
     <File Path="database/migration/qarib/tests/004_reservations_non_retirees_tests.sql" />
     <File Path="database/migration/qarib/tests/005_limites_envoi_tests.sql" />
     <File Path="database/migration/qarib/tests/006_interrupteur_envois_tests.sql" />
     <File Path="database/migration/qarib/tests/007_demandes_tracodex_tests.sql" />
+    <File Path="database/migration/qarib/tests/008_consentements_empreinte_texte_tests.sql" />
+    <File Path="database/migration/qarib/tests/009_carnet_operations_tests.sql" />
   </Folder>
   <Folder Name="/database/data/">
     <File Path="database/data/900_donnees_demo.sql" />
@@ -975,11 +1068,17 @@
     <File Path="scripts/mep/garde_livraison.ps1" />
     <File Path="scripts/mep/nettoyer_livraison.ps1" />
     <File Path="scripts/mep/creer_livraison.ps1" />
+    <File Path="scripts/mep/dossier_technique_livraison.ps1" />
+    <File Path="scripts/mep/fermer-intervention.ps1" />
+    <File Path="scripts/mep/ouvrir-intervention.ps1" />
+    <File Path="scripts/mep/verifier-administrateurs.ps1" />
     <File Path="scripts/mep/creer_dossier_journaux.ps1" />
     <File Path="scripts/mep/migrer-secrets-serveur.ps1" />
     <File Path="scripts/mep/passer-api-compte-service.ps1" />
     <File Path="scripts/mep/verifier_vitrine.ps1" />
+    <File Path="scripts/mep/verifier_service_patient.ps1" />
     <File Path="scripts/mep/installer_vitrine_service.ps1" />
+    <File Path="scripts/mep/installer_central_services.ps1" />
     <File Path="scripts/mep/obfusquer_livraison.ps1" />
     <File Path="scripts/mep/proteger_livraison.ps1" />
     <File Path="scripts/mep/signer_livraison.ps1" />

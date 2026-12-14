@@ -149,7 +149,7 @@ public class ReglagesMutualisesSqlTests(BaseJetableM4 base_) : IClassFixture<Bas
         if (!await PreparerAsync()) return;
         var motif = await Lire<string>("SELECT code FROM motif_reglable WHERE liste = 'tiroir' AND NOT systeme AND effet = 'aucun' ORDER BY id LIMIT 1");
         var (cas, alertes, moteur, _) = Cas();
-        await RecevoirAsync(TablesMutualisables.Fiscal, "impose", new MutuFiscalDto(7, "csv-v1", ",", "Africa/Algiers"));
+        await RecevoirAsync(TablesMutualisables.Fiscal, "impose", new MutuFiscalDto(11, "csv-v1", ",", "Africa/Algiers"));
         await RecevoirAsync(TablesMutualisables.AlertesPsychotropes, "impose", new MutuAlertesPsychotropesDto(
             new[] { "patient_repete", "ordonnance_reutilisee", "quantite_anormale", "prescripteur_inhabituel", "prescripteur_hors_zone" }
                 .Select(c => new MutuRegleAlertePsychotropeDto(c, true, 4, 60, true, c == "quantite_anormale" ? 20 : null)).ToList()));
@@ -174,7 +174,7 @@ public class ReglagesMutualisesSqlTests(BaseJetableM4 base_) : IClassFixture<Bas
         Assert.Empty(bilan.Rejetees);
         Assert.Equal(11, Assert.Single(alertes.Messages).Count);                      // un seul message pour toutes les tables
         Assert.Equal(1, moteur.Appels);                                              // les seuils d'alerte recalculent les alertes
-        Assert.Equal(7, await Lire<short>("SELECT conservation_annees FROM parametre_fiscal WHERE id = 1"));
+        Assert.Equal(11, await Lire<short>("SELECT conservation_annees FROM parametre_fiscal WHERE id = 1"));
         Assert.Equal("toujours", await Lire<string>("SELECT patient_obligatoire FROM parametre_tracabilite WHERE id = 1"));
         Assert.False(await Lire<bool>("SELECT actif FROM parametre_serialisation WHERE id = 1"));
         Assert.False(await Lire<bool>("SELECT equivalent_exact_seulement FROM parametre_substitution WHERE id = 1"));

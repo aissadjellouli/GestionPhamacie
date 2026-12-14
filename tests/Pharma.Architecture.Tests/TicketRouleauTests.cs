@@ -88,4 +88,45 @@ public class TicketRouleauTests
             File.WriteAllBytes(Path.Combine(dossier, "ticket_58_long.pdf"),
                 new DocumentsPdf().Ticket(Ticket(1) with { Vendeur = "Dr Titulaire Démo Fictive", Poste = "POSTE-COMPTOIR-01" }, null, 58));
     }
+
+    // Droit de timbre et langue du ticket (lot « petits correctifs », 2026-12-13)
+    private static string Texte(byte[] pdf) => System.Text.Encoding.Latin1.GetString(pdf);
+
+    [Fact]
+    public void Droit_de_timbre_seulement_s_il_est_du()
+    {
+        var sans = new DocumentsPdf().Ticket(Ticket(1), null, 80);
+        var avec = new DocumentsPdf().Ticket(Ticket(1) with { DroitTimbre = 5m }, null, 80);
+        using var a = PdfReader.Open(new MemoryStream(avec), PdfDocumentOpenMode.Import);
+        using var s = PdfReader.Open(new MemoryStream(sans), PdfDocumentOpenMode.Import);
+        Assert.True(a.Pages[0].Height.Millimeter > s.Pages[0].Height.Millimeter);
+        // Montant nul : aucune ligne (même hauteur que sans droit)
+        using var z = PdfReader.Open(new MemoryStream(new DocumentsPdf().Ticket(Ticket(1) with { DroitTimbre = 0m }, null, 80)), PdfDocumentOpenMode.Import);
+        Assert.Equal(s.Pages[0].Height.Millimeter, z.Pages[0].Height.Millimeter, 0.01);
+    }
+
+    [Theory]
+    [InlineData(58)]
+    [InlineData(80)]
+    public void Ticket_en_arabe_une_page_de_la_largeur_du_rouleau(int largeur)
+    {
+        var pdf = new DocumentsPdf().Ticket(Ticket(3) with { Langue = "ar", DroitTimbre = 5m, PartOrganisme = 40m, Organisme = "CNAS" }, 50m, largeur);
+        using var doc = PdfReader.Open(new MemoryStream(pdf), PdfDocumentOpenMode.Import);
+        Assert.Equal(1, doc.PageCount);
+        Assert.Equal(largeur, doc.Pages[0].Width.Millimeter, 0.5);
+        Assert.Contains("Arial", Texte(pdf));
+    }
+
+    [Fact]
+    public void Langue_inconnue_rendue_en_francais()
+    {
+        Assert.Equal("fr", Pharma.Shared.LibellesTicket.Normaliser("en"));
+        Assert.Equal("fr", Pharma.Shared.LibellesTicket.Normaliser(null));
+        Assert.Equal("ar", Pharma.Shared.LibellesTicket.Normaliser(" AR "));
+        var fr = new DocumentsPdf().Ticket(Ticket(1) with { Langue = "xx" }, null, 80);
+        var defaut = new DocumentsPdf().Ticket(Ticket(1), null, 80);
+        using var a = PdfReader.Open(new MemoryStream(fr), PdfDocumentOpenMode.Import);
+        using var b = PdfReader.Open(new MemoryStream(defaut), PdfDocumentOpenMode.Import);
+        Assert.Equal(b.Pages[0].Height.Millimeter, a.Pages[0].Height.Millimeter, 0.01);
+    }
 }

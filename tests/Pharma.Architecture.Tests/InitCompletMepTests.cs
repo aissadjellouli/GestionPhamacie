@@ -15,7 +15,8 @@ public class InitCompletMepTests
     public static readonly string[] ScriptsMep =
     [
         "01_schema.sql", "02_fuseau_horaire.sql", "03_seed_referentiel.sql",
-        "04_111b_roles_integrite.sql", "05_163b_droit_identifiant_base.sql", "06_166b_droit_promotion_base.sql"
+        "04_111b_roles_integrite.sql", "05_163b_droit_identifiant_base.sql", "06_166b_droit_promotion_base.sql",
+        "07_245b_connexions_visibles_sonde.sql"
     ];
 
     [Fact]
@@ -54,18 +55,18 @@ public class InitCompletMepTests
     public void Les_outils_de_mise_en_production_prennent_les_scripts_dans_database_init()
     {
         var creer = Lire("src", "Pharma.Outils", "CreerBaseOfficine.cs");
-        foreach (var s in new[] { "02_fuseau_horaire.sql", "04_111b_roles_integrite.sql", "05_163b_droit_identifiant_base.sql", "06_166b_droit_promotion_base.sql" })
+        foreach (var s in new[] { "02_fuseau_horaire.sql", "04_111b_roles_integrite.sql", "05_163b_droit_identifiant_base.sql", "06_166b_droit_promotion_base.sql", "07_245b_connexions_visibles_sonde.sql" })
             Assert.Contains($"Path.Combine(dossierInit, \"{s}\")", creer);
         Assert.DoesNotContain("083_*", creer);
 
         var majour = Lire("src", "Pharma.Outils", "MettreAJourBaseOfficine.cs");
-        foreach (var s in new[] { "04_111b_roles_integrite.sql", "05_163b_droit_identifiant_base.sql", "06_166b_droit_promotion_base.sql" })
+        foreach (var s in new[] { "04_111b_roles_integrite.sql", "05_163b_droit_identifiant_base.sql", "06_166b_droit_promotion_base.sql", "07_245b_connexions_visibles_sonde.sql" })
             Assert.Contains($"\"{s}\")", majour);
         Assert.Contains("Path.Combine(dossierMigration, \"init\", \"officine\", nomFichier)", majour);
         Assert.Contains("Path.Combine(depot, \"database\", \"init\", \"officine\", nomFichier)", majour);
 
         var bascule = Lire("src", "Pharma.Outils", "BasculerPcSecours.cs");
-        foreach (var s in new[] { "04_111b_roles_integrite.sql", "05_163b_droit_identifiant_base.sql", "06_166b_droit_promotion_base.sql" })
+        foreach (var s in new[] { "04_111b_roles_integrite.sql", "05_163b_droit_identifiant_base.sql", "06_166b_droit_promotion_base.sql", "07_245b_connexions_visibles_sonde.sql" })
         {
             Assert.Contains($"\"{s}\"", bascule);
             Assert.DoesNotContain($@"database\migration\officine\{s}", bascule);

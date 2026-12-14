@@ -165,7 +165,7 @@ durée de traitement saisie à la caisse, nomenclature des antibiotiques et seui
 | WebView2 (Blazor dans WPF) | Moteur Edge installé sur le poste | [Supposé] télémétrie de diagnostic Microsoft du runtime, sans contenu applicatif | À vérifier et, si besoin, désactiver par stratégie Windows. |
 | Paquets NuGet | Feed `nuget.org` (`NuGet.Config`) | Code seulement, à la compilation | Pas de donnée personnelle. |
 | IA | Aucun service d'IA externe ; l'essai TrOCR était local et non intégré (`docs/fonctionnalites.md` l. 80) | — | Conforme. |
-| Sauvegardes | Disque externe + GED du serveur, local (`Sauvegardes.cs`) | — | Conforme ; ni chiffrement des sauvegardes ni copie hors site (pour la cible cloud : second hébergeur algérien). |
+| Sauvegardes | Disque externe + GED du serveur, local (`Sauvegardes.cs`) | — | Conforme ; sauvegardes chiffrées depuis le 2026-12-13 (script 251, clé de restauration du titulaire, essai trimestriel) ; pas de copie hors site (pour la cible cloud : second hébergeur algérien). |
 | Accès distant | VPN à choisir (`docs/acces-distant.md`) | Tout le trafic du titulaire | **À contrôler** : service VPN étranger avec relais = transfert possible. Privilégier un VPN auto-hébergé. |
 | Chifa_Officine | Lecture de fichiers exportés (`ChifaFichiersConnecteur.cs`) | Rien n'est envoyé par notre logiciel | Conforme. |
 

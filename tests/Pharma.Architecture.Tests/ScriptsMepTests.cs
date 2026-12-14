@@ -123,12 +123,13 @@ public partial class ScriptsMepTests
                 Assert.Contains(choisis, n => n.StartsWith("100_"));       // au-delà de 099
                 Assert.Contains(choisis, n => n.StartsWith("139_"));
                 Assert.DoesNotContain(choisis, n => n.StartsWith("101b") || n.StartsWith("111b"));
-                Assert.DoesNotContain(choisis, n => n.StartsWith("163b") || n.StartsWith("166b"));
+                Assert.DoesNotContain(choisis, n => n.StartsWith("163b") || n.StartsWith("166b") || n.StartsWith("245b"));
                 Assert.Contains(tous, n => n.StartsWith("101b_"));          // le seul script « b » de la suite existe bien et est exclu
                 var init = Directory.GetFiles(Path.Combine(RacineDepot(), "database", "init", "officine"), "*.sql").Select(Path.GetFileName).OfType<string>().ToList();
                 Assert.Contains(init, n => n.StartsWith("04_111b_"));          // scripts « b » de mise en production : dans database/init/officine
                 Assert.Contains(init, n => n.StartsWith("05_163b_"));
                 Assert.Contains(init, n => n.StartsWith("06_166b_"));
+                Assert.Contains(init, n => n.StartsWith("07_245b_"));
             }
         }
 

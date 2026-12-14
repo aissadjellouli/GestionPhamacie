@@ -32,6 +32,14 @@
 - **Demandes envoyées par une officine légère** (lot 6 H2-5, script central 126, 2026-12-11) : pages `mes-officines/{id}/demander` et `demandes-envoyees`, actions `demande-envoyer`, `demande-envoyee-annuler`, `demande-envoyee-recue` au **titulaire seul** (`SessionsEcrans`, droit « consulter » sur son officine légère, service « echanges » ouvert) ; fonctions aux écrans seulement ; **sans code** (Q2 : une demande n'engage pas le solde ; la session a son code à la connexion). Produits par n° du référentiel du central seulement (jamais de texte libre, H-S3) ; psychotropes, stupéfiants et retirés jamais proposés et refusés par la base ; le poste refuse aussi un psychotrope dès l'acceptation et à la remise. Limites du 109 (30 par jour, 20 ouvertes par confrère). Journal des accès et journal des deux officines. Aucune baisse de sécurité.
 - **Reprise des échanges de la version légère** (lot 6 H2-6, scripts officine 237 et central 127, 2026-12-12) : routes du poste `GET /api/v1/confreres/legeres/reprise/etat`, `GET /api/v1/confreres/legeres/reprise`, `POST /api/v1/confreres/legeres/reprise/notee` (certificat du poste exigé, limite de débit « officine ») ; fonctions `cloud_poste_legere_reprise*` au **compte de l'API seulement**, fonctions internes fermées ; rendu à la seule officine passée (type équipée, non résiliée, `passee_equipee_le` posée) ; ni patient ni employé ; journal : nombres seulement. Au poste : droit `stock.echanger` (`/api/echanges/reprise-legere`), une seule reprise (verrou), historique en ajout seul (déclencheur), solde repris jamais annulé (contrôle du cas d'usage et contrainte `ck_echange_reglement_reprise`).
 - **Invitation depuis le poste** (lot 6 H2-7, script central 128, 2026-12-12) : route du poste `POST /api/v1/confreres/legeres/invitations` (certificat, limite de débit « officine ») et fonction `cloud_poste_legere_inviter` au compte de l'API seulement ; table `invitation_legere` sans droit direct (RLS) ; 10 invitations par jour et par officine, une par fiche ; données de l'officine seulement (téléphone confirmé « de l'officine » par l'employé au poste) ; écran de l'éditeur `legeres/invitations` et action `actions/legeres/invitations/traiter` à l'**éditeur seul** (`SessionsEcrans`), sans code (rien n'est créé ni ouvert), journal des accès. Au poste : droit `stock.echanger` (`/api/echanges/confreres/{id}/invitation`), journal `confrere_invite`.
+- **Petit lot du 2026-12-12** (scripts officine 238 et central 129, décisions du titulaire) :
+  - **Continuité des relations après le passage au logiciel complet** (décision du titulaire du 2026-12-12) : il est normal que l'officine reprise garde ses relations acceptées et l'historique de ses échanges. `cloud_poste_confrere_demander` (certificat exigé, inchangé sinon) accepte une demande entre une ancienne légère passée au logiciel complet et un confrère **seulement si leur mise en relation avait été acceptée des deux côtés avant le passage** (`cloud_relation_legere_passee`, fonction interne fermée à l'API et aux écrans) ; **aucune nouvelle officine par ce chemin** ; relation retirée : refus. Chez le confrère, la relève remet `officine_legere` à faux (journal `confrere_relation_legere_passee`) : les psychotropes suivent alors le réglage E3 de chaque titulaire (désactivé par défaut), comme entre deux officines complètes. Une demande transmet les mêmes informations qu'avec une légère ou le groupe (même fonction de file) : n° DEM, produits, quantités, patient attend ou revient, nom de l'employé ; à la remise, n° de lot et péremption ; jamais de donnée du patient ni de stock. `cloud_poste_relations_passees` au compte de l'API seulement.
+  - **Fiches reprises reliées au central** : seulement pour une relation acceptée au central ; jamais une fiche déjà reliée à une autre officine ni une fiche en mise en relation (contrôle sous transaction, index unique `ux_confrere_officine_reseau`).
+  - **Courriel de mise en relation à la légère** : `cloud_legere_relations_avis_*` au compte de l'API seulement, table `relation_legere_avis` sous RLS sans droit direct ; nom et wilaya de l'officine qui demande, jamais de patient ; adresse jamais écrite dans les journaux ; 3 essais au plus. Sans compte SMTP du central : rien n'est envoyé.
+  - **Pharmacie fermée** : contrôle en base dans la transaction de chaque écriture de stock (déclencheur `trg_mouvement_pharmacie_fermee`, campagne relue FOR SHARE, verrou de la table des campagnes au lancement) : le contrôle ne dépend plus seulement des écrans.
+  - **Question « les aviez-vous comptées ? »** : réponse refusée par le serveur à un employé qui n'a pas compté le lot ; le titulaire peut répondre à sa place, noté au journal (`a_la_place_de`).
+  - **Invitations** : effacées un an après leur traitement (`cloud_legere_invitations_purger`, compte de l'API seulement).
+  - Aucune baisse de sécurité nouvelle.
 - **Vente en instance d'ordonnance** (script 229, 2026-12-11, lots 3a et 3c) : nouveau droit sensible `caisse.vente_instance`, donné au départ au titulaire et au pharmacien assistant ; un autre employé fait valider la prise par le code d'un ayant droit (`CodeComptoir.AutorisablesParCollegue`, journal avec `autorise_par`). Toutes les routes `api/caisse/instances*` (liste, détail, instances d'un patient, bon PDF, prise, suites, réglages) demandent `caisse.vendre` à l'API ; les cas d'usage revérifient : prise, annulation et **prolongation** (`caisse.vente_instance`, sinon code d'un ayant droit ; prolongation élargie le 2026-12-11, avant réservée au titulaire, journal `instance_prolongee` avec l'ancienne et la nouvelle date et qui a donné son code), médicament rendu, classement en perte et vente sans ordonnance avec dette (`ExigerTitulaireAsync`) ; réglages (`admin.parametres`, Administration › Caisse, 2026-12-11). Reprise à la Caisse (lot 3b) : décision « autre marque couverte » (`caisse.vente_instance` ou code, journal `instance_decision_couverture`), vente sans ordonnance d'une instance échue (`ExigerTitulaireAsync`), instance relue sous verrou dans la transaction de la vente, vente de reprise jamais annulée (refus dans `AnnulationsVenteSql`). Le serveur contrôle seul le produit (liste I ou II, jamais psychotrope ni stupéfiant), le lot, le stock, la fiche patient et les limites (relues sous verrou de la fiche du patient dans la transaction). Journal : `instance_prise`, `instance_ajout`, `instance_prolongee`, `instance_rendue`, `instance_perdue`, `instance_annulee`, `instance_reglages` (avant → après). Aucune suppression en base (`proteger_vente_instance`). **Baisse de sécurité signalée** : des boîtes de liste I ou II sortent sans ordonnance ni paiement ; compensations : droit dédié ou code d'un ayant droit, fiche patient obligatoire, limites par patient (1 instance, 5 000 DA par défaut), délai borné, alerte quotidienne du titulaire après le délai, psychotropes exclus, journal de chaque étape. Pastille « instances échues » envoyée au titulaire seul (un nombre, aucune donnée du patient). **Prolongation élargie (2026-12-11, baisse de sécurité décidée par le titulaire)** : un employé avec le droit d'instance repousse la date limite ; compensations : bornes inchangées (au plus la durée maximale après aujourd'hui), code d'un ayant droit sans le droit, journal de chaque prolongation, une instance échue n'accepte plus de boîtes (refus du serveur).
 - **Inventaire complet « pharmacie fermée »** (2026-12-11) : tout mouvement de stock hors du comptage refusé **par le serveur** (`StockFige`, cas d'usage par cas d'usage, liste dans regles-metier.md) ; **questions « les aviez-vous comptées ? »** (script 234) : routes `api/inventaires/{id}/questions` sous `stock.ajuster`, revérifié par les cas d'usage, réponse journalisée `inventaire_mouvement_pendant_comptage`, le stock du logiciel n'est jamais montré.
 - **Reste d'ordonnance à délivrer** (script 231, 2026-12-11) : routes `api/caisse/restes-ordonnance*` (liste, restes d'un patient, clôture) sous `caisse.vendre` à l'API ; création et délivrance seulement avec l'encaissement (droit de vendre revérifié), reste relu **sous verrou** dans la transaction de la vente (même patient, ouvert, au plus ce qui reste) ; jamais un psychotrope ou un stupéfiant ; clôture avec motif. Journal : `reste_ordonnance_cree`, `reste_ordonnance_delivre`, `reste_ordonnance_clos`, et depuis le script 232 `reste_ordonnance_remis` / `reste_ordonnance_non_remis` (retour d'une vente liée, permission `caisse.retour_especes` comme le retour, reste relu sous verrou dans la transaction du retour). Réglage « Tiers payant sur un reste d'ordonnance » : titulaire, journal `instance_reglages`, désactivé par défaut ; aucune baisse de sécurité (désactivé, rien ne change pour l'organisme ; activé, contrôles Chifa habituels). Aucune suppression (`proteger_reste_ordonnance`), vente liée jamais annulée. Aucune baisse de sécurité : le reste ne permet pas de délivrer sans ordonnance (contrôles habituels de la vente) et, sans volet, aucune part de l'organisme.
@@ -41,6 +49,25 @@
 - Mot de passe provisoire : aucun droit, ni par mot de passe ni par code comptoir, tant qu'il n'est pas changé. Les routes sans droit particulier (`ExigerConnexion`) refusent aussi le provisoire et le super admin, sauf ce qui leur reste permis.
 - Connexions révoquées (script 063) : mot de passe changé ou réinitialisé, compte désactivé, code comptoir effacé ou base restaurée → les connexions déjà ouvertes sont refusées à l'appel suivant (l'API relit l'état du compte à chaque appel).
 - Réseau : chiffrer les échanges en HTTPS à la mise en production (parcours A, étape 4.6 de [mise-en-production.md](mise-en-production.md)).
+- **Stock réseau** (« go stock réseau », 2026-12-12, scripts 239 et central 130 ; règles dans [regles-metier.md](regles-metier.md), « Stock réseau ») :
+  - **Liste du stock dans le groupe du titulaire** : réglage « Les officines du groupe peuvent voir tout mon stock » désactivé par défaut, groupe
+    seulement (contrainte en base, règle `RegleReseau`), changé par `reseau.regler` (route et cas d'usage `ModifierReseau`), pack G (réglage du
+    groupe), journal `reseau_regle` avant → après dans la même transaction. Routes du poste `api/reseau/groupe/stock`, `…/stock/officines`,
+    `…/stock/vues` sous `reseau.consulter` et pack G, revérifié par les cas d'usage (`ConsulterListeStockGroupe`, `ListerOfficinesStockGroupe`,
+    `ConsulterVuesStockGroupe`). Routes du central `api/v1/reseau/groupe/stock*` : officine du certificat client (jamais un champ de la
+    demande), `no-store`, limite de débit « officine » ; la base (fonctions `SECURITY DEFINER`, fermées à PUBLIC et aux écrans, ouvertes à
+    l'API des postes) revérifie le groupe confirmé des deux côtés, le cercle actif et le réglage ; refus identique dans tous les cas. Tables
+    `reseau_produit_nom` et `reseau_groupe_stock_vue` sans aucun droit direct, RLS activé ; pages vues en ajout seul. Jamais de prix,
+    fournisseur, vente, patient ni médecin ; quantité seulement si le groupe répond en quantité exacte ; exclusions et réserve appliquées.
+    Aucune donnée de stock nouvelle envoyée au central (noms tirés du miroir produit déjà reçu). Pas de baisse de sécurité hors groupe : la
+    liste reste fermée aux confrères.
+  - **Baisse de sécurité ACCEPTÉE par le titulaire (2026-12-12) : « Majorité » hors groupe.** Les réseaux d'entraide et par défaut (cascade
+    comprise) répondent « Oui » / « Majorité » / « Non » au lieu de « oui/non » : « Majorité » révèle une fourchette (au moins la moitié de
+    la quantité demandée, sans le tout). La quantité détenue ne quitte jamais la base centrale vers l'officine qui cherche (ni API du central,
+    ni API du poste, ni écran, ni journal de l'autre côté). **Compensation** : plafond par recherche inchangé (5 par défaut, 20 au plus),
+    limite de recherches par jour et par officine (Majorité comptée comme Oui), détection des rafales et des essais de quantités (inchangée),
+    réserve toujours déduite, psychotropes et sensibles exclus par défaut hors groupe, journal visible par l'officine consultée
+    (« Majorité » en clair).
 
 ## Garanties en base
 
@@ -48,6 +75,13 @@
 - `journal_audit`, `registre_psychotrope` et `boite_evenement` ne peuvent être ni modifiés ni supprimés.
 - PostgreSQL n’accepte que les connexions locales de l’API (à régler dans `pg_hba.conf` à l’installation).
 - Journaux chaînés (script 111, 2026-11-16) : chaque ligne porte l’empreinte SHA-256 de son contenu et de la ligne précédente ; ni modification, ni suppression, ni vidage (déclencheurs). Vérification chaque nuit et à la demande du titulaire.
+
+## Intervention d'un tiers sur le PC serveur (2026-12-13)
+
+- Le compte Windows « intervention » (`TracodexIntervention`) est créé **par l'administrateur du PC** (invite ouverte en administrateur), jamais par l'API : l'API tourne sous un compte de service sans droit d'administrateur, et lui permettre de créer un compte (par une tâche SYSTEM) donnerait un chemin d'élévation API → administrateur local, donc une baisse de sécurité (non codé). Procédure : mise-en-production.md, F9.
+- Le compte expire tout seul ; sa tâche de fermeture SYSTEM n'est créée que par l'administrateur, avec un seul programme et des arguments fixes. Le niveau de droits (standard ou administrateur) est explicite et noté dans le rapport.
+- Le rapport remis au titulaire (table `intervention_technique`, jamais effacée, et e-mail) liste sessions, accès au dossier des données PostgreSQL, arrêts de PostgreSQL et connexions hors API. Limite : un administrateur du PC peut effacer les journaux Windows (le rapport signale un effacement) ; le compte du titulaire ne doit pas être administrateur du PC (`verifier-administrateurs.ps1`).
+- Le dossier `Api` installé est fermé aux utilisateurs (§ 10.7 bis de protection-du-code.md).
 
 ## Intégrité des journaux : clé de scellement et rôles (2026-11-16)
 
@@ -194,7 +228,7 @@ Détail : [ecrans-central.md](ecrans-central.md) § 5. En local seulement à ce 
 **Entre les deux serveurs (bascule du 2e serveur)**
 - Tout appel est signé (HMAC-SHA256, clé dérivée par HKDF de la clé dédiée `InterServeurs:Cle`, distincte de la clé des jetons depuis le 2026-11-29 ; tant qu'elle est absente, de la clé des jetons, avec un avertissement au journal, horodatage à ±60 s, usage unique conservé 5 minutes) ; la réponse est signée à son tour et liée à la requête. Appel non signé, rejoué, périmé ou venant d'une autre adresse que celle de l'autre serveur : refusé (401 identique quelle que soit la cause, 403 pour l'adresse). Ni la clé ni sa dérivée ne passent par un journal ou une réponse.
 - Les deux serveurs ont la même clé des jetons, comparée par empreinte (jamais divulguée) ; l'installation du 2e serveur s'arrête si l'empreinte diffère.
-- Droits ciblés donnés au compte de l'API par des scripts d'administrateur (superutilisateur), hors suite numérotée : `163b` (exécuter `pg_control_system()`, lire l'identifiant de la base) et `166b` (exécuter `pg_promote`, promotion automatique). Aucun autre droit.
+- Droits ciblés donnés au compte de l'API par des scripts d'administrateur (superutilisateur), hors suite numérotée : `163b` (exécuter `pg_control_system()`, lire l'identifiant de la base) `166b` (exécuter `pg_promote`, promotion automatique) et `245b` (fonction `connexions_base_visibles()` : voir les sessions des autres comptes, sans texte de requête). Aucun autre droit.
 - Rapports des postes au 2e serveur (`/api/vigie/rapport`) : jeton facultatif ; seuls les rapports avec un jeton valide dont le poste correspond comptent pour la mise hors jeu du serveur 1.
 - Présence des postes et votes : **authentifiés seulement** (revue de sécurité du 2026-11-24). Le serveur principal ne compte un poste que pour une requête authentifiée, nom pris dans le jeton (jamais dans l'en-tête `X-Pharma-Poste`) ; seuls les rapports authentifiés votent, en cas 1 comme en cas 2 ; un rapport anonyme ne remplace jamais un rapport authentifié récent. Un tiers sans jeton ne peut donc ni créer de poste connu, ni voter, ni bloquer une majorité authentifiée. Relais : limite de débit par poste et par adresse d'origine, anti-rejeu séparé ; alertes « problème réseau » plafonnées.
 - Mise hors jeu du serveur 1 (`POST /api/inter-serveurs/retrait`) et alertes du 2e serveur (`POST /api/inter-serveurs/alerte`) : routes signées seulement ; la promotion automatique exige trois preuves (cas 2), la même lignée des deux côtés et le droit du script `166b` ; une seule promotion par processus.
@@ -258,6 +292,111 @@ Plan : `docs/taches/2026-11-24-postes-autorises/plan.md` ; contrat : `contrat-ap
   puis s'arrête ; le compte standard ouvre ensuite la clé et termine l'autorisation. Demande d'élévation refusée : message, rien n'est enregistré.
   L'usage courant reste en compte standard. **Non vérifié** (demande d'élévation à accepter par une personne) : utilisation par le compte standard
   de la clé ainsi créée.
+
+## Sécurité de la base et export protégé (lot « export », 2026-12-13, script 241 et script d'administrateur 245b)
+
+**Menaces visées** : un employé, un voleur ou un intervenant tiers qui copie les données de l'officine (hors des usages de la pharmacie elle-même).
+
+**Connexions à la base hors du logiciel.** Une tâche de fond de l'API relève `pg_stat_activity` toutes les 5 secondes. Une session est reconnue comme celle du logiciel par son **couple (pid, début de session)**
+enregistré par l'API à l'ouverture de chacune de ses connexions (deux pools : `PharmaOfficine.Api` et `PharmaOfficine.Api.Ecart`), jamais par son seul nom ; une session au nom de l'API mais absente du registre est suspecte.
+Les connexions ponctuelles de l'API (marqueur de démonstration, relevé des serveurs, contrôles du 2e serveur dont les contrôles croisés de l'autre serveur) portent `Tracodex.Api`, les sauvegardes et restaurations de l'API
+`Tracodex.Sauvegarde`, les outils `Tracodex.Outil.<commande>` : ces sessions sont inscrites (`outil_tracodex = true`) **sans alerte**, à condition d'utiliser le même compte PostgreSQL que l'API (revue du 2026-12-14 : le nom se falsifie ; sous un autre compte, superutilisateur compris, elles sont traitées comme toute autre session). Toute autre session : une ligne dans `connexion_base_externe` (une par session, jamais
+supprimée), rattachée à l'intervention technique ouverte s'il y en a une, écriture au `journal_audit` (`connexion_base_externe`), et **une alerte urgente** au titulaire (e-mail et SMS, quelle que soit l'offre ; le SMS part
+si un modem est réglé) ; non envoyée, elle est retentée au passage suivant. Délai de grâce de 3 secondes pour une session de l'API pas encore inscrite. Le registre n'oublie une session absente du relevé que si elle a été ouverte plus de 3 secondes avant le relevé : une connexion ouverte par le pool pendant le relevé reste reconnue (correctif de revue du 2026-12-13, fausse alerte possible sinon). Lignes à alerter et non vues lues par index partiels (script 241). La tâche est suspendue sur un serveur écarté et absente en démonstration.
+Le titulaire marque la ligne « vue » (Administration › Sécurité de la base ; qui et quand sont gardés ; `connexion_base_externe_vue` au journal).
+
+**Limites constatées ou assumées.** (1) Une connexion plus courte que l'intervalle de 5 secondes peut échapper au relevé. (2) Un administrateur Windows peut arrêter PostgreSQL et copier le dossier de la base : le relevé
+ne le voit pas, c'est couvert par les traces Windows des interventions (outils, autre lot). (3) **Constat sur la base d'essai** : PostgreSQL ne montre au compte du logiciel (ni superutilisateur, ni `pg_read_all_stats`)
+que le `pid` et le compte des sessions des autres comptes, pas l'application ni l'heure de début ni l'adresse. Le script d'administrateur **`database/init/officine/07_245b_connexions_visibles_sonde.sql`** (livré avec l'API, lancé par `creer_base_officine`, `mettre_a_jour_base_officine` et `basculer-pc-secours`, sinon à la main ; compte `postgres`, une fois par base, après une
+restauration sur une base neuve aussi) crée `public.connexions_base_visibles()` (SECURITY DEFINER, `search_path` figé, aucun texte de requête, droit d'exécution au seul compte du logiciel ; retour `database/migration/officine/retour/245b_…_retour.sql`).
+Sans lui, le relevé retombe sur la vue ordinaire (sessions du même compte seulement) et l'écran, la pastille de la barre d'état et le bandeau l'affichent (`VisibiliteComplete = false`). Le script 245b n'a pas été
+passé ici (le compte de l'agent n'est pas superutilisateur) : seule la syntaxe du corps de la fonction a été validée, dans une transaction annulée. (4) La base du serveur patient (`Pharma.Patient`, chaîne propre) n'est pas relevée : **non vérifié** si elle est distincte.
+
+**Contrôle de la séparation des rôles (F3).** Le relevé vérifie que les tables des journaux inaltérables n'appartiennent pas au compte du logiciel (ou à un rôle dont il est membre) et que leurs déclencheurs
+d'immuabilité ne sont pas désactivés (`pg_trigger.tgenabled = 'D'`). Sinon : texte rouge dans Administration › Sécurité de la base › Contrôles et pastille rouge « Base : rôles non séparés » chez le titulaire, avec la marche
+à suivre de `docs/mise-en-production.md` (« Séparation des rôles », script `111b`).
+
+**Export protégé.** Tout export de données demande de nouveau le **mot de passe Tracodex** de l'employé connecté : `POST /api/auth/export/jeton` (corps : mot de passe, famille d'export) rend un jeton à usage unique,
+valable 2 minutes, lié à l'employé, à sa session (`jti`) et à la famille d'export (famille connue seulement), conservé haché en mémoire. Les routes d'export le lisent dans l'en-tête `X-Jeton-Export` et répondent 403 sans lui,
+avec le code `export.jeton_requis` ou `export.jeton_invalide` (champ `Permission` de la réponse d'erreur). Un mot de passe faux est compté et bloque comme à la connexion (5 refus), avec l'écriture
+`mot_de_passe_actuel_refuse` ; au plus 30 jetons par employé et par heure. Journal : `export_jeton_delivre`, puis `export_donnees` (famille, route, paramètres de période ou de filtre, taille en octets, nombre de lignes du
+fichier pour le CSV ; jamais de nom de patient ni de prescripteur : seulement s'il y avait un filtre) ou `export_refuse`. L'export qui se fait sur le poste (liste des patients à contacter d'un rappel de lot) demande le
+jeton puis se **déclare** (`POST /api/auth/export/declaration`) avant d'écrire le fichier : le serveur ne peut pas l'empêcher, il en garde la trace. Au poste : fenêtre commune (`FenetreExportProtege`), l'erreur reste
+dans la fenêtre, seul le mot de passe est à ressaisir.
+
+**Inventaire des exports.**
+
+| Export | Route | Droit exigé | Jeton de mot de passe | Journal | Limites |
+| --- | --- | --- | --- | --- | --- |
+| Registre des psychotropes (PDF, xlsx, CSV) | `GET /api/registre/export` | `psychotropes.registre` | Oui (`registre`) | `export_donnees` | 366 jours au plus (déjà en place) ; noms en clair au titulaire seul |
+| Suivi par classe (xlsx) | `GET /api/psychotropes/classes/{code}/suivi?format=xlsx` | `rapports.ventes` (constaté dans le cas d'usage ; à vérifier si `psychotropes.registre` est voulu) | Oui, seulement pour le xlsx (`suivi_classe`) | `export_donnees` | 1 827 jours (5 ans) au plus, **à confirmer** ; l'affichage à l'écran n'est pas un export |
+| Journal fiscal des ventes | `GET /api/surveillance/journal-fiscal/export` | Titulaire | Oui (`journal_fiscal`) | `export_journal_fiscal` + `export_donnees` | Aucune : export légal, **non restreint** |
+| Rapports (ventes, marges…) | `GET /api/rapports/export` | `rapports.ventes` | Oui (`rapport`) | `export_donnees` | 366 jours au plus, **à confirmer** |
+| Tableau de bord financier | `GET /api/pilotage/financier/export` | `rapports.marges` (voit les prix d'achat) et pack Finances | Oui (`pilotage_financier`) | `export_donnees` | 366 jours au plus, **à confirmer** |
+| État d'inventaire complet | `GET /api/inventaire-complet/{id}/etat` | Titulaire | Oui (`inventaire_etat`) | `export_donnees` | Un inventaire à la fois |
+| Contenances manquantes (CSV) | `GET /api/catalogue/contenances-manquantes/export` | `catalogue.creer` | Oui (`contenances`) | `export_donnees` | Aucune : bornée par le catalogue |
+| Liste des patients à contacter (CSV, écrit par le poste) | Poste, déclaration `POST /api/auth/export/declaration` | Droit de l'écran Traçabilité | Oui (`rappel_lot`), déclaration avant écriture | `export_donnees` | Un lot de rappel |
+| Clé de scellement du 2e serveur | `POST /api/admin/second-serveur/cle/exporter` | Titulaire | Mot de passe du titulaire déjà redemandé dans le corps (en place) | Journal très sensible (en place) | Laissé tel quel |
+| Documents unitaires (ticket, facture, bon d'échange ou d'instance, reçu de crédit, bordereau Chifa PDF, rapport de clôture de caisse, rapport de bascule, bon de sortie du tiroir, formulaire SMS, étiquettes, PDF d'achats) | routes de leur écran | Droit de l'écran | **Non** (document d'une vente ou d'une pièce, pas un export de données) | Selon l'écran | Une pièce à la fois : **à confirmer** |
+| PDF des données d'un patient (droit d'accès, loi 18-07, script 243) | `GET /api/patients/droits-personnes/{id}/donnees.pdf` | `patients.droits_personnes` | **Non** (document remis au patient pour UNE demande enregistrée, comme un document unitaire) | Journalisé à chaque édition | Une demande à la fois ; jeton de mot de passe **[À VÉRIFIER] par le titulaire** (relevé à la revue du 2026-12-13) |
+| Extrait du carnet des opérations pour l'ANPDP (PDF, CSV ; script 253) | `POST /api/protection-donnees/carnet/extrait` | `protection.donnees` | Oui (`carnet`) | `export_donnees` + `carnet_extrait` (format, période, filtres, lignes, empreinte SHA-256) | Période obligatoire, 366 jours au plus ; 5 000 lignes en PDF, 100 000 en CSV ; sans les détails des actions |
+| Rejets de la reprise de données (`rejets.csv`, PDF de reprise) | `/api/admin/reprise/…` | Super admin | **Non** (super admin hors base, réservé à la reprise) | Journal de la reprise | **à confirmer** |
+| Sauvegarde / restauration | Aucune route de téléchargement | n/a | n/a | n/a | Constaté : aucune route ne renvoie une sauvegarde au poste |
+
+Les valeurs « à confirmer » (366 jours, 1 827 jours, 30 jetons par heure et par employé, 2 minutes) sont des bornes raisonnables choisies sans décision du titulaire.
+
+**Verrouillage d'inactivité.** Constat : le poste ferme la session après `DeconnexionMinutes` minutes sans activité (`MiseEnPage.razor`, réglé dans Administration › Caisse, 1 à 240 minutes, 0 = jamais) ; **non modifié**.
+Question et recommandation au titulaire dans le rapport du lot.
+
+## Chiffrement des sauvegardes (2026-12-13, script 251 et script central 138)
+
+« Go chiffrement sauvegardes » du titulaire (2026-12-12) : sauvegardes seulement ; les colonnes de patients et le reste du lot 9 ne sont pas concernés.
+
+- **Qui** : créer ou remplacer la clé de restauration, confirmer le rangement des copies, déposer ou récupérer la copie centrale, faire un essai de restauration : **titulaire seul** (création : mot de passe de connexion ressaisi, essais comptés). Voir l'état du chiffrement : droit `admin.sauvegardes`. Restaurer : super admin (inchangé) avec le fichier de clé et le secret du titulaire.
+- **Clés** : le serveur garde la clé **publique** (table `cle_sauvegarde`, ajout seul, une clé en service, anciennes gardées) ; il ne peut pas relire les sauvegardes qu'il produit. La clé privée n'existe en clair qu'en mémoire, le temps d'une création, d'un essai, d'une restauration ou d'un déchiffrement par la console ; le secret saisi n'est jamais écrit (ni base, ni journal, ni fichier) ; le poste vide le champ après l'envoi.
+- **Fichier de clé (.porest)** : clé privée chiffrée deux fois (mot de passe, code de secours), PBKDF2-SHA256 600 000 + AES-256-GCM, empreinte contrôlée à l'ouverture. Code de secours : 125 bits, montré une seule fois, imprimé sur une feuille qui ne porte ni la clé ni le fichier (vol de la feuille seule = rien à déchiffrer).
+- **Copie centrale** : le fichier chiffré seulement (table centrale `cle_restauration_officine`, ajout seul, aucun droit direct, RLS) ; dépôt et lecture par fonctions `SECURITY DEFINER` qui revérifient le certificat de l'officine ; journal de sécurité du central (empreinte, jamais le contenu) ; 20 copies au plus par officine. Le central et l'éditeur n'ont ni le mot de passe ni le code : copie illisible pour eux.
+- **Routes** : `/api/admin/sauvegardes/chiffrement` (lecture, `admin.sauvegardes`), `…/chiffrement/cle`, `…/copies-confirmees`, `…/central` (POST, GET), `…/essai` (titulaire) ; réponses contenant le fichier de clé ou le code de secours en `Cache-Control: no-store`. Central : `POST`/`GET /api/v1/cle-restauration` (certificat et jeton de l'officine, limitation « officine »).
+- **Intégrité** : AES-GCM par blocs, en-tête authentifié, dernier bloc marqué : altération, troncature, ajout ou mauvaise clé refusés ; restauration et essai déchiffrent entièrement et contrôlent **avant** de restaurer ; la base en service n'est jamais touchée par un essai.
+- **Baisse de sécurité** : aucune. Limites connues : sauvegardes antérieures à la clé, copie de sécurité avant restauration et script de dépannage `sauvegarde_pharmacie.ps1` en clair ; mot de passe ET code de secours perdus = sauvegardes chiffrées illisibles (avertissement accepté à la création).
+
+## Lecture seule après l'essai (2026-12-12, script 240)
+
+Sans code d'offre version 2 lié au serveur, après 30 jours d'essai, le serveur refuse lui-même toute écriture (403, permission
+`offre.lecture_seule`), quel que soit le droit de l'employé. Restent permis : toute lecture (GET, export compris) et une **liste fermée**
+d'écritures : `/api/auth` (connexion, déconnexion, mot de passe), `/api/offre` (saisie du code), `/api/super-admin` (assistance de
+l'éditeur), `/api/admin/sauvegardes`, `/api/healthcheck`, `/api/vigie`, `/api/inter-serveurs`. Ni caisse, ni vente, ni stock, ni achats (seule exception : terminer une vente déjà ouverte, voir plus bas).
+Liste figée par `tests/Pharma.Architecture.Tests/CodeOffreObligatoireTests.cs` ; aucun réglage ne la désactive. Une ligne
+`offre_lecture_seule` au journal par fin d'essai. Retrait d'une relation par une ancienne officine légère : droit « stock.echanger »,
+relation retrouvée au central par l'officine de la fiche (script central 131).
+
+### Vente ouverte avant la lecture seule (2026-12-13, décision Q5)
+
+Exception à la liste fermée, pour deux routes seulement : `POST /api/caisse/calculer` et `POST /api/caisse/encaisser` (chemins exacts). Elles
+ne passent en lecture seule qu'avec un **jeton de vente ouverte** remis par le serveur au premier calcul d'un panier (hors lecture seule) :
+protégé par Data Protection (non lisible, non modifiable par le poste), lié au poste, à l'employé et à la clé d'encaissement du panier (une
+vente), émis avant le début de la lecture seule (premier constat du serveur) et depuis moins de **4 heures (valeur à confirmer par le
+titulaire)**. Jeton absent, falsifié, expiré, émis après, d'un autre poste, d'un autre employé ou d'un autre panier : 403 `offre.lecture_seule`
+avec un message précis. Toute autre écriture reste refusée, dont la mise en attente et la reprise d'une vente en attente. Limites : le début
+de la lecture seule est constaté par processus ; les jetons ne valent pas sur le 2e serveur (autres clés de machine), le poste recalcule alors.
+Tests : `CodeOffreObligatoireTests`, `JetonVenteOuverteTests`. Aucune baisse de sécurité hors cette exception décidée.
+
+## Droits des patients (2026-12-13, script 243)
+
+- Droit `patients.droits_personnes` (module Patients, **sensible**) : titulaire par défaut, délégable ; il ouvre l'écran Droits des patients et les
+  routes `/api/patients/droits-personnes*` (liste, lecture, enregistrement, PDF des données, clôture, refus), sans donner celui de chercher un
+  patient (`caisse.vendre` ou factures) : un employé délégué avec ce seul droit ne peut pas rechercher un patient.
+- Le PDF d'accès contient **toutes** les données rattachées à la fiche : identité et Chifa, accords SMS, proches, ventes, ordonnances, restes,
+  instances, demandes, crédit, avoirs, paiements, factures, registre des psychotropes, autres traces. **Exclus** : les dossiers Qarib
+  (pseudonymes, sans lien avec une fiche) et le journal d'audit. Réponses en `Cache-Control: no-store` ; journal sans donnée personnelle.
+- Table `demande_droit_personne` : ni suppression, ni vidage, demande close figée ; non synchronisée (reste à l'officine).
+## Protection des données (2026-12-14, script 253)
+
+- Droit `protection.donnees` (module Administration, **sensible**) : titulaire par défaut, délégable ; il ouvre Réglages › Protection des données
+  (carnet des opérations, extrait pour l'ANPDP, inventaire des violations) et les routes `/api/protection-donnees/*`, revérifié par les cas d'usage.
+- Réponses en `Cache-Control: no-store` ; l'extrait est un export protégé (mot de passe ressaisi) ; il ne contient pas les détails des actions.
+- Tables `violation_donnees` et `violation_donnees_suivi` en ajout seul (ni modification, ni suppression, ni vidage) ; non synchronisées ;
+  journal sans les descriptions saisies.
 
 ## Décisions du titulaire du 2026-11-29 : code d'une autre action, jetons révoqués, clé de l'offre
 

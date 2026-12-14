@@ -290,6 +290,41 @@ en fichier logicielle), `DescendantsBornesCentralTests` (réponse datée, lue pa
 copie jetable (`DerniereDateFiscaleAsync`, alertes d'horloge une fois par date plancher et en lecture seule, marque levée avec journal).
 **Aucun changement de schéma**, aucun script.
 
+## Code obligatoire : essai de 30 jours puis lecture seule (décision du titulaire du 2026-12-12, script 240)
+
+**Décision** : toute officine, même en offre de base, doit avoir un **code version 2 lié à ce serveur**. Sans lui : 30 jours d'essai depuis
+l'installation, puis **lecture seule** (consultation et export ; plus de vente ni d'écriture de stock). Délai de grâce de 15 jours gardé au
+changement de serveur. Règle complète : [regles-metier.md](regles-metier.md) « Code d'activation obligatoire ».
+
+**Mise en œuvre** :
+- `OffreCourante` (`src/Pharma.Application/Offre/Offre.cs`) : `CodeObligatoire` vrai dès qu'une clé publique de l'éditeur est compilée ;
+  état `CodeLie`, `EssaiJoursRestants`, `LectureSeule`, `DebutEssai`, `AlerteEssai` ; un code version 1 ne lève pas l'essai ; la grâce
+  (serveur non déclaré, échéance) garde l'écriture.
+- Début de l'essai : table `offre_essai` (script 240, ajout seul) et champ `debutEssai` du fichier `date-plancher.json` ; le plus ancien
+  compte ; jamais après le jour effectif.
+- Serveur : `LectureSeuleOffre` (`src/Pharma.Api/Securite/LectureSeuleOffre.cs`), branché après l'authentification ; liste fermée figée
+  par `CodeOffreObligatoireTests`.
+- Poste : pastilles « Essai : N jours » (titulaire) et « Lecture seule » (tous) dans la barre d'état ; bandeau et état dans Mon offre.
+- Livraison : `Assert-CleEditeurOffre` (`scripts/mep/proteger_livraison.ps1`) appelé par `creer_livraison.ps1` avant toute publication.
+
+**Constat du 2026-12-13 (à lire avant toute mise en route)** : les clés publiques de l'éditeur sont **déjà compilées** (`CleEditeur`, clés
+réelles du 2026-11-26) ; le contrôle est donc **actif dès maintenant**, y compris sur les bases de développement et d'essai. Le script 240
+y a posé le début de l'essai au jour de son passage (2026-12-13) : lecture seule vers le 2027-01-12 sans code version 2 lié au serveur.
+`pharmacie_dev` n'a qu'un code version 1 ; `pharmacie_test` et `pharmacie_test_m108_essai` ont un code version 2 refusé (« clé présente
+mais illisible », grâce jusqu'au ~2026-12-17). Il faut un code version 2 signé avec l'empreinte de chaque serveur (`Pharma.Editeur --serveur`).
+
+
+**Vente ouverte avant la lecture seule (décision Q5 du 2026-12-13, remplace la limite « vente commencée avant la fin de l'essai : refusée »)** : une vente
+dont le panier a été calculé avant le passage en lecture seule peut être calculée de nouveau et encaissée ; jamais une nouvelle vente. Le serveur remet
+au premier calcul d'un panier un jeton signé (`JetonsVenteOuverte`, `src/Pharma.Application/Offre/JetonVenteOuverte.cs`) lié au poste, à l'employé et
+à la clé d'encaissement du panier ; le poste le garde et le renvoie (`jetonVente`). En lecture seule, `LectureSeuleOffre` ne laisse passer que
+`POST /api/caisse/calculer` et `POST /api/caisse/encaisser`, avec un jeton émis avant le début de la lecture seule et depuis moins de **4 heures
+(valeur à confirmer par le titulaire)**. Ventes **en attente** (`/api/caisse/attente`, reprise, prolongation, fin, libération) : toutes restent
+refusées en lecture seule (recommandation : un panier mis en attente ne se reprend pas ; à confirmer). Limites : début de la lecture seule constaté
+par processus ; jetons non valables sur le 2e serveur (le poste recalcule le panier). Message au poste : celui du serveur (un par cas : absent, falsifié, expiré, émis après, autre poste, autre employé, autre vente), tous avec « lecture seule ».
+**Limites** (assumées, voir les règles) : tâches de fond non bloquées ; vente commencée avant la fin de l'essai : terminée grâce au jeton (voir ci-dessus) ;
+un administrateur qui efface le fichier ET recrée la base, ou désactive les déclencheurs en propriétaire, repart pour un essai.
+
 ## Étude (b) : services de la version légère sans le pack G (2026-12-11, « go étude (b) », lecture seule)
 
 Constats (code, scripts et base `pharmacie_dev`) :

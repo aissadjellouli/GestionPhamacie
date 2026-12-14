@@ -185,7 +185,7 @@ public partial class RetraitQaribCaisseTests
         var c = Caisse;
         var m = c[c.IndexOf("private async Task ChargerRetraitQaribAsync()", StringComparison.Ordinal)..];
         m = m[..m.IndexOf("private void DetacherRetraitQarib", StringComparison.Ordinal)];
-        Assert.Contains("await AjouterAsync(l.ProduitId, l.Nom, l.Prix, l.Quantite, viderSaisie: false)", m);   // lots FEFO, stock, alertes : tout le contrôle habituel
+        Assert.Contains("await AjouterAsync(l.ProduitId, l.Nom, 0m, l.Quantite, viderSaisie: false)", m);   // aucun prix Qarib : le prix est celui de la caisse   // lots FEFO, stock, alertes : tout le contrôle habituel
         Assert.DoesNotContain("Api.Encaisser", m);
         Assert.DoesNotContain("lignes.Add(", m);
     }

@@ -169,6 +169,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "officine", "officine", "{25
 		database\init\officine\04_111b_roles_integrite.sql = database\init\officine\04_111b_roles_integrite.sql
 		database\init\officine\05_163b_droit_identifiant_base.sql = database\init\officine\05_163b_droit_identifiant_base.sql
 		database\init\officine\06_166b_droit_promotion_base.sql = database\init\officine\06_166b_droit_promotion_base.sql
+		database\init\officine\07_245b_connexions_visibles_sonde.sql = database\init\officine\07_245b_connexions_visibles_sonde.sql
 		database\init\officine\clean.sql = database\init\officine\clean.sql
 		database\init\officine\mettre_a_jour_base_officine.ps1 = database\init\officine\mettre_a_jour_base_officine.ps1
 	EndProjectSection
@@ -426,6 +427,20 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "officine", "officine", "{4E
 		database\migration\officine\235_confrere_relie_officine_legere.sql = database\migration\officine\235_confrere_relie_officine_legere.sql
 		database\migration\officine\236_mouvements_officine_legere.sql = database\migration\officine\236_mouvements_officine_legere.sql
 		database\migration\officine\237_reprise_officine_legere.sql = database\migration\officine\237_reprise_officine_legere.sql
+		database\migration\officine\238_raison_lot_instance_ouverture_comptage_pharmacie_fermee.sql = database\migration\officine\238_raison_lot_instance_ouverture_comptage_pharmacie_fermee.sql
+		database\migration\officine\239_reseau_voir_tout_stock_groupe.sql = database\migration\officine\239_reseau_voir_tout_stock_groupe.sql
+		database\migration\officine\240_offre_debut_essai.sql = database\migration\officine\240_offre_debut_essai.sql
+		database\migration\officine\241_connexions_hors_api_et_interventions.sql = database\migration\officine\241_connexions_hors_api_et_interventions.sql
+		database\migration\officine\242_produit_numero_attestation_classification.sql = database\migration\officine\242_produit_numero_attestation_classification.sql
+		database\migration\officine\243_droits_des_personnes_acces_rectification.sql = database\migration\officine\243_droits_des_personnes_acces_rectification.sql
+		database\migration\officine\246_conservation_dix_ans_factures_remplacement.sql = database\migration\officine\246_conservation_dix_ans_factures_remplacement.sql
+		database\migration\officine\247_droit_de_timbre.sql = database\migration\officine\247_droit_de_timbre.sql
+		database\migration\officine\248_anonymisation_patients_inactifs.sql = database\migration\officine\248_anonymisation_patients_inactifs.sql
+		database\migration\officine\249_bou_saada_familles_veterinaire_chimique_tva_9.sql = database\migration\officine\249_bou_saada_familles_veterinaire_chimique_tva_9.sql
+		database\migration\officine\250_registre_psychotropes_conformite_decret_19_379.sql = database\migration\officine\250_registre_psychotropes_conformite_decret_19_379.sql
+		database\migration\officine\251_chiffrement_sauvegardes.sql = database\migration\officine\251_chiffrement_sauvegardes.sql
+		database\migration\officine\252_carnet_operations_motif_chainage.sql = database\migration\officine\252_carnet_operations_motif_chainage.sql
+		database\migration\officine\253_carnet_destinataires_extrait_violations_donnees.sql = database\migration\officine\253_carnet_destinataires_extrait_violations_donnees.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{B36F8688-D590-41DC-A48D-7E852540A344}"
@@ -507,6 +522,21 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{B36F86
 		database\migration\officine\retour\235_confrere_relie_officine_legere_retour.sql = database\migration\officine\retour\235_confrere_relie_officine_legere_retour.sql
 		database\migration\officine\retour\236_mouvements_officine_legere_retour.sql = database\migration\officine\retour\236_mouvements_officine_legere_retour.sql
 		database\migration\officine\retour\237_reprise_officine_legere_retour.sql = database\migration\officine\retour\237_reprise_officine_legere_retour.sql
+		database\migration\officine\retour\238_raison_lot_instance_ouverture_comptage_pharmacie_fermee_retour.sql = database\migration\officine\retour\238_raison_lot_instance_ouverture_comptage_pharmacie_fermee_retour.sql
+		database\migration\officine\retour\239_reseau_voir_tout_stock_groupe_retour.sql = database\migration\officine\retour\239_reseau_voir_tout_stock_groupe_retour.sql
+		database\migration\officine\retour\240_offre_debut_essai_retour.sql = database\migration\officine\retour\240_offre_debut_essai_retour.sql
+		database\migration\officine\retour\241_connexions_hors_api_et_interventions_retour.sql = database\migration\officine\retour\241_connexions_hors_api_et_interventions_retour.sql
+		database\migration\officine\retour\242_produit_numero_attestation_classification_retour.sql = database\migration\officine\retour\242_produit_numero_attestation_classification_retour.sql
+		database\migration\officine\retour\243_droits_des_personnes_acces_rectification_retour.sql = database\migration\officine\retour\243_droits_des_personnes_acces_rectification_retour.sql
+		database\migration\officine\retour\246_conservation_dix_ans_factures_remplacement_retour.sql = database\migration\officine\retour\246_conservation_dix_ans_factures_remplacement_retour.sql
+		database\migration\officine\retour\247_droit_de_timbre_retour.sql = database\migration\officine\retour\247_droit_de_timbre_retour.sql
+		database\migration\officine\retour\248_anonymisation_patients_inactifs_retour.sql = database\migration\officine\retour\248_anonymisation_patients_inactifs_retour.sql
+		database\migration\officine\retour\249_bou_saada_familles_veterinaire_chimique_tva_9_retour.sql = database\migration\officine\retour\249_bou_saada_familles_veterinaire_chimique_tva_9_retour.sql
+		database\migration\officine\retour\250_registre_psychotropes_conformite_decret_19_379_retour.sql = database\migration\officine\retour\250_registre_psychotropes_conformite_decret_19_379_retour.sql
+		database\migration\officine\retour\251_chiffrement_sauvegardes_retour.sql = database\migration\officine\retour\251_chiffrement_sauvegardes_retour.sql
+		database\migration\officine\retour\252_carnet_operations_motif_chainage_retour.sql = database\migration\officine\retour\252_carnet_operations_motif_chainage_retour.sql
+		database\migration\officine\retour\253_carnet_destinataires_extrait_violations_donnees_retour.sql = database\migration\officine\retour\253_carnet_destinataires_extrait_violations_donnees_retour.sql
+		database\migration\officine\retour\245b_connexions_visibles_sonde_retour.sql = database\migration\officine\retour\245b_connexions_visibles_sonde_retour.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{E42B2EF4-F561-4F9E-B1D4-E89DFFECEC22}"
@@ -626,6 +656,21 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{E42B2EF4
 		database\migration\officine\tests\235_confrere_relie_officine_legere_tests.sql = database\migration\officine\tests\235_confrere_relie_officine_legere_tests.sql
 		database\migration\officine\tests\236_mouvements_officine_legere_tests.sql = database\migration\officine\tests\236_mouvements_officine_legere_tests.sql
 		database\migration\officine\tests\237_reprise_officine_legere_tests.sql = database\migration\officine\tests\237_reprise_officine_legere_tests.sql
+		database\migration\officine\tests\238_raison_lot_instance_ouverture_comptage_pharmacie_fermee_tests.sql = database\migration\officine\tests\238_raison_lot_instance_ouverture_comptage_pharmacie_fermee_tests.sql
+		database\migration\officine\tests\239_reseau_voir_tout_stock_groupe_tests.sql = database\migration\officine\tests\239_reseau_voir_tout_stock_groupe_tests.sql
+		database\migration\officine\tests\240_offre_debut_essai_tests.sql = database\migration\officine\tests\240_offre_debut_essai_tests.sql
+		database\migration\officine\tests\241_connexions_hors_api_et_interventions_tests.sql = database\migration\officine\tests\241_connexions_hors_api_et_interventions_tests.sql
+		database\migration\officine\tests\242_produit_numero_attestation_classification_tests.sql = database\migration\officine\tests\242_produit_numero_attestation_classification_tests.sql
+		database\migration\officine\tests\243_droits_des_personnes_acces_rectification_tests.sql = database\migration\officine\tests\243_droits_des_personnes_acces_rectification_tests.sql
+		database\migration\officine\tests\246_conservation_dix_ans_factures_remplacement_tests.sql = database\migration\officine\tests\246_conservation_dix_ans_factures_remplacement_tests.sql
+		database\migration\officine\tests\247_droit_de_timbre_tests.sql = database\migration\officine\tests\247_droit_de_timbre_tests.sql
+		database\migration\officine\tests\248_anonymisation_patients_inactifs_tests.sql = database\migration\officine\tests\248_anonymisation_patients_inactifs_tests.sql
+		database\migration\officine\tests\249_bou_saada_familles_veterinaire_chimique_tva_9_tests.sql = database\migration\officine\tests\249_bou_saada_familles_veterinaire_chimique_tva_9_tests.sql
+		database\migration\officine\tests\250_registre_psychotropes_conformite_decret_19_379_tests.sql = database\migration\officine\tests\250_registre_psychotropes_conformite_decret_19_379_tests.sql
+		database\migration\officine\tests\251_chiffrement_sauvegardes_tests.sql = database\migration\officine\tests\251_chiffrement_sauvegardes_tests.sql
+		database\migration\officine\tests\252_carnet_operations_motif_chainage_tests.sql = database\migration\officine\tests\252_carnet_operations_motif_chainage_tests.sql
+		database\migration\officine\tests\253_carnet_destinataires_extrait_violations_donnees_tests.sql = database\migration\officine\tests\253_carnet_destinataires_extrait_violations_donnees_tests.sql
+		database\migration\officine\tests\245b_connexions_visibles_sonde_tests.sql = database\migration\officine\tests\245b_connexions_visibles_sonde_tests.sql
 		database\migration\officine\tests\rejeu_complet.ps1 = database\migration\officine\tests\rejeu_complet.ps1
 	EndProjectSection
 EndProject
@@ -760,6 +805,17 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "cloud", "cloud", "{FACF3DDD
 		database\migration\cloud\126_demandes_envoyees_officine_legere.sql = database\migration\cloud\126_demandes_envoyees_officine_legere.sql
 		database\migration\cloud\127_reprise_officine_legere.sql = database\migration\cloud\127_reprise_officine_legere.sql
 		database\migration\cloud\128_invitation_officine_legere.sql = database\migration\cloud\128_invitation_officine_legere.sql
+		database\migration\cloud\129_relations_legeres_courriel_passage_purge_invitations.sql = database\migration\cloud\129_relations_legeres_courriel_passage_purge_invitations.sql
+		database\migration\cloud\130_stock_reseau_groupe_et_majorite.sql = database\migration\cloud\130_stock_reseau_groupe_et_majorite.sql
+		database\migration\cloud\131_relation_passee_retrait_par_ancienne_legere.sql = database\migration\cloud\131_relation_passee_retrait_par_ancienne_legere.sql
+		database\migration\cloud\132_engagement_confidentialite_intervenant.sql = database\migration\cloud\132_engagement_confidentialite_intervenant.sql
+		database\migration\cloud\133_purge_pages_vues_stock_groupe_et_rappel_nomenclature.sql = database\migration\cloud\133_purge_pages_vues_stock_groupe_et_rappel_nomenclature.sql
+		database\migration\cloud\134_mouvements_legere_geles_apres_passage.sql = database\migration\cloud\134_mouvements_legere_geles_apres_passage.sql
+		database\migration\cloud\135_conservation_dix_ans_reglage_editeur_chartes_bou_saada.sql = database\migration\cloud\135_conservation_dix_ans_reglage_editeur_chartes_bou_saada.sql
+		database\migration\cloud\136_restes_relecture_annulation_legere_page_stock_groupe.sql = database\migration\cloud\136_restes_relecture_annulation_legere_page_stock_groupe.sql
+		database\migration\cloud\137_qarib_sans_prix_psychotropes_exclus.sql = database\migration\cloud\137_qarib_sans_prix_psychotropes_exclus.sql
+		database\migration\cloud\138_copie_cle_restauration_sauvegardes.sql = database\migration\cloud\138_copie_cle_restauration_sauvegardes.sql
+		database\migration\cloud\139_carnet_operations_central_motif_lectures.sql = database\migration\cloud\139_carnet_operations_central_motif_lectures.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{ABFCBA48-C69B-4A14-B829-1B7E57B566A8}"
@@ -848,6 +904,17 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{ABFCBA
 		database\migration\cloud\retour\126_demandes_envoyees_officine_legere_retour.sql = database\migration\cloud\retour\126_demandes_envoyees_officine_legere_retour.sql
 		database\migration\cloud\retour\127_reprise_officine_legere_retour.sql = database\migration\cloud\retour\127_reprise_officine_legere_retour.sql
 		database\migration\cloud\retour\128_invitation_officine_legere_retour.sql = database\migration\cloud\retour\128_invitation_officine_legere_retour.sql
+		database\migration\cloud\retour\129_relations_legeres_courriel_passage_purge_invitations_retour.sql = database\migration\cloud\retour\129_relations_legeres_courriel_passage_purge_invitations_retour.sql
+		database\migration\cloud\retour\130_stock_reseau_groupe_et_majorite_retour.sql = database\migration\cloud\retour\130_stock_reseau_groupe_et_majorite_retour.sql
+		database\migration\cloud\retour\131_relation_passee_retrait_par_ancienne_legere_retour.sql = database\migration\cloud\retour\131_relation_passee_retrait_par_ancienne_legere_retour.sql
+		database\migration\cloud\retour\132_engagement_confidentialite_intervenant_retour.sql = database\migration\cloud\retour\132_engagement_confidentialite_intervenant_retour.sql
+		database\migration\cloud\retour\133_purge_pages_vues_stock_groupe_et_rappel_nomenclature_retour.sql = database\migration\cloud\retour\133_purge_pages_vues_stock_groupe_et_rappel_nomenclature_retour.sql
+		database\migration\cloud\retour\134_mouvements_legere_geles_apres_passage_retour.sql = database\migration\cloud\retour\134_mouvements_legere_geles_apres_passage_retour.sql
+		database\migration\cloud\retour\135_conservation_dix_ans_reglage_editeur_chartes_bou_saada_retour.sql = database\migration\cloud\retour\135_conservation_dix_ans_reglage_editeur_chartes_bou_saada_retour.sql
+		database\migration\cloud\retour\136_restes_relecture_annulation_legere_page_stock_groupe_retour.sql = database\migration\cloud\retour\136_restes_relecture_annulation_legere_page_stock_groupe_retour.sql
+		database\migration\cloud\retour\137_qarib_sans_prix_psychotropes_exclus_retour.sql = database\migration\cloud\retour\137_qarib_sans_prix_psychotropes_exclus_retour.sql
+		database\migration\cloud\retour\138_copie_cle_restauration_sauvegardes_retour.sql = database\migration\cloud\retour\138_copie_cle_restauration_sauvegardes_retour.sql
+		database\migration\cloud\retour\139_carnet_operations_central_motif_lectures_retour.sql = database\migration\cloud\retour\139_carnet_operations_central_motif_lectures_retour.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{150B888D-E31E-4DDA-8C62-85440C5C48CA}"
@@ -979,6 +1046,17 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{150B888D
 		database\migration\cloud\tests\126_demandes_envoyees_officine_legere_tests.sql = database\migration\cloud\tests\126_demandes_envoyees_officine_legere_tests.sql
 		database\migration\cloud\tests\127_reprise_officine_legere_tests.sql = database\migration\cloud\tests\127_reprise_officine_legere_tests.sql
 		database\migration\cloud\tests\128_invitation_officine_legere_tests.sql = database\migration\cloud\tests\128_invitation_officine_legere_tests.sql
+		database\migration\cloud\tests\129_relations_legeres_courriel_passage_purge_invitations_tests.sql = database\migration\cloud\tests\129_relations_legeres_courriel_passage_purge_invitations_tests.sql
+		database\migration\cloud\tests\130_stock_reseau_groupe_et_majorite_tests.sql = database\migration\cloud\tests\130_stock_reseau_groupe_et_majorite_tests.sql
+		database\migration\cloud\tests\131_relation_passee_retrait_par_ancienne_legere_tests.sql = database\migration\cloud\tests\131_relation_passee_retrait_par_ancienne_legere_tests.sql
+		database\migration\cloud\tests\132_engagement_confidentialite_intervenant_tests.sql = database\migration\cloud\tests\132_engagement_confidentialite_intervenant_tests.sql
+		database\migration\cloud\tests\133_purge_pages_vues_stock_groupe_et_rappel_nomenclature_tests.sql = database\migration\cloud\tests\133_purge_pages_vues_stock_groupe_et_rappel_nomenclature_tests.sql
+		database\migration\cloud\tests\134_mouvements_legere_geles_apres_passage_tests.sql = database\migration\cloud\tests\134_mouvements_legere_geles_apres_passage_tests.sql
+		database\migration\cloud\tests\135_conservation_dix_ans_reglage_editeur_chartes_bou_saada_tests.sql = database\migration\cloud\tests\135_conservation_dix_ans_reglage_editeur_chartes_bou_saada_tests.sql
+		database\migration\cloud\tests\136_restes_relecture_annulation_legere_page_stock_groupe_tests.sql = database\migration\cloud\tests\136_restes_relecture_annulation_legere_page_stock_groupe_tests.sql
+		database\migration\cloud\tests\137_qarib_sans_prix_psychotropes_exclus_tests.sql = database\migration\cloud\tests\137_qarib_sans_prix_psychotropes_exclus_tests.sql
+		database\migration\cloud\tests\138_copie_cle_restauration_sauvegardes_tests.sql = database\migration\cloud\tests\138_copie_cle_restauration_sauvegardes_tests.sql
+		database\migration\cloud\tests\139_carnet_operations_central_motif_lectures_tests.sql = database\migration\cloud\tests\139_carnet_operations_central_motif_lectures_tests.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "qarib", "qarib", "{D02A7C61-3075-4023-A76A-9799DC3665EC}"
@@ -990,6 +1068,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "qarib", "qarib", "{D02A7C61
 		database\migration\qarib\006_interrupteur_envois.sql = database\migration\qarib\006_interrupteur_envois.sql
 		database\migration\qarib\README.md = database\migration\qarib\README.md
 		database\migration\qarib\007_demandes_tracodex.sql = database\migration\qarib\007_demandes_tracodex.sql
+		database\migration\qarib\008_consentements_empreinte_texte.sql = database\migration\qarib\008_consentements_empreinte_texte.sql
+		database\migration\qarib\009_carnet_operations.sql = database\migration\qarib\009_carnet_operations.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{898C75E5-7772-4E50-A0DB-5D1A5C88957F}"
@@ -1000,6 +1080,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{898C75
 		database\migration\qarib\retour\005_limites_envoi_retour.sql = database\migration\qarib\retour\005_limites_envoi_retour.sql
 		database\migration\qarib\retour\006_interrupteur_envois_retour.sql = database\migration\qarib\retour\006_interrupteur_envois_retour.sql
 		database\migration\qarib\retour\007_demandes_tracodex_retour.sql = database\migration\qarib\retour\007_demandes_tracodex_retour.sql
+		database\migration\qarib\retour\008_consentements_empreinte_texte_retour.sql = database\migration\qarib\retour\008_consentements_empreinte_texte_retour.sql
+		database\migration\qarib\retour\009_carnet_operations_retour.sql = database\migration\qarib\retour\009_carnet_operations_retour.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{E75027EA-9608-4E86-B6D5-B26BDACAC693}"
@@ -1008,6 +1090,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{E75027EA
 		database\migration\qarib\tests\005_limites_envoi_tests.sql = database\migration\qarib\tests\005_limites_envoi_tests.sql
 		database\migration\qarib\tests\006_interrupteur_envois_tests.sql = database\migration\qarib\tests\006_interrupteur_envois_tests.sql
 		database\migration\qarib\tests\007_demandes_tracodex_tests.sql = database\migration\qarib\tests\007_demandes_tracodex_tests.sql
+		database\migration\qarib\tests\008_consentements_empreinte_texte_tests.sql = database\migration\qarib\tests\008_consentements_empreinte_texte_tests.sql
+		database\migration\qarib\tests\009_carnet_operations_tests.sql = database\migration\qarib\tests\009_carnet_operations_tests.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "scripts", "scripts", "{5C0D6A1E-7B2F-4E83-9A14-3D5E6F708192}"
@@ -1021,11 +1105,17 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "scripts", "scripts", "{5C0D
 		scripts\mep\garde_livraison.ps1 = scripts\mep\garde_livraison.ps1
 		scripts\mep\nettoyer_livraison.ps1 = scripts\mep\nettoyer_livraison.ps1
 		scripts\mep\creer_livraison.ps1 = scripts\mep\creer_livraison.ps1
+		scripts\mep\dossier_technique_livraison.ps1 = scripts\mep\dossier_technique_livraison.ps1
+		scripts\mep\fermer-intervention.ps1 = scripts\mep\fermer-intervention.ps1
+		scripts\mep\ouvrir-intervention.ps1 = scripts\mep\ouvrir-intervention.ps1
+		scripts\mep\verifier-administrateurs.ps1 = scripts\mep\verifier-administrateurs.ps1
 		scripts\mep\creer_dossier_journaux.ps1 = scripts\mep\creer_dossier_journaux.ps1
 		scripts\mep\migrer-secrets-serveur.ps1 = scripts\mep\migrer-secrets-serveur.ps1
 		scripts\mep\passer-api-compte-service.ps1 = scripts\mep\passer-api-compte-service.ps1
 		scripts\mep\verifier_vitrine.ps1 = scripts\mep\verifier_vitrine.ps1
+		scripts\mep\verifier_service_patient.ps1 = scripts\mep\verifier_service_patient.ps1
 		scripts\mep\installer_vitrine_service.ps1 = scripts\mep\installer_vitrine_service.ps1
+		scripts\mep\installer_central_services.ps1 = scripts\mep\installer_central_services.ps1
 		scripts\mep\obfusquer_livraison.ps1 = scripts\mep\obfusquer_livraison.ps1
 		scripts\mep\proteger_livraison.ps1 = scripts\mep\proteger_livraison.ps1
 		scripts\mep\signer_livraison.ps1 = scripts\mep\signer_livraison.ps1
@@ -1037,6 +1127,15 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "scripts", "scripts", "{5C0D
 		docs\service-materiel-etude.md = docs\service-materiel-etude.md
 		docs\version-legere-etude.md = docs\version-legere-etude.md
 		docs\plan-confreres-hors-tracodex.md = docs\plan-confreres-hors-tracodex.md
+		docs\livrables-et-cibles.md = docs\livrables-et-cibles.md
+		docs\engagement-confidentialite-intervenant.md = docs\engagement-confidentialite-intervenant.md
+		docs\veille-reglementaire.md = docs\veille-reglementaire.md
+		docs\conformite-fiscale.md = docs\conformite-fiscale.md
+		docs\dossier-juriste.md = docs\dossier-juriste.md
+		docs\questions-comptable.md = docs\questions-comptable.md
+		docs\convention-dsp-garde.md = docs\convention-dsp-garde.md
+		docs\etude-carnet-registre-loi-25-11.md = docs\etude-carnet-registre-loi-25-11.md
+		docs\registre-activites-traitement.md = docs\registre-activites-traitement.md
 		docs\vitrine-exploitation.md = docs\vitrine-exploitation.md
 		docs\recette-vitrine.md = docs\recette-vitrine.md
 		docs\vitrine-dev-reelle.md = docs\vitrine-dev-reelle.md

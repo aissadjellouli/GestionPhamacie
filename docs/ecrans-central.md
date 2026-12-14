@@ -640,7 +640,7 @@ envoyé. », rien ne part). Un test lit toutes les pages et vérifie que chaque 
 ## 3 vicies. Pharmacies de garde, lot RSG (réalisé en local le 2026-11-29, scripts centraux 063 et 064)
 
 Décisions du titulaire du 2026-11-29 : deux sources du tableau (responsable de zone, liste officielle contrôlée par l'éditeur), chaque officine
-confirme ses gardes, types nuit, week-end, jour férié, zone commune ou wilaya, ouvert à toute officine inscrite. Règles : `docs/regles-metier.md`
+confirme ses gardes, types nuit, vendredi (code `week_end`), jour férié, zone commune ou wilaya, ouvert à toute officine inscrite. Règles : `docs/regles-metier.md`
 (« Pharmacies de garde »). Contrôle d'accès en **listes fermées** (`ControleAcces`), la base revérifie le rôle et la désignation ; codes de confirmation
 par action (« garde », « editeur »).
 
@@ -1073,6 +1073,21 @@ officines). Ce que les officines envoient depuis leur poste (Administration › 
 - **Saisie gardée** après un refus (neuf formulaires distincts) ; seul le code est à ressaisir.
 - **Tests** : `tests/Pharma.Cloud.Web.Tests/MaterielInterventionsEcransTests.cs` (accès des trois rôles, routes, code exigé, un message par statut de la base, listes fermées comparées aux contraintes, navigation, comptes, parcours complet sur base jetable : remplacement d'un ordinateur jusqu'à la fin, cloisonnement du technicien).
 - — `src/Pharma.Cloud.Web/Composants/Pages/MaterielInterventions.razor`, `Composants/Pages/InterventionsTechnicien.razor`, `Composants/Partages/RapportInterventionFormulaire.razor`, `Points/ActionsMaterielInterventions.cs`, `Securite/SessionsEcrans.cs`, `Donnees/Navigation.cs`.
+
+## Lot « export » : engagement du technicien, bandeau de la nomenclature (2026-12-13, scripts centraux 132 et 133)
+
+| Écran | Contenu |
+| --- | --- |
+| `/interventions` « Mes interventions » (technicien), version non acceptée | Seul l'engagement s'affiche : nom du compte, champ « Société pour laquelle vous intervenez » puis « Afficher l'engagement » ; le texte exact rempli (dans un cadre qui défile seul), son empreinte SHA-256, la case « J'ai lu et j'accepte cet engagement » et « Accepter l'engagement » ; « Changer la société » revient à la saisie. Aucune liste d'interventions tant que la version en vigueur n'est pas acceptée (la base refuse aussi). |
+| `/interventions`, version acceptée | Sous le titre : version, date et empreinte acceptées, lien « Relire » (fenêtre : version, date, société déclarée, empreinte, texte exact accepté). La liste et les fiches sont celles du lot 4 (script 106). |
+| `/materiel/interventions` (éditeur), fiche, « Affecter à » | Chaque technicien porte son état : « engagement v1 accepté le … », « engagement : v1 acceptée, v2 à accepter » ou « engagement non accepté » ; un technicien non à jour est grisé (sauf s'il est déjà l'affecté) et la base refuse l'affectation (« engagement ») avant le code. |
+| `/officines` (accueil de l'éditeur) | Bandeau « La nomenclature nationale de <mois> n'est pas encore déposée au central » tant qu'aucun fichier de nomenclature n'est déposé dans le mois (dernier dépôt, courriel de rappel du mois envoyé ou non) ; absent une fois déposée, ou si le script 133 n'est pas passé. |
+
+- **Actions** (`Points/ActionsEngagementTechnicien.cs`) : `POST /interventions/engagement-apercu` (société vérifiée, texte affiché à la page suivante ; la saisie revient du serveur, jamais dans l'adresse) et `POST /interventions/engagement` (case, version et empreinte du texte affiché ; adresse du client gardée) ; session du technicien, débit limité, sans code de confirmation. Messages : `engagement_societe`, `engagement_case`, `engagement_version`, `engagement_texte_change`, `engagement_aucune`, `engagement_refuse`, `engagement_accepte`, `matinter_engagement`.
+- **Accès** : les deux actions sont ajoutées à la liste fermée du technicien (`Securite/SessionsEcrans.cs`).
+- **Service d'arrière-plan du central** : `ServiceRappelNomenclature` (une fois par heure, courriel au plus un par mois) et purge des pages vues du stock dans `EntretienJournalReseau` (toutes les 24 heures).
+- **Tests** : `tests/Pharma.Cloud.Web.Tests/EngagementTechnicienEcransTests.cs`, `MaterielInterventionsEcransTests.cs` (parcours sur base jetable avec l'acceptation), `tests/Pharma.Cloud.Tests/RappelNomenclatureEtEngagementTests.cs` (texte du gabarit identique au document validé), `database/migration/cloud/tests/132_…_tests.sql` et `133_…_tests.sql`.
+- — `src/Pharma.Cloud.Web/Composants/Pages/InterventionsTechnicien.razor`, `Composants/Partages/TexteEngagementAffiche.razor`, `Composants/Pages/MaterielInterventions.razor`, `Composants/Pages/Officines.razor`, `wwwroot/css/app.css`.
 
 ## Service matériel › Parc installé (2026-12-08, lot 3, script central 105)
 

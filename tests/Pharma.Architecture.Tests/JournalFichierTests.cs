@@ -89,29 +89,38 @@ public sealed class JournalFichierTests : IDisposable
     public void Ecriture_reprise_apres_un_fichier_inaccessible_et_lignes_perdues_signalees()
     {
         Directory.CreateDirectory(dossier);
-        var chemin = Path.Combine(dossier, $"{JournalFichierProvider.PrefixeApiLocale}{DateTime.Now:yyyyMMdd}.log");
+        // Fichiers du jour ET du lendemain verrouillés : le test reste juste s'il passe minuit (cause d'échec vue la nuit du 2026-12-13)
+        var aujourdhui = DateOnly.FromDateTime(DateTime.Now);
+        var chemins = new[] { aujourdhui, aujourdhui.AddDays(1) }
+            .Select(j => Path.Combine(dossier, JournalFichierProvider.NomFichier(JournalFichierProvider.PrefixeApiLocale, j, 1))).ToArray();
         var provider = new JournalFichierProvider(new OptionsJournalFichier { Dossier = dossier });
         try
         {
             var journal = provider.CreateLogger("Essai");
-            // Fichier du jour verrouillé par un autre programme : les deux essais d'écriture échouent (1 s d'attente entre eux)
-            using (new FileStream(chemin, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            // Fichier verrouillé par un autre programme : les deux essais d'écriture échouent (1 s d'attente entre eux). Verrou gardé 4 s :
+            // la tâche d'écriture, démarrée sur le pool de fils, peut commencer en retard quand les suites tournent en parallèle ; avec
+            // 1,6 s, un premier essai tardif faisait réussir le second après la levée du verrou (test intermittent).
+            var verrous = chemins.Select(c => new FileStream(c, FileMode.Create, FileAccess.ReadWrite, FileShare.None)).ToList();
+            try
             {
                 journal.LogInformation("ligne pendant le verrou");
-                Thread.Sleep(1600);
+                Thread.Sleep(4000);
             }
+            finally { verrous.ForEach(v => v.Dispose()); }
             journal.LogInformation("ligne après le verrou");
 
             var contenu = "";
             for (var i = 0; i < 150 && !contenu.Contains("ligne après le verrou"); i++)
             {
                 Thread.Sleep(100);
-                try
-                {
-                    using var lecture = new FileStream(chemin, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                    contenu = new StreamReader(lecture).ReadToEnd();
-                }
-                catch (IOException) { }
+                contenu = "";
+                foreach (var chemin in chemins)
+                    try
+                    {
+                        using var lecture = new FileStream(chemin, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                        contenu += new StreamReader(lecture).ReadToEnd();
+                    }
+                    catch (IOException) { }
             }
             Assert.Contains("ligne après le verrou", contenu);
             Assert.Contains("1 ligne(s) du journal perdue(s)", contenu);

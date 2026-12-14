@@ -76,7 +76,8 @@ public class PilotageQaribEcranTests
     public void Les_explications_et_mentions_obligatoires_sont_affichees()
     {
         var page = Page();
-        Assert.Contains("Indicatif : la boîte reste en stock, pas une perte.", page);
+        Assert.Contains("Mise de côté sans prix ni engagement : la boîte reste en stock, pas une perte.", page);
+        Assert.DoesNotContain("MontantAnnonce", page);   // aucun prix Qarib (2026-12-13)
         Assert.Contains("s.AttributionPartielle", page);
         Assert.Contains("n’ont pas d’employé", page);
         Assert.Contains("s.RejetsNominatifsMasques", page);
@@ -94,7 +95,7 @@ public class PilotageQaribEcranTests
         foreach (var interdit in new[] { "pseudonyme", "Pseudonyme", "prenom", "Prenom", "Dossier", "DossierId", "PatientId", "photo" })
             Assert.DoesNotContain(interdit, page);
         // Tuiles et tableau de comparaison : DA sans décimales ; détail : 2 décimales
-        Assert.Contains("Libelles.Dinars(s.ReservationsNonHonorees.MontantAnnonceNonVendu)", page);
+        Assert.DoesNotContain("MontantAnnonceNonVendu", page);   // aucun prix Qarib (2026-12-13) : plus de montant annoncé
         Assert.Contains("Libelles.Dinars(m, 2)", page);
         // Graphique : SVG simple, sans bibliothèque
         Assert.Contains("<svg class=\"qarib-stat-graphique\"", page);

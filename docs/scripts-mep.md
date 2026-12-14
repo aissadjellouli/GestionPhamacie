@@ -22,6 +22,7 @@ exact, tenu à jour jusqu'au dernier script (le script de création refuse de d�
 | `database\init\officine\04_111b_roles_integrite.sql` | Oui (par le script) | Séparation des rôles, journaux protégés |
 | `database\init\officine\05_163b_droit_identifiant_base.sql` | Oui (par le script) | Droit de lire l'identifiant de la base (2e serveur) |
 | `database\init\officine\06_166b_droit_promotion_base.sql` | Oui (par le script) | Droit de promouvoir la base (2e serveur) |
+| `database\init\officine\07_245b_connexions_visibles_sonde.sql` | Oui (par le script) | Fonction de visibilité des connexions pour la sonde de sécurité de la base |
 | `scripts\mep\outils_mep.ps1` | Oui (chargé par les scripts de `scripts\mep`) | Fonctions communes ; **jamais lancé seul** |
 | `scripts\mep\creer_livraison.ps1` | Oui, sur le **PC des sources** (installation et mise à jour) | Publie l'API et le poste dans le dossier de livraison, **obfusque nos sept assemblys** (.NET Reactor en version complète, `-licensed` ; correspondances rangées hors livraison ; refus si l'outil manque ou n'est pas activé ; `-SansObfuscation` pour un essai interne), y copie les **seuls scripts utiles en officine** (`<livraison>\scripts`, liste fermée, § 1 bis), puis lance `nettoyer_livraison.ps1` (2026-11-28) |
 | `scripts\mep\nettoyer_livraison.ps1` | Oui (lancé par `creer_livraison.ps1` et `creer_paquet_essai.ps1`) | Nettoie la **copie livrée** : plus de `.pdb` ni de configuration de développement, scripts SQL sans commentaires (`NettoyageSql.cs`), scripts PowerShell sans commentaires (aide de tête et `#Requires` gardés ; refus si les instructions changent), contrôles (dont : aucun fichier de l'outil d'obfuscation, `.nrmap`, `.license`, `.v3lic`) ; refuse le dépôt des sources |
@@ -33,7 +34,7 @@ exact, tenu à jour jusqu'au dernier script (le script de création refuse de d�
 ## 1 bis. Scripts copiés en officine : le dossier `scripts` de la livraison (lot P1 bis, 2026-11-27)
 
 En officine, on copie **`<dossier de livraison>\scripts`**, jamais le dossier `scripts` du dépôt. `creer_livraison.ps1` n'y met que
-21 fichiers, sans leurs commentaires (depuis le 2026-11-29, les scripts d'officine ne portent plus leur logique : ils appellent `Tracodex.Api.exe outil <commande>`, protection-du-code.md § 10.8) :
+23 scripts (dont `ouvrir-intervention.ps1`, `fermer-intervention.ps1` et `verifier-administrateurs.ps1`, 2026-12-13), sans leurs commentaires (depuis le 2026-11-29, les scripts d'officine ne portent plus leur logique : ils appellent `Tracodex.Api.exe outil <commande>`, protection-du-code.md § 10.8) :
 
 | Dossier de la livraison | Scripts |
 |---|---|
@@ -82,6 +83,8 @@ se lancent avec `-DossierDepot` et `-DossierMigration` pointant sur le dossier p
 | **Restauration** (F1) | `scripts\restaurer_pharmacie.ps1` |
 | **Vitrine Tracodex Qarib** (parcours E, étape 11 ; lot M, 2026-12-01) | Scripts : officines `207` puis `208` (rejoués avec toute la suite), central `080`, `081`, `082`, `083` (avec la suite 001 au dernier). `scripts\mep\verifier_vitrine.ps1` : contrôle **en lecture seule** de l'état de la vitrine (port public, et port d'ingestion avec le certificat client), PowerShell 7, **non livré en officine** ; il ne démarre, n'arrête et ne modifie rien. `scripts\mep\installer_vitrine_service.ps1` (2026-12-01) : **installe, met à jour ou retire le service Windows « Tracodex Qarib »** (`Pharma.Vitrine` appelle `UseWindowsService` et `UseSystemd`) sous le compte virtuel `NT SERVICE\Tracodex Qarib`, sans droit d'administrateur : application lue seule, dossier des données et des journaux modifiables par ce compte seulement (héritage coupé) ; `-DossierPublication` (résultat de `dotnet publish`), `-DossierInstallation`, `-DossierDonnees`, `-DossierJournaux`, `-NomService`, `-PortPublic`, `-SansDemarrage`, `-Retirer` ; **`-WhatIf`** ; arrêt sur la première erreur (code 1) ; la mise à jour garde `appsettings.Production.json`, les données et une copie `.precedent` ; **aucun secret** (le mot de passe du certificat TLS d'ingestion reste dans l'environnement du service, posé par l'administrateur) ; PowerShell 5.1 ou 7, administrateur (sauf `-WhatIf`) ; **non livré en officine** ; installation réelle **non essayée** (À VÉRIFIER). Linux : unité systemd d'exemple dans [vitrine-exploitation.md](vitrine-exploitation.md) § 10.3 bis (À VÉRIFIER selon l'hébergeur). Central : `084`, `085` puis `088` (alerte de publication et bascule sur la clé de secours) s'ajoutent à la suite. |
 | **Serveur central** (parcours E) | `database\init\cloud\00_creer_base_centrale.ps1` et `database\migration\cloud\001` au dernier (073 à ce jour) |
+| **Services du central** (parcours E, étape 12 ; 2026-12-14) | `scripts\mep\installer_central_services.ps1` : **installe, met à jour ou retire un service Windows du central**, une partie à la fois : `-Partie Api` (`Pharma.Cloud.Api`, service « Tracodex Central ») ou `-Partie Ecrans` (`Pharma.Cloud.Web`, service « Tracodex Central Ecrans ») ; compte virtuel `NT SERVICE\<nom du service>` (jamais `LocalSystem`, aucun mot de passe) ; démarrage automatique différé, relance après une panne ; droits minimaux, héritage coupé (application lue seule ; journaux modifiables ; dossier du central en lecture seule pour l'API, droit d'ajout de `jetons.cle` tant qu'il manque ; écrans : `autorite.crt` seul, `cles-protection` modifiable, `demande-*.cle` et certificat HTTPS lisibles) ; clé du service dans le registre réservée aux administrateurs et au système ; `-DossierPublication` (résultat de `dotnet publish`), `-DossierCentral` (obligatoires), `-DossierInstallation`, `-DossierJournaux`, `-DossierCles`, `-NomService`, `-Port`, `-SansDemarrage`, `-Retirer` ; **`-WhatIf`** ; arrêt sur la première erreur (code 1) ; la mise à jour garde `appsettings.Production.json` et une copie `.precedent`. **Aucun secret** : refus d'un secret du central en variable machine ; les variables du service sont posées **à la main** dans la valeur `Environment` de sa clé du registre (procédure : parcours E, étape 12.2 bis) ; le script n'en contrôle que les **noms** (obligatoires, et interdits à chaque partie), jamais les valeurs, et ne démarre pas le service s'il en manque une. PowerShell 5.1 ou 7, administrateur (sauf `-WhatIf`) ; **non livré en officine** ; installation réelle **non essayée** (À VÉRIFIER). Linux : unités systemd d'exemple au parcours E, étape 12.5 (À VÉRIFIER selon l'hébergeur). Test `tests/Pharma.Architecture.Tests/CentralServiceTests.cs`. |
+| **Service patient Tracodex Qarib** (parcours E, étape 12.4 ; procédure d'installation, 2026-12-13) | `scripts\mep\verifier_service_patient.ps1` : contrôle **en lecture seule** (deux GET : `/sante`, puis une route de l'API patient qui doit répondre 503 `service_ferme` tant que `Patient:Ouvert` est faux) ; `-Adresse` (défaut `http://127.0.0.1:5098`), `-EtatAttendu ferme|ouvert` (défaut `ferme`), `-DelaiSecondes` ; codes 0 conforme, 1 alerte, 2 injoignable ; PowerShell 5.1 ou 7 ; **non livré en officine** ; test `tests/Pharma.Architecture.Tests/VerifierServicePatientTests.cs` (faux service local) |
 
 ## 5. Inventaire complet des scripts de la branche `develop`
 
@@ -244,6 +247,7 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `database/init/officine/04_111b_roles_integrite.sql` | Installation neuve (lancé par `creer_base_officine.ps1`) |
 | `database/init/officine/05_163b_droit_identifiant_base.sql` | Installation neuve (lancé par `creer_base_officine.ps1`) |
 | `database/init/officine/06_166b_droit_promotion_base.sql` | Installation neuve (lancé par `creer_base_officine.ps1`) |
+| `database/init/officine/07_245b_connexions_visibles_sonde.sql` | Installation neuve (lancé par `creer_base_officine.ps1`) |
 | `database/init/officine/clean.sql` | Jamais en production : remise à vierge, supprime tout |
 | `database/init/officine/02_fuseau_horaire.sql` | Installation neuve (lancé par `creer_base_officine.ps1`) |
 | `database/init/officine/01_schema.sql` | Installation neuve (lancé par `creer_base_officine.ps1`) |
@@ -447,6 +451,7 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `database/migration/officine/retour/165_presence_postes_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
 | `database/migration/officine/retour/166_bascule_retrait_decision_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
 | `database/migration/officine/retour/166b_droit_promotion_base_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
+| `database/migration/officine/retour/245b_connexions_visibles_sonde_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
 | `database/migration/officine/retour/167_postes_autorises_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
 | `database/migration/officine/retour/168_controle_reception_abandonnee_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
 | `database/migration/officine/retour/169_contenance_contenant_seul_pilulier_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
@@ -520,6 +525,7 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `database/migration/officine/tests/165_presence_postes_tests.sql` | Jamais en production : test, sur une base d'essai |
 | `database/migration/officine/tests/166_bascule_retrait_decision_tests.sql` | Jamais en production : test, sur une base d'essai |
 | `database/migration/officine/tests/166b_droit_promotion_base_tests.sql` | Jamais en production : test, sur une base d'essai |
+| `database/migration/officine/tests/245b_connexions_visibles_sonde_tests.sql` | Jamais en production : test, sur une base d'essai |
 | `database/migration/officine/tests/167_postes_autorises_tests.sql` | Jamais en production : test, sur une base d'essai |
 | `database/migration/officine/tests/168_controle_reception_abandonnee_tests.sql` | Jamais en production : test, sur une base d'essai |
 | `database/migration/officine/tests/169_contenance_contenant_seul_pilulier_tests.sql` | Jamais en production : test, sur une base d'essai |
@@ -557,7 +563,7 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `scripts/dev/preparer_central_vs.ps1` | Jamais en production : développement |
 | `scripts/initialiser_base_locale.ps1` | Jamais en production : bases de développement et d'essai |
 | `database/init/cloud/00_creer_base_centrale.ps1` | Serveur central seulement : crée sa base |
-| `database/init/officine/00_creer_base_officine.ps1` | Installation neuve : **une fois**, crée la base (schema, fuseau, référentiel, 111b, 163b, 166b) |
+| `database/init/officine/00_creer_base_officine.ps1` | Installation neuve : **une fois**, crée la base (schema, fuseau, référentiel, 111b, 163b, 166b, 245b) |
 | `database/init/officine/mettre_a_jour_base_officine.ps1` | Mise à jour d'une officine en service : sauvegarde puis toute la suite depuis 001 |
 | `scripts/mep/outils_mep.ps1` | Chargé par les trois scripts de `scripts\mep` ; jamais lancé seul |
 | `scripts/mep/NettoyageSql.cs` | Chargé par `nettoyer_livraison.ps1` (et compilé dans les tests d'architecture) ; jamais lancé seul |
@@ -565,6 +571,10 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `scripts/paquet/autoriser_poste.cmd` | Paquet d'essai seulement : autorise le PC d'essai comme poste (affiche le code à saisir), une fois, après `installer.ps1` |
 | `scripts/paquet/demarrer.cmd` | Jamais en production : paquet d'essai |
 | `scripts/paquet/installer.ps1` | Jamais en production : paquet d'essai |
+| `scripts/mep/ouvrir-intervention.ps1` | Intervention d'un tiers sur le PC serveur (F9 de mise-en-production.md) : compte Windows temporaire `TracodexIntervention`, audit, tâche de fermeture, ligne dans la base ; **en administrateur** |
+| `scripts/mep/fermer-intervention.ps1` | Fin de l'intervention (à la main, ou par la tâche SYSTEM de secours à l'échéance) : compte supprimé, audit remis, rapport remis au titulaire |
+| `scripts/mep/verifier-administrateurs.ps1` | Contrôle périodique : membres du groupe Administrateurs du PC serveur, avertissement si le compte du titulaire en fait partie |
+| `scripts/mep/dossier_technique_livraison.ps1` | **PC des sources seulement** : dossier technique de la version (conformité fiscale), appelé par `creer_livraison.ps1` ; jamais livré |
 | `scripts/restaurer_pharmacie.ps1` | Incident F1 : restauration de la base ou de la GED |
 | `scripts/sauvegarde_pharmacie.ps1` | Dépannage seulement : sauvegarde planifiée de secours (la sauvegarde normale est faite par l'application) |
 | `scripts/second-serveur/autoriser-lecture-copie-ged.ps1` | 2e serveur : installation (lecture de la copie de la GED) |
@@ -591,6 +601,9 @@ Le texte des scripts livrés ne montre plus la logique d'installation et d'explo
 | `restaurer_pharmacie.ps1` | `restaurer_pharmacie` | `src/Pharma.Outils/CommandesSauvegarde.cs` |
 | `mep\migrer-secrets-serveur.ps1` | `migrer-secrets-serveur` | `src/Pharma.Outils/CommandesSysteme.cs` |
 | `mep\passer-api-compte-service.ps1` | `passer-api-compte-service` | `src/Pharma.Outils/PasserApiCompteService.cs` |
+| `mep\ouvrir-intervention.ps1` | `ouvrir-intervention` | `src/Pharma.Outils/Intervention.cs` |
+| `mep\fermer-intervention.ps1` | `fermer-intervention` | `src/Pharma.Outils/Intervention.cs` |
+| `mep\verifier-administrateurs.ps1` | `verifier-administrateurs` | `src/Pharma.Outils/Intervention.cs` |
 | `mep\creer_dossier_journaux.ps1` | `creer_dossier_journaux` | `src/Pharma.Outils/CommandesSysteme.cs` |
 | `basculer-pc-secours.ps1` | `basculer-pc-secours` | `src/Pharma.Outils/BasculerPcSecours.cs` |
 | `verifier_livraison.ps1 -Proteger` (le contrôle du manifeste reste dans la garde) | `droits_livraison` | `src/Pharma.Outils/VerifierLivraison.cs`, `DroitsLivraison.cs` |

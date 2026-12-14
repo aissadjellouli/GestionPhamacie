@@ -23,8 +23,10 @@ public class PetitsChifaCaisseTests
     [Fact]
     public void Tickets_imprime_et_PDF_portent_les_vignettes()
     {
-        Assert.Contains("if (t.Vignettes > 0) P($\"Vignettes à coller : {t.Vignettes}\");", Lire("Pharma.Desktop", "Services", "ImprimanteTickets.cs"));
-        Assert.Contains("if (t.Vignettes > 0) Paire(totaux, \"Vignettes à coller\"", Lire("Pharma.Infrastructure", "Impression", "DocumentsPdf.cs"));
+        // Libellé traduit selon la langue du ticket (2026-12-13) : clé « vignettes » = « Vignettes à coller » en français
+        Assert.Contains("if (t.Vignettes > 0) P($\"{L(\"vignettes\")} : {t.Vignettes}\");", Lire("Pharma.Desktop", "Services", "ImprimanteTickets.cs"));
+        Assert.Contains("if (t.Vignettes > 0) Paire(totaux, L(\"vignettes\")", Lire("Pharma.Infrastructure", "Impression", "DocumentsPdf.cs"));
+        Assert.Contains("[\"vignettes\"] = (\"Vignettes à coller\",", Lire("Pharma.Shared", "LibellesTicket.cs"));
         Assert.Contains("t.FaeChifa, t.MajorationLibelle, t.Vignettes, t.Qr is", Lire("Pharma.Api", "Endpoints", "CaisseEndpoints.cs"));
     }
 

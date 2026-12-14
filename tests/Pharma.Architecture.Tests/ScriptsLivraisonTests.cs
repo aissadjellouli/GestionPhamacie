@@ -21,13 +21,16 @@ public class ScriptsLivraisonTests
         @"dev\preparer_publication_vitrine.ps1",   // réglages de publication de la vitrine en dev (2026-12-10), jamais en officine
         @"mep\outils_mep.ps1",
         @"mep\creer_livraison.ps1",
+        @"mep\dossier_technique_livraison.ps1",   // dossier technique de chaque version (conformité fiscale, F4), rangé chez l'éditeur
         @"mep\garde_livraison.ps1",
         @"mep\nettoyer_livraison.ps1",
         @"mep\obfusquer_livraison.ps1",
         @"mep\proteger_livraison.ps1",
         @"mep\signer_livraison.ps1",
         @"mep\verifier_vitrine.ps1",
+        @"mep\verifier_service_patient.ps1",   // contrôle en lecture seule du service patient Qarib (machine de l'éditeur, 2026-12-13)
         @"mep\installer_vitrine_service.ps1",
+        @"mep\installer_central_services.ps1",   // services Windows du serveur central (2026-12-14), jamais en officine
         @"mep\NettoyageSql.cs",
         @"paquet\autoriser_poste.cmd",
         @"paquet\demarrer.cmd",
@@ -329,7 +332,7 @@ public class ScriptsLivraisonTests
         var registre = File.ReadAllText(Path.Combine(BaseJetableM4.RacineDepot(), "src", "Pharma.Outils", "VerifierLivraison.cs"));
         foreach (var classe in new[] { "CreerBaseOfficine", "MettreAJourBaseOfficine", "SauvegardePharmacie", "RestaurerPharmacie", "MigrerSecretsServeur", "PasserApiCompteService", "CreerDossierJournaux", "BasculerPcSecours", "PoserDroitsLivraison",
             "CertificatHttps", "PreparerPrincipal", "OuvrirPortBase", "InitialiserSecondServeur", "BasculerSecondServeur", "RemettreEnSecond",
-            "VerifierSecondServeur", "PartagerGed", "CopierGed", "AutoriserLectureCopieGed" })
+            "VerifierSecondServeur", "PartagerGed", "CopierGed", "AutoriserLectureCopieGed", "OuvrirIntervention", "FermerIntervention", "VerifierAdministrateurs" })
             Assert.Contains($"new {classe}()", registre);
         Assert.Equal(commandes.Count, Pharma.Outils.ProgrammeOutil.Commandes.Count);
     }

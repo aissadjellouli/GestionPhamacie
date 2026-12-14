@@ -2,7 +2,7 @@ namespace Pharma.Architecture.Tests;
 
 /// <summary>
 /// Tracodex Qarib, retrait par code à la caisse (décisions du titulaire du 2026-12-05) : droit « patients.retirer » donné par défaut au vendeur et au stagiaire (script 214,
-/// 213 réservé aux promotions), prix annoncé relu par le serveur et appliqué comme une réduction automatique, jamais en tiers payant ni sur un produit remboursable.
+/// 213 réservé). Le prix annoncé a été retiré le 2026-12-13 (Qarib ne donne jamais de prix) : voir QaribSansPrixTests.
 /// </summary>
 public class RetraitQaribDroitEtPrixTests
 {
@@ -20,20 +20,7 @@ public class RetraitQaribDroitEtPrixTests
         var seed = Lire("database", "init", "officine", "03_seed_referentiel.sql");
         Assert.Contains("('vendeur', 'patients.retirer')", seed);
         Assert.Contains("('stagiaire', 'patients.retirer')", seed);
-        Assert.Contains("001 à 237", Lire("database", "init", "officine", "01_schema.sql"));   // le 215 (stock réservé) est passé depuis
-        Assert.Contains("001 à 237", seed);
-    }
-
-    [Fact]
-    public void Le_prix_annonce_est_relu_par_le_serveur_et_jamais_envoye_par_le_poste()
-    {
-        var encaisser = Lire("src", "Pharma.Application", "Caisse", "Encaisser.cs");
-        Assert.Contains("prixRetraits?.Lire(reservation)", encaisser);
-        Assert.Contains("vente.AppliquerPrixAnnonces(", encaisser);
-        var dtos = Lire("src", "Pharma.Shared", "Dtos.cs");
-        Assert.DoesNotContain("PrixAnnonce", dtos[..dtos.IndexOf("record ApercuVenteDto", StringComparison.Ordinal)]);   // aucun prix annoncé dans la commande du poste
-        var vente = Lire("src", "Pharma.Domain", "Ventes", "Vente.cs");
-        Assert.Contains("Type == TypeVente.TiersPayant) statut = PrixAnnonceStatut.TiersPayant", vente);
-        Assert.Contains("else if (l.Remboursable) statut = PrixAnnonceStatut.Remboursable", vente);
+        Assert.Contains("001 à 253", Lire("database", "init", "officine", "01_schema.sql"));   // le 215 (stock réservé) est passé depuis
+        Assert.Contains("001 à 253", seed);
     }
 }

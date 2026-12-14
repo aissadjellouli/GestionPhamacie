@@ -566,7 +566,7 @@ lecture seule pour les utilisateurs (`verifier_livraison.ps1 -Proteger`), signat
 | `database\init\cloud\00_creer_base_centrale.ps1` | base du serveur central | Oui, jamais en officine | non livré |
 
 Constat : le paquet d'essai embarque les 9 scripts du 2e serveur et `basculer-pc-secours.ps1`, inutiles à un pharmacien qui essaie : **à retirer du paquet ?**
-**Nombre de scripts livrés en officine : 20** (liste `$scriptsLivres` de `creer_livraison.ps1`, 20 entrées, constatées le 2026-11-29). `outils_mep.ps1` et `second-serveur\commun.ps1` ne sont pas livrés (leur logique est dans l'outil, § 10.8).
+**Nombre de scripts livrés en officine : 23** (liste `$scriptsLivres` de `creer_livraison.ps1`, 23 entrées : les 20 constatées le 2026-11-29, plus `ouvrir-intervention.ps1`, `fermer-intervention.ps1` et `verifier-administrateurs.ps1` du 2026-12-13). `outils_mep.ps1` et `second-serveur\commun.ps1` ne sont pas livrés (leur logique est dans l'outil, § 10.8).
 
 ### 10.7 Décisions du titulaire du 2026-11-29
 
@@ -580,6 +580,28 @@ Constat : le paquet d'essai embarque les 9 scripts du 2e serveur et `basculer-pc
 
 **Constat (2026-11-29)** : `creer_livraison.ps1` et `creer_paquet_essai.ps1` publient déjà l'API et le poste avec `-r win-x64 --self-contained true` ; rien à corriger. Le
 manifeste signé couvre tous les fichiers publiés, **runtime .NET compris** (612 fichiers pour l'API et `scripts` dans l'essai réel). Le test d'architecture vérifie ces deux options.
+
+### 10.7 bis Clés de l'éditeur pour les codes d'offre : contrôle à la fabrication (décision du titulaire du 2026-12-12)
+
+`creer_livraison.ps1` appelle `Assert-CleEditeurOffre` (`proteger_livraison.ps1`) avant toute publication, quelles que soient les options
+(`-SansManifeste`, `-CleEssai`) : si `CleEditeur.PrincipaleBase64` et `CleEditeur.SecoursBase64` sont vides dans
+`src/Pharma.Application/Offre/ActivationOffre.cs`, la fabrication s'arrête. Sans ces clés, le code d'offre obligatoire serait inactif (essai
+et lecture seule désactivés). Aucune clé d'essai dans les sources.
+
+**Dossier `Api` installé (point 3 de la décision du 2026-12-12) : FERMÉ (recommandation appliquée le 2026-12-13, lot « export »).** Constat de départ : la tâche
+planifiée « copier-ged » tourne chaque minute sous le compte local `PharmaGedCopie` (sans groupe ni droit d'administrateur) et lance
+`Api\Tracodex.Api.exe outil copier-ged` (`src/Pharma.Outils/CopierGed.cs`) ; fermer `Api` sans règle explicite l'aurait cassée. Désormais
+`DroitsLivraison.Api(compteService)` (`src/Pharma.Outils/DroitsLivraison.cs`, posé par `verifier_livraison.ps1 -Proteger` et par l'API à son démarrage quand elle tourne en service) donne :
+SYSTEM et Administrateurs en contrôle total, compte du service de l'API en lecture et exécution, **compte `PharmaGedCopie` en lecture et exécution** (règle facultative : ignorée si ce compte
+n'existe pas sur ce PC, car il n'existe que sur un 2e serveur), et **rien** à Utilisateurs, Utilisateurs authentifiés ni Tout le monde ; l'héritage est coupé. `Poste` reste en lecture et exécution pour les utilisateurs
+(`DroitsLivraison.Programmes()`). Autres usages du dossier `Api` par un compte non administrateur, recherchés dans le code et les procédures :
+- **le service de l'API** (compte virtuel `NT SERVICE\Tracodex API`) : couvert. `passer-api-compte-service.ps1` lui donne lui-même la lecture et l'exécution sur `Api` avant le changement de compte (sinon le service ne redémarrerait plus) ;
+- **la tâche « copier-ged »** : couverte. `copier-ged.ps1 -Installer` donne aussi la lecture et l'exécution au compte choisi sur le dossier de l'outil ; si ce compte n'est pas `PharmaGedCopie`, le droit sera retiré au prochain contrôle (avertissement affiché : garder le nom `PharmaGedCopie`) ;
+- **les postes de caisse** : ils appellent l'API par le réseau (HTTPS), ils ne lisent pas le dossier `Api` du serveur ; leur dossier est `Poste` (inchangé) ;
+- **la sauvegarde planifiée de dépannage** (`sauvegarde_pharmacie.ps1`) : le compte de sa tâche n'est pas décrit dans la documentation ; elle lit déjà `scripts`, fermé aux utilisateurs, donc ce compte est déjà administrateur, système ou compte du service : sans changement. **[À CONFIRMER sur le PC réel]** ;
+- **les commandes `Tracodex.Api.exe --…` lancées à la main** (empreinte du serveur, super admin, postes, clés) : elles lisent le fichier des secrets, réservé au système, aux administrateurs et au compte du service : elles se lançaient déjà en administrateur ;
+- **la tâche de fermeture d'une intervention** (F9 de mise-en-production.md) : compte SYSTEM, couvert.
+Non constaté, à vérifier à l'essai réel : un antivirus, une sauvegarde de fichiers ou un outil de supervision qui lirait `Api` sous un autre compte (aucun n'est décrit dans le dépôt).
 
 ### 10.8 Scripts illisibles : la logique dans un outil compilé et obfusqué (décision du titulaire du 2026-11-29)
 
@@ -618,6 +640,20 @@ La garde du manifeste est ajoutée avant cette ligne par la fabrication, comme p
 | `second-serveur\partager-ged.ps1` | `partager-ged` | `src/Pharma.Outils/PartagerGed.cs`, `PareFeuCommun.cs` |
 | `second-serveur\copier-ged.ps1` | `copier-ged` | `src/Pharma.Outils/CopierGed.cs` |
 | `second-serveur\autoriser-lecture-copie-ged.ps1` | `autoriser-lecture-copie-ged` | `src/Pharma.Outils/AutoriserLectureCopieGed.cs` |
+| `mep\ouvrir-intervention.ps1` | `ouvrir-intervention` | `src/Pharma.Outils/Intervention.cs`, `InterventionRegles.cs`, `InterventionWindows.cs` |
+| `mep\fermer-intervention.ps1` | `fermer-intervention` | `src/Pharma.Outils/Intervention.cs`, `InterventionRegles.cs` |
+| `mep\verifier-administrateurs.ps1` | `verifier-administrateurs` | `src/Pharma.Outils/Intervention.cs` |
+
+**Nom d'application PostgreSQL des outils (2026-12-13).** Toute connexion à PostgreSQL ouverte par l'outil (`psql`, `pg_dump`, `pg_restore`, `pg_basebackup`) porte le nom d'application
+`Tracodex.Outil.<commande>` (variable `PGAPPNAME`, posée par `LanceurNommeApplication`, `src/Pharma.Outils/Processus.cs`, autour de chaque commande ; un nom déjà donné par la commande n'est jamais écrasé). L'API s'en sert
+pour ne pas lever d'alerte urgente sur ces sessions (colonne `outil_tracodex` de `connexion_base_externe`, script 241) ; elle les journalise quand même. Ce nom n'est pas un secret : un tiers peut l'imiter, d'où la journalisation.
+
+**Intervention d'un tiers sur le PC serveur (2026-12-13).** L'API tourne sous un compte de service sans droit d'administrateur : elle ne crée aucun compte Windows. Le faire depuis l'API par une tâche SYSTEM créerait un chemin
+d'élévation (API → administrateur local) : une faille de l'API deviendrait une prise de contrôle du PC, ce qui baisserait la sécurité actuelle. **Non codé.** Compensation : les commandes `ouvrir-intervention`, `fermer-intervention` et
+`verifier-administrateurs` de l'outil, lancées par l'administrateur du PC dans une invite ouverte en administrateur (procédure F9 de mise-en-production.md). Le compte `TracodexIntervention` (nom fixe) expire tout seul, son mot de passe aléatoire
+n'est affiché qu'une fois, l'audit Windows (sessions, lecture du dossier des données PostgreSQL) est activé puis remis comme avant, et un rapport est écrit dans `intervention_technique` et mis en file pour le titulaire. Durée de 1 à 72 heures
+(4 par défaut). La tâche SYSTEM de secours qui ferme à l'échéance est créée par l'administrateur à l'ouverture, avec un seul programme et des arguments fixes (`outil fermer-intervention --Automatique`) : ni l'API ni un employé ne peut la modifier
+sans être administrateur.
 
 Restent en PowerShell lisible (liste fermée, contrôlée par `ScriptsLivraisonTests.RestentEnPowerShell`) : **seulement** `garde_script.ps1` et le contrôle de
 `verifier_livraison.ps1` (la garde du manifeste doit s'exécuter avant tout et ne peut pas dépendre de l'outil qu'elle protège). Depuis la conversion du 2026-11-29 (suite),

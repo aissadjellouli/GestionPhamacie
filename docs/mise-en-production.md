@@ -12,7 +12,8 @@ Mise à jour : 2026-11-26. Les points marqués **[À CONFIRMER]** ne sont pas tr
 - [Parcours B, mises à jour](#parcours-b-mises-à-jour) : une officine déjà en service (étapes 1 à 14)
 - [Parcours C, 2e serveur](#parcours-c-2e-serveur) : réplication et API de secours (facultatif)
 - [Parcours D, PC de secours](#parcours-d-pc-de-secours) : copie de secours (facultatif, fortement conseillé)
-- [Parcours E, Tracodex Réseau (serveur central de synchronisation)](#parcours-e-tracodex-réseau-serveur-central-de-synchronisation) : hébergement central (facultatif) ; étape 11 : vitrine publique Tracodex Qarib (facultatif)
+- [Parcours E, Tracodex Réseau (serveur central de synchronisation)](#parcours-e-tracodex-réseau-serveur-central-de-synchronisation) : hébergement central (facultatif) ; étape 11 : vitrine publique Tracodex Qarib (facultatif) ; étape 12 : services du central (API, portail, service patient fermé)
+- [Parcours G, procédure d'installation complète](#parcours-g-procédure-dinstallation-complète-déroulé-vérifiable-et-liste-signée) : déroulé vérifiable de bout en bout (PostgreSQL sans pgAdmin, comptes, scripts d'administrateur, pilote Access, postes, central, sauvegardes, passage depuis la version légère), liste de contrôle signée et dossier technique
 - [Procédures occasionnelles](#procédures-occasionnelles) : restauration, PC serveur en panne, bascule, retour, révocation
 - [Annexes](#annexes) : ports, services, variables, fichiers, dépannage
 - [Checklist avant ouverture](#checklist-avant-ouverture)
@@ -56,7 +57,7 @@ Constaté par lecture du code (cibles des projets et code propre à un système)
 | Vitrine Qarib (`Pharma.Vitrine`) | machine exposée de l'éditeur | oui (unité systemd documentée, [vitrine-exploitation.md](vitrine-exploitation.md) § 10.3 bis) | oui (service Windows) | |
 | Service patient (`Pharma.Patient`) | machine exposée de l'éditeur | oui (.NET 10 standard, aucun code propre à Windows) | oui | |
 | Proxy Caddy | machine exposée de l'éditeur | oui | oui | gratuit (licence Apache 2.0) ; [deploy/qarib](../deploy/qarib/README.md) |
-| Serveur central (`Pharma.Cloud.Api`, `Pharma.Cloud.Web`) | serveur de l'éditeur | oui (fichiers de clés en droits Unix 600) | oui (DPAPI) | protection des clés sous Linux par droits de fichier seulement : À VÉRIFIER |
+| Serveur central (`Pharma.Cloud.Api`, `Pharma.Cloud.Web`) | serveur de l'éditeur | oui (fichiers de clés en droits Unix 600 ; `UseSystemd`, unités d'exemple au parcours E, étape 12.5) | oui (DPAPI ; services Windows `Tracodex Central` et `Tracodex Central Ecrans`, parcours E, étape 12) | protection des clés sous Linux par droits de fichier seulement : À VÉRIFIER ; clé de l'éditeur des demandes d'adhésion : Windows seulement ; système de l'hébergement du central : **[À VÉRIFIER]** |
 | PostgreSQL | partout | oui | oui | |
 | API de l'officine (`Pharma.Api`) | PC serveur de la pharmacie | **non en pratique** | **oui** | clé privée Qarib protégée par DPAPI (refus explicite hors Windows), service Windows, lecture Chifa (Access) et reprise ODBC Windows seulement, scripts PowerShell de MEP |
 | Poste de caisse (`Pharma.Desktop`) | PC de comptoir | **non** | **oui** | application Windows (WebView2), `net10.0-windows10.0.19041.0` |
@@ -158,7 +159,9 @@ chiffrement résistant au quantique.
 | `Tracodex API` | PC serveur | Automatique | Créé à l'étape 4.7 du parcours A |
 | `Tracodex API` | 2e serveur | **Automatique**, avec relance en cas d'arrêt | Tourne **en veille** sur la copie (rien n'écrit) et se relance en principal après une promotion (bascule du 2e serveur, vague 2, 2026-11-24) ; ne pas démarrer avant d'avoir réglé `SecondServeur:AutreServeur` |
 | `Tracodex API` | PC de secours | **Manuel** (arrêté) | Démarré seulement en cas de bascule |
-| Serveur central | Hébergement | **[À CONFIRMER : pas de service Windows dans le code, voir parcours E, étapes 3.2 et 5.2]** | |
+| `Tracodex Central` (API centrale, `Pharma.Cloud.Api`) | Serveur central (si Windows Server ; système de l'hébergement **[À VÉRIFIER]**) | Automatique différé, relance après une panne | `UseWindowsService` depuis le 2026-12-14 ; installé par `scripts\mep\installer_central_services.ps1 -Partie Api`, compte virtuel `NT SERVICE\Tracodex Central` (parcours E, étape 12) ; **installation réelle non essayée [À VÉRIFIER]** |
+| `Tracodex Central Ecrans` (portail, `Pharma.Cloud.Web`) | Serveur central (même réserve) | Automatique différé, relance après une panne | Idem, `-Partie Ecrans`, compte virtuel `NT SERVICE\Tracodex Central Ecrans` ; **installation réelle non essayée [À VÉRIFIER]** |
+| `Tracodex Qarib Patient` | Machine du service patient | **[À VÉRIFIER : non essayé]** | Nom constaté dans le code (`Pharma.Patient`) ; installé **fermé** (parcours E, étape 12.4) |
 
 ### Variables d'environnement de l'API (système, scope Machine)
 
@@ -171,6 +174,7 @@ Les deux secrets (`Jwt:Cle`, `ConnectionStrings:Pharmacie`) ne sont **plus** des
 | `InterServeurs:Cle` | avec 2 serveurs | 64 caractères minimum, aléatoire, **différente de `Jwt:Cle`**, identique sur les deux serveurs | Signature des échanges entre les deux serveurs (décision du titulaire du 2026-11-29 : secret distinct de la clé des jetons). **Fichier protégé** (même fichier) : `Tracodex.Api.exe --definir-secret InterServeurs:Cle` (valeur sur l'entrée standard). **Transition** : tant qu'elle est absente, la signature reste dérivée de `Jwt:Cle` et l'API écrit un avertissement au journal (sans valeur) ; les deux serveurs doivent porter la même clé, sinon ils ne se reconnaissent plus |
 | `Jwt__DureeSansPosteHeures` | non | absent (= 2 h) | Durée du jeton de la page mobile (aucun poste lié) : 2 h par défaut (décision du titulaire du 2026-11-29) ; le jeton d'un poste reste à `Jwt__DureeHeures` (12 h) |
 | `Chifa__DossierExport` | oui | `<dossier d'export de CHIFA-Officine sur ce PC>` | Par défaut `D:\CHIFA_OFFICINE\CNAS_SIGNED` : **à remplacer** |
+| `Chifa__CopieStock` | non | `<dossier de la copie>\STOCK.mdb` | Copie de la base de CHIFA-Officine lue en lecture seule (pilote ACE 16.0 64 bits) ; vide : lecture « non réglée ». Parcours G, étape G6 |
 | `Ged__Dossier` | non | `C:\ProgramData\Tracodex\GED` (défaut) | Dossier de tous les documents |
 | `Ged__RetentionSauvegardesJours` | non | `7` (défaut) | Conservation (en jours) des copies de base dans `GED\Sauvegardes`, si le titulaire n'a pas fixé la sienne dans Administration, Sauvegardes. Distinct du nombre de sauvegardes gardées sur le disque externe (14 par défaut) |
 | `Ordonnances__Dossier` | non | défaut : `GED\Ordonnances` | Scans d'ordonnances |
@@ -222,10 +226,10 @@ Côté serveur central (outils d'administration) : voir parcours E, étape 3.2.
 
 | Chemin | Où | Contenu | À sauvegarder |
 | --- | --- | --- | --- |
-| `C:\Program Files\Tracodex\Api` | PC serveur | Programme de l'API, `appsettings.Https.json`, `database\` (scripts numérotés de la suite) et `database\init\officine\` (tous les scripts de mise en production : schéma, référentiel, fuseau, `111b`, `163b`, `166b`) | Non (republié à chaque mise à jour) |
+| `C:\Program Files\Tracodex\Api` | PC serveur | Programme de l'API, `appsettings.Https.json`, `database\` (scripts numérotés de la suite) et `database\init\officine\` (tous les scripts de mise en production : schéma, référentiel, fuseau, `111b`, `163b`, `166b`, `245b`) | Non (republié à chaque mise à jour) |
 | `C:\ProgramData\Tracodex\super-admin.dat` | PC serveur | Compte super admin, chiffré pour ce PC | **Oui**, sur le disque externe |
 | `C:\ProgramData\Tracodex\cle-integrite.dat` | PC serveur | Clé de scellement des journaux, chiffrée pour ce PC | **Oui**, sur le disque externe |
-| `C:\ProgramData\Tracodex\archives-fiscales\AAAA\MM` | PC serveur | Rapports scellés, à conserver 6 ans au moins | **Oui** |
+| `C:\ProgramData\Tracodex\archives-fiscales\AAAA\MM` | PC serveur | Rapports scellés, à conserver 10 ans (script 246, 2026-12-13 ; 6 ans avant) au moins | **Oui** |
 | `C:\ProgramData\Tracodex\GED` | PC serveur | Documents (ordonnances, Chifa, factures, rapports…) | Oui (sous-dossier `GED` du disque externe) |
 | `C:\Logs\Tracodex\Api` | PC serveur | Journal du serveur (`pharma-api-AAAAMMJJ.log`) ; dossier commun des journaux depuis le 2026-11-28 (repli sur `C:\ProgramData\Tracodex\Journaux` si le dossier commun ne peut pas être écrit ; les anciens fichiers y restent) | Non |
 | `C:\ProgramData\Tracodex\Journaux` | PC serveur | Fichiers de décision de bascule du 2e serveur (`bascule-*.json`, relus au démarrage) : **ne sont pas des journaux, ne se déplacent pas** | Non |
@@ -306,6 +310,7 @@ Calendrier type :
 - [ ] **2.1** Installer PostgreSQL 18, avec ses outils `psql` et `pg_dump` (inclus par défaut dans l'installeur). **Où** : PC serveur. **Compte** : administrateur Windows.
   - Noter le mot de passe du superutilisateur `postgres` : il ne sert qu'à l'installation et aux procédures de la base. Le garder au coffre.
   - Garder le port `5432` proposé par défaut.
+  - **Sans pgAdmin ni Stack Builder** (décision du titulaire du 2026-12-13) : seulement « PostgreSQL Server » et « Command Line Tools » ; contrôle : parcours G, étape G2.
   - Prérequis : Windows 10 ou plus (runtime C « UCRT »).
   - **Attendu** : le service `postgresql-x64-18` existe et démarre.
   - Vérifier :
@@ -390,7 +395,7 @@ Un seul script enchaîne tout dans le bon ordre, avec des contrôles : `scripts\
     racine de la livraison (empreinte de chaque fichier, runtime .NET compris) ; chaque script livré contrôle sa propre empreinte avant de s'exécuter. Sans
     clé publique de livraison dans le programme, la livraison est refusée. Voir protection-du-code.md § 10.4.
   - `--self-contained true` : aucun runtime .NET à installer sur le PC serveur.
-  - Le dossier publié contient `Tracodex.Api.exe`, `database\` (scripts numérotés de la suite) et `database\init\officine\` (tous les scripts de mise en production : `01_schema.sql`, `03_seed_referentiel.sql`, `02_fuseau_horaire.sql`, `111b`, `163b`, `166b` ; jamais `clean.sql` ni `101b`).
+  - Le dossier publié contient `Tracodex.Api.exe`, `database\` (scripts numérotés de la suite) et `database\init\officine\` (tous les scripts de mise en production : `01_schema.sql`, `03_seed_referentiel.sql`, `02_fuseau_horaire.sql`, `111b`, `163b`, `166b`, `245b` ; jamais `clean.sql` ni `101b`).
   - Contrepartie : les correctifs de sécurité de .NET n'arrivent qu'avec une nouvelle publication (parcours B).
   - **Attendu** : `Tracodex.Api.exe` et le dossier `database` sont présents dans `<dossier de livraison>\Api`.
   - **Si échec** : SDK absent (étape 1.6) ou version différente de .NET 10.
@@ -407,8 +412,12 @@ Un seul script enchaîne tout dans le bon ordre, avec des contrôles : `scripts\
     Un fichier modifié, absent ou ajouté : livraison refusée, et l'API ne démarre pas ; sortie de secours : nouveau manifeste signé par l'éditeur (protection-du-code.md § 10.4).
   - **Scripts illisibles** (2026-11-29) : `-Proteger` ferme aussi le dossier `scripts` aux utilisateurs (accès : système, administrateurs, compte du service) ; la logique des scripts
     est dans `Api\Tracodex.Api.exe` (commandes `outil <commande>`), les `.ps1` n'en sont que l'appel. Ouvrir PowerShell **en administrateur** pour les lancer, comme avant (protection-du-code.md § 10.8).
+  - **Dossier `Api` fermé aux utilisateurs** (2026-12-13, protection-du-code.md § 10.7 bis) : `-Proteger` donne à `Api` le contrôle total au système et aux administrateurs, la lecture et l'exécution
+    au compte du service et au compte `PharmaGedCopie` (tâche « copier-ged » du 2e serveur, s'il existe), **rien** aux Utilisateurs ni aux Utilisateurs authentifiés (`Poste` reste lisible). Conséquence : les commandes
+    `Tracodex.Api.exe --…` (empreinte du serveur, super admin, postes…) se lancent **en administrateur**, comme le fichier des secrets l'exigeait déjà. Si le service change de compte (`passer-api-compte-service.ps1`),
+    le script donne lui-même la lecture au nouveau compte sur `Api`.
 
-- [ ] **4.3** Copier le dossier `scripts` **de la livraison** (`<dossier de livraison>\scripts`, créé à l'étape 4.1) sur le PC serveur ; **jamais le dossier `scripts` du dépôt** (scripts de développement, versions commentées). **Où** : PC serveur. **Compte** : administrateur Windows. Il contient `certificat_https.ps1`, `sauvegarde_pharmacie.ps1`, `restaurer_pharmacie.ps1`, `basculer-pc-secours.ps1`, `mep\` (création et mise à jour de la base de l'officine) et `second-serveur\`. **[À CONFIRMER : dossier de destination officiel sur le PC serveur, par exemple `C:\Program Files\Tracodex\scripts`.]**
+- [ ] **4.3** Copier le dossier `scripts` **de la livraison** (`<dossier de livraison>\scripts`, créé à l'étape 4.1) sur le PC serveur ; **jamais le dossier `scripts` du dépôt** (scripts de développement, versions commentées). **Où** : PC serveur. **Compte** : administrateur Windows. Il contient `certificat_https.ps1`, `sauvegarde_pharmacie.ps1`, `restaurer_pharmacie.ps1`, `basculer-pc-secours.ps1`, `mep\` (création et mise à jour de la base de l'officine) et `second-serveur\`. **[À CONFIRMER : dossier de destination officiel sur le PC serveur, par exemple `C:\Program Files\Tracodex\scripts`.]** Constaté le 2026-12-13 : les scripts livrés lancent `Api\Tracodex.Api.exe` situé dans le même dossier que `scripts` (`garde_script.ps1`) ; `C:\Program Files\Tracodex\scripts` respecte cette règle (parcours G, étape G4.1).
   - Ces scripts **ne sont pas** dans le dossier publié de l'API.
 
 - [ ] **4.4** Enregistrer les secrets de l'API (fichier protégé) et régler `Chifa__DossierExport`. **Où** : PC serveur. **Compte** : administrateur Windows. **Aucune session Windows d'employé sur ce PC** (voir « Secrets du serveur »).
@@ -734,7 +743,7 @@ L'ancienne base n'est **jamais** modifiée : on travaille sur une copie. Préreq
 
 Pour une officine **déjà en service**. Ordre : étapes 1 à 14. Ne jamais relancer `01_schema.sql` ni `clean.sql` sur une base en service.
 
-Les scripts `database\migration\officine\NNN_*.sql` sont réexécutables sans dégât. Le script `scripts\mep\mettre_a_jour_base_officine.ps1` (étape 4) les lance un par un, **hors transaction**, avec `ON_ERROR_STOP`, après une sauvegarde obligatoire. Les scripts « b » ne sont pas dans la suite numérotée : `111b` est lancé **par ce même script** avec l'option `-SeparerRoles` (étape 6), juste après le script `111` ; `163b` et `166b` sont lancés par ce script en fin de rejeu, avec `postgres` ; seul `101b` se lance **à part**, à la main (étape 8), et jamais par le script.
+Les scripts `database\migration\officine\NNN_*.sql` sont réexécutables sans dégât. Le script `scripts\mep\mettre_a_jour_base_officine.ps1` (étape 4) les lance un par un, **hors transaction**, avec `ON_ERROR_STOP`, après une sauvegarde obligatoire. Les scripts « b » ne sont pas dans la suite numérotée : `111b` est lancé **par ce même script** avec l'option `-SeparerRoles` (étape 6), juste après le script `111` ; `163b`, `166b` et `245b` (`07_245b_connexions_visibles_sonde.sql`, visibilité des connexions pour la sonde de sécurité de la base ; `-SansVisibiliteConnexions` pour l'omettre, `-Script245b` pour le chemin) sont lancés par ce script en fin de rejeu, avec `postgres` (jamais avec `pharma_app`) ; seul `101b` se lance **à part**, à la main (étape 8), et jamais par le script.
 
 Les publications étant autonomes (.NET inclus), Windows Update ne corrige **pas** .NET. À chaque correctif de sécurité .NET important, republier l'API et les postes avec le SDK à jour, même sans nouvelle fonction.
 
@@ -744,8 +753,8 @@ Les publications étant autonomes (.NET inclus), Windows Update ne corrige **pas
     .\scripts\mep\creer_livraison.ps1 -Sortie "<dossier de livraison>" -ClePrivee "<chemin de la clé privée de livraison>"
     ```
     - Publication de l'API et du poste, et nettoyage de la copie livrée (voir 4.1).
-  - Copier `<dossier de livraison>` (les scripts numérotés y sont **à plat** dans `Api\database\`, l'init dans `Api\database\init\officine\` : `Pharma.Api.csproj`), dossier `scripts` de la livraison compris, sur la clé USB (plus le dossier `scripts` du dépôt). Les scripts d'administrateur (`111b`, `163b`, `166b`) sont dans `Api\database\init\officine\` du dossier publié : rien à copier à part.
-  - **Attendu** : `Api\Tracodex.Api.exe`, le **dernier script numéroté** dans `Api\database\` (`237_reprise_officine_legere.sql` à ce jour : le numéro le plus haut de `database\migration\officine` du dépôt), `Api\database\init\officine\04_111b_roles_integrite.sql` et `Poste\Tracodex.exe` sont présents sur la clé.
+  - Copier `<dossier de livraison>` (les scripts numérotés y sont **à plat** dans `Api\database\`, l'init dans `Api\database\init\officine\` : `Pharma.Api.csproj`), dossier `scripts` de la livraison compris, sur la clé USB (plus le dossier `scripts` du dépôt). Les scripts d'administrateur (`111b`, `163b`, `166b`, `245b`) sont dans `Api\database\init\officine\` du dossier publié : rien à copier à part.
+  - **Attendu** : `Api\Tracodex.Api.exe`, le **dernier script numéroté** dans `Api\database\` (`253_carnet_destinataires_extrait_violations_donnees.sql` à ce jour : le numéro le plus haut de `database\migration\officine` du dépôt), `Api\database\init\officine\04_111b_roles_integrite.sql` et `Poste\Tracodex.exe` sont présents sur la clé.
 - [ ] **2.** Si l'officine est synchronisée avec le serveur central : **mettre le serveur central à jour d'abord** (parcours E, étape 10), puis l'officine.
 - [ ] **3.** Arrêter le service. **Où** : PC serveur. **Compte** : administrateur Windows. Le script de l'étape 4 refuse de travailler si le service tourne.
   ```powershell
@@ -757,7 +766,7 @@ Les publications étant autonomes (.NET inclus), Windows Update ne corrige **pas
   ```powershell
   .\scripts\mep\mettre_a_jour_base_officine.ps1 -Base <base> -DossierSauvegarde "E:\Sauvegardes\Pharmacie" -DossierMigration "E:\<dossier de livraison>\Api\database"
   ```
-  - `-DossierMigration` : le dossier `Api\database` de la livraison copiée à l'étape 1 (scripts numérotés à plat). Le script y cherche `111b`, `163b` et `166b` dans le sous-dossier `init` (`mettre_a_jour_base_officine.ps1`, valeurs par défaut de `-Script111b`, `-Script163b`, `-Script166b`) : `-Script111b` est donc inutile. Depuis le dépôt, ces options sont inutiles. Ajouter `-SeparerRoles` si les rôles ne sont pas encore séparés et qu'on les sépare maintenant (étape 6). Pour voir le plan sans rien modifier : ajouter `-WhatIf`.
+  - `-DossierMigration` : le dossier `Api\database` de la livraison copiée à l'étape 1 (scripts numérotés à plat). Le script y cherche `111b`, `163b`, `166b` et `245b` dans le sous-dossier `init` (`mettre_a_jour_base_officine.ps1`, valeurs par défaut de `-Script111b`, `-Script163b`, `-Script166b`, `-Script245b`) : `-Script111b` est donc inutile. Depuis le dépôt, ces options sont inutiles. Ajouter `-SeparerRoles` si les rôles ne sont pas encore séparés et qu'on les sépare maintenant (étape 6). Pour voir le plan sans rien modifier : ajouter `-WhatIf`.
   - Le script : vérifie que le service est arrêté ; lit l'état des rôles (`111b` fait ou non : rôle `pharma_proprietaire` présent, propriétaire de la base et des tables) ; fait la **sauvegarde** `pg_dump -Fc` (`<base>_avant_maj_<date>_<heure>.dump`) et la relit avec `pg_restore --list` (sans sauvegarde valide, rien n'est modifié) ; contrôle les n° de facture Chifa avant le script `101` (étape 5) ; rejoue les scripts numérotés dans l'ordre, un par un, hors transaction (le `033` ne peut pas être dans une transaction), toujours depuis le script `001` (toute la suite est rejouable sur une base à jour ; l'option `-ScriptDepart` est réservée aux incidents) ; passe par `pharma_app` avant `111b`, par `postgres` avec `SET ROLE pharma_proprietaire` après (méthode **[À VÉRIFIER]**, voir étape 7) ; affiche le résumé (scripts joués, durée, état des rôles). Le script `101b` n'est **jamais** lancé (étape 8).
   - Copier aussi `super-admin.dat` et `cle-integrite.dat` et la sauvegarde `.dump` hors du PC serveur (disque externe, déjà fait à l'étape 4.9 du parcours A : vérifier qu'elle est à jour).
   - **Attendu** : « Terminé », code de sortie 0 (`$LASTEXITCODE`), la sauvegarde existe, « N scripts rejoués sans erreur ».
@@ -775,7 +784,7 @@ Les publications étant autonomes (.NET inclus), Windows Update ne corrige **pas
   - **[À VÉRIFIER : cette méthode n'a pas encore été validée par un essai avec le compte `postgres`. À essayer sur une COPIE de la base (restaurée sous un autre nom) avant la production.]**
   - **Si échec** : « SET ROLE pharma_proprietaire n'a pas donné le rôle attendu » : ne pas continuer, voir le technicien.
 - [ ] **8.** Script `101b` (suppression de `num_facture_chifa`) : **jamais lancé par le script** de mise à jour. **Décision du titulaire du 2026-11-26 : le passer** sur toute officine déjà installée avant cette date, une fois, en suivant la procédure ci-dessous (une base créée depuis `database\init\officine` n'a jamais la colonne : rien à faire). Depuis le 2026-11-26, rejouer la suite ne recrée plus la colonne (scripts 007 et 101 protégés). **Où** : PC serveur. **Compte** : voir ci-dessous.
-  - `num_facture_chifa` est **conservée** (obsolète) par `101`. Sa suppression est le script **`101b`** (`database/migration/officine/101b_suppression_num_facture_chifa.sql`), passé le 2026-11-26 sur `pharmacie_dev` et `pharmacie_test` (aucune valeur perdue) : opération **destructive et irréversible** (sauf restauration), **à ne lancer qu'après la validation explicite du titulaire**. Il n'est **pas** dans le dossier publié (exclu par `Pharma.Api.csproj`, contrairement à `111b`, `163b` et `166b`, qui sont dans `Api\database\init\officine`) : le prendre dans le dépôt. Sans la décision du titulaire, **ne rien lancer** : la colonne reste, sans effet sur le logiciel.
+  - `num_facture_chifa` est **conservée** (obsolète) par `101`. Sa suppression est le script **`101b`** (`database/migration/officine/101b_suppression_num_facture_chifa.sql`), passé le 2026-11-26 sur `pharmacie_dev` et `pharmacie_test` (aucune valeur perdue) : opération **destructive et irréversible** (sauf restauration), **à ne lancer qu'après la validation explicite du titulaire**. Il n'est **pas** dans le dossier publié (exclu par `Pharma.Api.csproj`, contrairement à `111b`, `163b`, `166b` et `245b`, qui sont dans `Api\database\init\officine`) : le prendre dans le dépôt. Sans la décision du titulaire, **ne rien lancer** : la colonne reste, sans effet sur le logiciel.
   - **Procédure `101b`** (dans cet ordre, seulement si le titulaire a dit « go ») :
     1. **Prérequis** : `101` exécuté, logiciel et API **arrêtés** (le script prend un verrou exclusif sur `vente`), aucune autre session ouverte sur la base.
     2. **Sauvegarde complète obligatoire** de la base (`pg_dump`, ou la sauvegarde de l'application), vérifiée lisible et copiée hors du PC serveur. Sans elle, ne pas continuer : l'opération est irréversible.
@@ -1169,9 +1178,9 @@ Les scripts de la base centrale sont dans `database\migration\cloud\` (001 au de
   - **À réserver pour les 2 premières années** (+ 20 % de surcoût PostgreSQL, + 30 % de marge) : **≈ 9 To / 17 To / 33 To** pour 150 / 300 / 600 tickets par jour.
     - Même place sur le serveur de secours (réplique), s'il y en a un.
     - Sauvegardes : **≈ 7 To / 13 To / 25 To**.
-  - **Plafond à 6 ans** : il n'existe qu'avec les purges de conservation, à 6 ans comptés jusqu'à la fin de l'année civile.
+  - **Plafond à 10 ans (script central 135, 2026-12-13 ; 6 ans avant)** : il n'existe qu'avec les purges de conservation, à 10 ans comptés jusqu'à la fin de l'année civile.
     - Journaux et lots bruts : script central **070, livré le 2026-11-30** ; tables miroir (≈ 67 % du volume) : script central **071, livré le 2026-11-30**, complété par le **073** (paiements sans vente, remises, ruptures ; registre des psychotropes gardé). Les trois purges sont **fermées par défaut** : le plafond ne s'applique qu'une fois les verrous ouverts (étapes 7.3, 7.3 bis et 7.3 ter).
-    - Restent hors plafond : les fiches et paramètres (gardés sans limite, faible volume), les lignes tenues par une exception (crédit non soldé, avoir non consommé, chèque non remis, part organisme, facture ou bordereau non réglés : gardées 6 ans après le solde) et les tables « à vérifier » (remises automatiques, ruptures des grossistes) ; les archives des lignes remplacées (`ligne_remplacee`) ne sont pas purgées **[À DÉCIDER]**.
+    - Restent hors plafond : les fiches et paramètres (gardés sans limite, faible volume), les lignes tenues par une exception (crédit non soldé, avoir non consommé, chèque non remis, part organisme, facture ou bordereau non réglés : gardées 10 ans (script central 135, 2026-12-13 ; 6 ans avant) après le solde) et les tables « à vérifier » (remises automatiques, ruptures des grossistes) ; les archives des lignes remplacées (`ligne_remplacee`) ne sont pas purgées **[À DÉCIDER]**.
     - La purge supprime des lignes sans réduire la taille des fichiers : la place est réutilisée par les nouvelles lignes (autovacuum), le volume se stabilise au plafond sans redescendre.
   - **[À VÉRIFIER : nombre réel de tickets par jour, de lignes par ticket et rythme d'arrivée des officines]**. Le calcul est à refaire avec ces chiffres. Surveiller la place disque chaque mois, avec une alerte à 70 % d'occupation.
 - [ ] **1.2** PostgreSQL sur ce serveur (même version majeure que les officines, ou plus récente). **Où** : serveur central. **Compte** : administrateur.
@@ -1211,8 +1220,9 @@ Les scripts de la base centrale sont dans `database\migration\cloud\` (001 au de
 - [ ] **3.1** Créer le dossier de l'autorité **hors de tout dépôt de sources**, par exemple `D:\PharmaCentral\Autorite`. Accès réservé au compte du service et aux administrateurs. **Où** : serveur central. **Compte** : administrateur Windows.
   ```powershell
   New-Item -ItemType Directory -Force "D:\PharmaCentral\Autorite" | Out-Null
-  icacls "D:\PharmaCentral\Autorite" /inheritance:r /grant:r "Administrateurs:(OI)(CI)F" "<compte du service>:(OI)(CI)M"
+  icacls "D:\PharmaCentral\Autorite" /inheritance:r /grant:r "Administrateurs:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F"
   ```
+  - Les droits des comptes des services (lecture seule pour l'API centrale, certificat public seul pour les écrans) sont posés ensuite par `installer_central_services.ps1` (étape 12) : ne pas donner ici de droit de modification à un compte de service (2026-12-14 ; avant : modification pour « le compte du service »).
 - [ ] **3.2** Variables d'environnement. **Où** : serveur central. **Compte** : administrateur Windows. Pour les commandes d'administration, les mettre dans la **session** PowerShell :
   ```powershell
   $env:TRACODEX_CENTRAL_DOSSIER = "D:\PharmaCentral\Autorite"
@@ -1232,7 +1242,7 @@ Les scripts de la base centrale sont dans `database\migration\cloud\` (001 au de
     ```
     Les cinq variables sont obligatoires pour envoyer ; s'il en manque une, la commande le dit et n'envoie rien (le mot de passe reste affiché). **[À CONFIRMER : compte SMTP de l'éditeur à créer (fournisseur, adresse d'expédition) ; aucun envoi réel essayé le 2026-11-20.]**
   - **Courriels aux officines légères** (lot 6 H2-2, script central 122) : le **service** de l'API centrale lit les mêmes cinq variables `TRACODEX_CENTRAL_SMTP_*` pour prévenir le titulaire d'une officine légère d'une demande de confrère (arrivée, rappel 2 heures avant l'échéance). Sans elles, aucun courriel : le journal du service l'avertit une fois et le portail seul signale les demandes. Le lien du portail dans ces courriels vient du réglage `Confreres:AdressePortail` (adresse publique des écrans du central, sans secret ; absent : le courriel donne seulement le chemin « Mes officines, fiche de votre officine, lien « Demandes reçues » »). **[À CONFIRMER : adresse publique du portail, liée à l'hébergement du central (R4).]**
-  - Pour le **service** qui tourne en continu, ces variables doivent être réglées au niveau de la machine ou du compte de service. **[À CONFIRMER : le code ne fournit pas de service Windows pour le serveur central ; mode de lancement et compte du service à définir.]**
+  - Pour les **services** qui tournent en continu (`Tracodex Central`, `Tracodex Central Ecrans`, 2026-12-14) : ces variables vont dans la valeur **« Environment » de la clé de chaque service** dans le registre, **jamais en variable machine** (une variable machine est lisible par tout compte du serveur ; `installer_central_services.ps1` refuse de continuer s'il en trouve une). Procédure : parcours E, étape 12.2 bis.
 - [ ] **3.3** Publier le serveur central. **Où** : PC des sources. **Compte** : administrateur Windows. **[À CONFIRMER : même forme que l'API, `dotnet publish src\Pharma.Cloud.Api -c Release -r win-x64 --self-contained true -o "<dossier>\Cloud"`, à valider.]**
 
 - [ ] **3.4** Compte e-mail des **codes de second facteur** des écrans du central (2026-11-21). **Où** : serveur central. **Compte** :
@@ -1303,7 +1313,7 @@ Les scripts de la base centrale sont dans `database\migration\cloud\` (001 au de
 - [ ] **6.4** Chaque semaine : `Pharma.Cloud.Api.exe --verifier-integrite --complete` (depuis le rang 1 : retrouve aussi une ligne modifiée directement dans la base centrale). Même compte.
 - [ ] **6.5** Chaque heure : `Pharma.Cloud.Api.exe --expirer-ordres` (ordres envoyés aux officines non traités dans les 7 jours : « expiré », republiés ; lots S5.1 et S5.5). Même compte. Ordres : `--ordres`, `--ordre-essai`, `--ordre-employe-creer`, `--ordre-employe-modifier`, `--ordre-employe-bloquer`, `--ordre-employe-debloquer`, `--ordre-droits-role`, `--ordre-prix` (lot S5.2), `--importer-nomenclature` puis `--publier-nomenclature` (lot S5.3), `--ordre-commande` (lot S5.4), `--ordre-classe-suivie`, `--ordre-organismes`, `--ordre-prestations`, `--ordre-indications` et `--ordre-dci` (référentiels), `--annuler-ordre` (auteur obligatoire).
 - [ ] **6.6** Journal des consultations du réseau (script central 069) : **aucune tâche planifiée à créer**. L'API centrale (service `EntretienJournalReseau`) appelle `cloud_reseau_journal_entretenir()` **au démarrage puis toutes les 24 heures** (une heure après un échec, jamais bloquant ; compte `pharma_cloud_api`, droit EXECUTE posé par le 069) : partitions des 7 prochains jours, résumé des jours terminés, suppression du détail de plus de **92 jours** et des résumés des années civiles terminées depuis plus de **6 ans** (un résumé de 2026 est gardé jusqu'au 31/12/2032), chaque purge notée au journal de sécurité (`reseau_journal_purge`). **À vérifier** chaque semaine au journal de l'API (`central-api-*.log`) : ligne « Journal des consultations du réseau : entretien ok », jamais « entretien impossible » plusieurs jours de suite (au-delà de 7 jours sans entretien, les lignes vont dans la partition par défaut et sont rangées au passage suivant). **Place disque** (mesurée le 2026-11-30, base d'essai de 13 000 officines) : **176 octets par ligne de détail** (table 112, index 64 ; 302 avant le 069) ; à 10 recherches par officine et par jour et 55 lignes par recherche, 13 000 officines écrivent environ 7,2 millions de lignes par jour, soit **≈ 1,26 Go par jour et ≈ 117 Go de détail** pour 93 jours gardés (92 + le jour courant) ; résumés ≈ 150 octets par ligne, environ 90 000 lignes par jour (≈ 13 Mo par jour) plus 13 000 lignes de recherches par jour (≈ 2,2 Mo), soit **≈ 40 Go pour 6 ans civils** (jusqu'à 7 années présentes en fin d'année). Estimations à recalculer avec l'usage réel (recherches par jour). **[À VÉRIFIER : obligation légale de conservation (Q4).]**
-- [ ] **6.2** Purge des lots bruts, des journaux et des tables miroir (scripts centraux 070, 071 et 073) : **aucune tâche planifiée à créer** (l'ancienne tâche quotidienne `--purger-lots` n'est plus utile ; si elle existe, elle peut rester : sans effet en double). L'API centrale (service `PurgeConservation`) passe **au démarrage puis toutes les 24 heures** (une heure après un échec, jamais bloquant ; compte `pharma_cloud_api`, droits EXECUTE posés par le 070) : lots bruts trop anciens (`cloud_purger_lots_auto()`, **sans effet** tant que l'effacement n'est pas activé, étape 7.3), puis, **en janvier seulement**, journaux chaînés plus vieux que 6 ans civils (`cloud_purger_journaux_auto()`, **sans effet** tant que leur purge n'est pas ouverte, étape 7.3 bis), par lots de 50 000 lignes, et tables miroir (`cloud_purger_miroir_auto()`, **sans effet** tant que leur purge n'est pas ouverte, étape 7.3 ter), par lots de 5 000 fiches avec leurs lignes liées. Après une purge des journaux qui a retiré des lignes, l'API reconstruit les trois index BRIN des journaux (`REINDEX … CONCURRENTLY`, sans bloquer la synchro ; droit `MAINTAIN` posé par le 071). **À vérifier** au journal de l'API (`central-api-*.log`) : lignes « Conservation : lots bruts … », « Conservation : journaux … » et « Conservation : tables miroir … », jamais « purge … impossible » plusieurs jours de suite. `--purger-lots` (même verrou consultatif que l'API depuis le 071 : « déjà en cours » si l'API efface au même moment), `--purger-journaux` et `--purger-miroir` restent possibles à la main.
+- [ ] **6.2** Purge des lots bruts, des journaux et des tables miroir (scripts centraux 070, 071 et 073) : **aucune tâche planifiée à créer** (l'ancienne tâche quotidienne `--purger-lots` n'est plus utile ; si elle existe, elle peut rester : sans effet en double). L'API centrale (service `PurgeConservation`) passe **au démarrage puis toutes les 24 heures** (une heure après un échec, jamais bloquant ; compte `pharma_cloud_api`, droits EXECUTE posés par le 070) : lots bruts trop anciens (`cloud_purger_lots_auto()`, **sans effet** tant que l'effacement n'est pas activé, étape 7.3), puis, **en janvier seulement**, journaux chaînés plus vieux que 10 ans civils (script central 135, 2026-12-13 ; 6 ans avant) (`cloud_purger_journaux_auto()`, **sans effet** tant que leur purge n'est pas ouverte, étape 7.3 bis), par lots de 50 000 lignes, et tables miroir (`cloud_purger_miroir_auto()`, **sans effet** tant que leur purge n'est pas ouverte, étape 7.3 ter), par lots de 5 000 fiches avec leurs lignes liées. Après une purge des journaux qui a retiré des lignes, l'API reconstruit les trois index BRIN des journaux (`REINDEX … CONCURRENTLY`, sans bloquer la synchro ; droit `MAINTAIN` posé par le 071). **À vérifier** au journal de l'API (`central-api-*.log`) : lignes « Conservation : lots bruts … », « Conservation : journaux … » et « Conservation : tables miroir … », jamais « purge … impossible » plusieurs jours de suite. `--purger-lots` (même verrou consultatif que l'API depuis le 071 : « déjà en cours » si l'API efface au même moment), `--purger-journaux` et `--purger-miroir` restent possibles à la main.
 
 ### 7. Réglages du serveur central (titulaire et technicien)
 
@@ -1316,11 +1326,11 @@ Outil d'administration (`TRACODEX_CENTRAL_ADMIN_CONNEXION`). Chaque réglage est
   - Le réglage **descend** dans la base de l'officine à son prochain passage (une minute environ). Visible en lecture seule dans l'officine : Administration, Synchronisation, Réglages.
   - Décocher une famille ne supprime rien. Pour effacer ce qui a déjà été reçu : `--effacer-famille <famille> [--officine <code>]` affiche d'abord ce qui serait effacé (simulation). L'effacement a lieu **seulement** avec `--confirmer <famille>`. **C'est une suppression de données : validation du titulaire obligatoire.**
   - Cocher de nouveau une famille ne renvoie pas les valeurs déjà retirées (elles repartent à la prochaine modification, ou par « Recharger toutes les données »).
-- [ ] **7.2** Conservation des lots bruts : 6 ans par défaut, **6 ans minimum** (refus en dessous), pas de maximum.
+- [ ] **7.2** Conservation des lots bruts : 10 ans (script central 135, 2026-12-13 ; 6 ans avant) par défaut, **6 ans minimum** (refus en dessous), pas de maximum.
   - `--conservation <ans>` (globale), `--conservation <ans> --officine <code>` (surcharge), `--conservation global --officine <code>` (retour).
-- [ ] **7.3** Effacement des lots trop anciens : **désactivé par défaut**. `--purger-lots --simulation` compte ce qui serait effacé. `--purge-lots activer` (ou `desactiver`) pour changer le réglage ; activé, l'API centrale efface chaque jour (étape 6.2). **[À VÉRIFIER avant d'activer : durées réglementaires (6 ans fiscaux ; registre des psychotropes : depuis le script 073 (2026-11-30), la copie centrale du registre — lignes, annulations, forçages d'alerte et journal chaîné — n'est **plus purgée du tout** tant que sa durée légale propre n'est pas confirmée ; cette durée reste **à vérifier** ; une fois connue, un script remettra la règle).]**
-- [ ] **7.3 bis** Purge de conservation des journaux chaînés (script central 070) : copies centrales du journal des ventes et du journal des actions gardées **6 ans comptés jusqu'à la fin de l'année civile** (une ligne du 15/03/2026 est gardée jusqu'au 31/12/2032). **Fermée par défaut**. `--purger-journaux --simulation` compte, par officine, journal et chaîne, ce qui serait purgé et ce qui serait gardé malgré son âge (chaîne pas encore vérifiée, restauration). `--purge-journaux activer` (ou `desactiver`) ; ouverte, l'API centrale purge en janvier (étape 6.2) ; `--purger-journaux` purge tout de suite. Chaque purge est inscrite au journal de sécurité (`journal_purge`). **C'est une suppression de données : validation du titulaire obligatoire avant l'ouverture.** Depuis le script 073, le journal du registre des psychotropes n'est plus purgé (simulation : ses lignes anciennes comptées « gardées »). **[À VÉRIFIER : durée légale propre au registre des psychotropes.]**
-- [ ] **7.3 ter** Purge de conservation des tables miroir (script central 071) : copies centrales des ventes, mouvements de stock, commandes, réceptions, sessions de caisse, trésorerie, crédits, avoirs, factures, bordereaux, inventaires, alertes traitées, connexions, paiements sans vente, remises automatiques terminées, ruptures des grossistes terminées (script 073)… gardées **6 ans comptés jusqu'à la fin de l'année civile** (même limite que 7.3 bis) ; les lignes liées partent avec leur fiche (lignes et paiements avec la vente, par exemple). Gardées plus longtemps (6 ans après le solde) : crédit patient non soldé, avoir non consommé, chèque non remis, part organisme, facture ou bordereau non réglés ; prêt : 6 ans après la dernière échéance ; lot et boîte épuisés : 6 ans après le dernier mouvement. Paiement sans vente (encaissement de dette) : gardé tant que le crédit du patient n'a pas été soldé après lui, qu'un avoir qui le cite n'est pas consommé ou, pour un chèque, qu'il n'est pas remis ; remise automatique : 6 ans après sa fin réelle (arrêt compris) ; rupture en cours : jamais purgée. Fiches et paramètres (patients, produits, employés, réglages…) et **registre des psychotropes** (script 073) : gardés sans limite. **Fermée par défaut**, verrou distinct de 7.3 bis. `--purger-miroir --simulation` compte, par officine et table, les fiches qui seraient purgées, leurs lignes liées et les fiches gardées malgré leur âge. `--purge-miroir activer` (ou `desactiver`) ; ouverte, l'API centrale purge en janvier (étape 6.2) ; `--purger-miroir` purge tout de suite. Chaque purge est inscrite au journal de sécurité (`miroir_purge`). **C'est une suppression de données : validation du titulaire obligatoire avant l'ouverture.** **[À VÉRIFIER : durée légale propre au registre des psychotropes (gardé sans limite en attendant) ; patients inactifs gardés sans limite (décision juridique).]**
+- [ ] **7.3** Effacement des lots trop anciens : **désactivé par défaut**. `--purger-lots --simulation` compte ce qui serait effacé. `--purge-lots activer` (ou `desactiver`) pour changer le réglage ; activé, l'API centrale efface chaque jour (étape 6.2). **[À VÉRIFIER avant d'activer : durées réglementaires (10 ans fiscaux (script central 135, 2026-12-13 ; 6 ans avant) ; registre des psychotropes : depuis le script 073 (2026-11-30), la copie centrale du registre — lignes, annulations, forçages d'alerte et journal chaîné — n'est **plus purgée du tout** tant que sa durée légale propre n'est pas confirmée ; cette durée reste **à vérifier** ; une fois connue, un script remettra la règle).]**
+- [ ] **7.3 bis** Purge de conservation des journaux chaînés (script central 070) : copies centrales du journal des ventes et du journal des actions gardées **10 ans (script central 135, 2026-12-13 ; 6 ans avant) comptés jusqu'à la fin de l'année civile** (une ligne du 15/03/2026 est gardée jusqu'au 31/12/2036). **Fermée par défaut**. `--purger-journaux --simulation` compte, par officine, journal et chaîne, ce qui serait purgé et ce qui serait gardé malgré son âge (chaîne pas encore vérifiée, restauration). `--purge-journaux activer` (ou `desactiver`) ; ouverte, l'API centrale purge en janvier (étape 6.2) ; `--purger-journaux` purge tout de suite. Chaque purge est inscrite au journal de sécurité (`journal_purge`). **C'est une suppression de données : validation du titulaire obligatoire avant l'ouverture.** Depuis le script 073, le journal du registre des psychotropes n'est plus purgé (simulation : ses lignes anciennes comptées « gardées »). **[À VÉRIFIER : durée légale propre au registre des psychotropes.]**
+- [ ] **7.3 ter** Purge de conservation des tables miroir (script central 071) : copies centrales des ventes, mouvements de stock, commandes, réceptions, sessions de caisse, trésorerie, crédits, avoirs, factures, bordereaux, inventaires, alertes traitées, connexions, paiements sans vente, remises automatiques terminées, ruptures des grossistes terminées (script 073)… gardées **10 ans (script central 135, 2026-12-13 ; 6 ans avant) comptés jusqu'à la fin de l'année civile** (même limite que 7.3 bis) ; les lignes liées partent avec leur fiche (lignes et paiements avec la vente, par exemple). Gardées plus longtemps (10 ans après le solde) : crédit patient non soldé, avoir non consommé, chèque non remis, part organisme, facture ou bordereau non réglés ; prêt : 10 ans après la dernière échéance ; lot et boîte épuisés : 10 ans après le dernier mouvement. Paiement sans vente (encaissement de dette) : gardé tant que le crédit du patient n'a pas été soldé après lui, qu'un avoir qui le cite n'est pas consommé ou, pour un chèque, qu'il n'est pas remis ; remise automatique : 10 ans après sa fin réelle (arrêt compris) ; rupture en cours : jamais purgée. Fiches et paramètres (patients, produits, employés, réglages…) et **registre des psychotropes** (script 073) : gardés sans limite. **Fermée par défaut**, verrou distinct de 7.3 bis. `--purger-miroir --simulation` compte, par officine et table, les fiches qui seraient purgées, leurs lignes liées et les fiches gardées malgré leur âge. `--purge-miroir activer` (ou `desactiver`) ; ouverte, l'API centrale purge en janvier (étape 6.2) ; `--purger-miroir` purge tout de suite. Chaque purge est inscrite au journal de sécurité (`miroir_purge`). **C'est une suppression de données : validation du titulaire obligatoire avant l'ouverture.** **[À VÉRIFIER : durée légale propre au registre des psychotropes (gardé sans limite en attendant) ; patients inactifs gardés sans limite (décision juridique).]**
 - [ ] **7.4** Plafonds (valeurs à connaître) :
   - `cloud_parametre.quota_octets_jour` : 512 Mio par jour par officine (`UPDATE cloud_parametre SET quota_octets_jour = <octets>`) ;
   - `cloud_parametre.quota_chargement_octets` : 8 Gio par chargement complet (`UPDATE cloud_parametre SET quota_chargement_octets = <octets>`) ;
@@ -1330,7 +1340,7 @@ Outil d'administration (`TRACODEX_CENTRAL_ADMIN_CONNEXION`). Chaque réglage est
 - [ ] **7.6** Révocation : voir procédure F5.
 - [ ] **7.7** Proxy inverse : le certificat client des officines (mTLS) impose un proxy qui **transmet le flux chiffré sans le déchiffrer** (niveau TCP) ; un proxy qui déchiffre (niveau HTTP) priverait l'API du certificat. L'adresse vue par l'API est alors celle du proxy pour tous. Depuis le 2026-11-30 (« go limite proxy ») : une officine au certificat vérifié a **sa propre limite globale** (`Cloud:LimiteParCertificatMinute`, 1 000 par minute par défaut, au-dessus des limites propres des routes) ; seuls les appelants **sans certificat** (activation, inconnus) restent limités par adresse (`Cloud:LimiteParAdresseMinute`, 600 par défaut), donc **ensemble** derrière un proxy. **[À VÉRIFIER à l'hébergement : type de proxy (TCP sans déchiffrement), limite des appelants sans certificat.]**
 - [ ] **7.7 bis** Connexions à la base (2026-11-30, « go pool central ») : pool de l'API centrale borné (`Cloud:ConnexionsMax`, 40 par défaut) et attente d'une connexion libre (`Cloud:AttenteConnexionSecondes`, 30 par défaut) ; base saturée : réponse **503** avec `Retry-After: 5` (l'officine réessaie au passage suivant), jamais 500. Une valeur « Maximum Pool Size » ou « Timeout » posée dans `TRACODEX_CENTRAL_CONNEXION` l'emporte. Garder `Cloud:ConnexionsMax` **sous `max_connections` de PostgreSQL** moins les connexions des écrans du central, de la page d'état et de l'administration ; prévoir un pooler (PgBouncer) si plusieurs instances de l'API. Essai du 2026-11-30 sans borne : 256 clients simultanés → erreurs 500 « remaining connection slots are reserved » (`max_connections` 100). **[À VÉRIFIER à l'hébergement : `max_connections`, nombre d'instances.]**
-- [ ] **7.8** Conservation des données d'une officine partie (script `021`) : 6 ans par défaut, **6 ans minimum** (refus en dessous), pas de maximum, comptée depuis la date de départ. `--conservation-depart <ans>` (globale), `--conservation-depart <ans> --officine <code>` (surcharge), `--conservation-depart global --officine <code>` (retour). `--reglages` affiche aussi les officines parties et la date à partir de laquelle leur effacement est possible. **[À VÉRIFIER : avis du juriste, loi 18-07 et durée fiscale.]** Départ et effacement : procédure F8.
+- [ ] **7.8** Conservation des données d'une officine partie (script `021`) : 10 ans (script central 135, 2026-12-13 ; 6 ans avant) par défaut, **6 ans minimum** (refus en dessous), pas de maximum, comptée depuis la date de départ. `--conservation-depart <ans>` (globale), `--conservation-depart <ans> --officine <code>` (surcharge), `--conservation-depart global --officine <code>` (retour). `--reglages` affiche aussi les officines parties et la date à partir de laquelle leur effacement est possible. **[À VÉRIFIER : avis du juriste, loi 18-07 et durée fiscale.]** Départ et effacement : procédure F8.
 
 ### 8. Activer une officine
 
@@ -1449,9 +1459,10 @@ Le serveur central peut proposer ou imposer aux officines la valeur de 11 régla
 ### 10. Mise à jour du serveur central
 
 - [ ] **10.1** Sauvegarder la base centrale. **Où** : serveur central. **Compte** : propriétaire.
-- [ ] **10.2** Repasser `002` (colonnes `sync_chargement`, `sync_absente_le`, etc.), puis `003` au dernier (`105` à ce jour), **dans cet ordre** (`029` à `036` : rôles de lecture et des écrans, comptes distants, écrans de l'éditeur et du titulaire, ordres et réglages communs du titulaire, lignes absentes vues par les écrans — `036` pose aussi un index partiel par table miroir : le repasser après un `002` régénéré ; `026` à `028` : tables sans archive réglables, effacement d'une officine partie avec ses éléments techniques, effacement d'une famille nominative aussi dans les lignes archivées ; `027` et `028` demandent le `022` ; le `025` **avant** le script `152` des officines : n° de tickets réattribués signalés ; le `022` à `024` **avant** le script `151` des officines : tables des restaurations, route `POST /api/v1/epoque`, table miroir `integrite_prise_acte` du `002` régénéré, n° de ticket dans `/maximums` ; le `019` **avant** le script `147` des officines : sinon leurs lots sont refusés ; le `020` **avant** le script `149` des officines : route `GET /api/v1/maximums` et archive des lignes remplacées ; `020` et `021` demandent PostgreSQL 18 et le refusent clairement en tête sinon ; depuis le 2026-11-18 rejouer un ancien script ne ramène plus en arrière une fonction redéfinie par un script plus récent (gardes étendues le 2026-11-20 à `004`, `010`, `012`, `013` à `017`, `020`, `021`, `022`) ; `002` régénéré **avant** le script `148` des officines : colonnes d'alerte de `parametre_sauvegarde`), avec le compte propriétaire, un par un : `& $psql -h <hôte> -U <propriétaire> -d <base centrale> -v ON_ERROR_STOP=1 -q -f "database\migration\cloud\<script>.sql"` (le script `00_creer_base_centrale.ps1` de l'étape 2.1 ne sert que pour une base neuve et refuse une base déjà installée). Scripts idempotents.
+- [ ] **10.2** Repasser `002` (colonnes `sync_chargement`, `sync_absente_le`, etc.), puis `003` au dernier (`139` à ce jour), **dans cet ordre** (`029` à `036` : rôles de lecture et des écrans, comptes distants, écrans de l'éditeur et du titulaire, ordres et réglages communs du titulaire, lignes absentes vues par les écrans — `036` pose aussi un index partiel par table miroir : le repasser après un `002` régénéré ; `026` à `028` : tables sans archive réglables, effacement d'une officine partie avec ses éléments techniques, effacement d'une famille nominative aussi dans les lignes archivées ; `027` et `028` demandent le `022` ; le `025` **avant** le script `152` des officines : n° de tickets réattribués signalés ; le `022` à `024` **avant** le script `151` des officines : tables des restaurations, route `POST /api/v1/epoque`, table miroir `integrite_prise_acte` du `002` régénéré, n° de ticket dans `/maximums` ; le `019` **avant** le script `147` des officines : sinon leurs lots sont refusés ; le `020` **avant** le script `149` des officines : route `GET /api/v1/maximums` et archive des lignes remplacées ; `020` et `021` demandent PostgreSQL 18 et le refusent clairement en tête sinon ; depuis le 2026-11-18 rejouer un ancien script ne ramène plus en arrière une fonction redéfinie par un script plus récent (gardes étendues le 2026-11-20 à `004`, `010`, `012`, `013` à `017`, `020`, `021`, `022`) ; `002` régénéré **avant** le script `148` des officines : colonnes d'alerte de `parametre_sauvegarde`), avec le compte propriétaire, un par un : `& $psql -h <hôte> -U <propriétaire> -d <base centrale> -v ON_ERROR_STOP=1 -q -f "database\migration\cloud\<script>.sql"` (le script `00_creer_base_centrale.ps1` de l'étape 2.1 ne sert que pour une base neuve et refuse une base déjà installée). Scripts idempotents.
 - [ ] **10.3** Relancer les tests de l'étape 2.2 sur une base d'essai **NEUVE** : `00_creer_base_centrale.ps1` (étape 2.1) avec `-AvecTests` et un **autre nom de base**, à partir des scripts de la mise à jour ; puis supprimer cette base d'essai. **Jamais** sur la base centrale en service **ni sur une copie** d'un central utilisé : certains tests suppriment et recréent des données de référence (par exemple la version 2 de la charte, test `079`) et comptent des lignes de toute la base ; ils s'arrêtent alors en tête (« base d'essai NEUVE exigée ») ou échouent sans que la mise à jour soit en cause.
 - [ ] **10.4** Redémarrer le serveur central. **Avant** toute mise à jour des officines.
+- [ ] **10.5** **Script 137 (Qarib sans prix)** : livrer **ensemble** le script central 137, le binaire de l'API centrale et le service patient (`Pharma.Patient`) : le relais refuse tout membre inconnu (un central sans le 137 renvoie encore « prix », un service patient plus ancien refuse les événements sans prix). Ordre : script 137, API centrale, puis service patient, sans ouvrir Qarib entre les deux (revue du 2026-12-14).
 
 ### 11. Tracodex Qarib, vitrine publique (facultatif ; lot M, 2026-12-01)
 
@@ -1466,7 +1477,307 @@ Deux éléments : le service de publication, **dans l'API centrale** (inactif ta
 - [ ] **11.7** Ouvrir au public. **Jamais avant R1 (avis du CNOP), R4 (hébergeur) et R7 (avis juridique)**, ni avant la relecture de l'arabe et l'essai sur des téléphones réels. (1) `Vitrine:Ouverte = true` et redémarrage de la vitrine ; (2) écran de l'éditeur Tracodex Qarib : cases R1, R4, R7 et code de confirmation ; (3) dans les 5 minutes, `verifier_vitrine.ps1 -EtatAttendu ouverte`. **Fermer en urgence** : écran de l'éditeur « Couper » (au plus environ 6 minutes) ou, immédiatement, `Vitrine:Ouverte = false` et redémarrage.
 - [ ] **11.8** Après une **restauration de la base centrale** : avant de relancer le central, avancer la séquence des numéros d'envoi au-delà du dernier numéro de la vitrine, sinon la vitrine refuse tout envoi (409 `numero_ancien`) : `SELECT setval('vitrine_envoi_numero_seq', <numéro de la vitrine + 100>);` en propriétaire ([vitrine-exploitation.md](vitrine-exploitation.md) § 10.6).
 - [ ] **11.9** Sauvegarde hors ligne de la **clé privée de signature** (`cles-vitrine\signature-principale.pem`, dans le dossier du central) et garde de la clé de secours privée **hors du serveur**. Sans la clé privée, le central ne signe plus ([vitrine-exploitation.md](vitrine-exploitation.md) § 10.7).
-- [ ] **11.10** Demandes d'adhésion (version légère, sous-lot 1f, 2026-12-10). **Prérequis bloquant (décision du titulaire du 2026-12-10 : attendre l'ouverture)** : la page `demande.html` et la liste des wilayas et des communes (`/api/v1/referentiel`) sont servies par le site public Tracodex Qarib ; tant que `Vitrine:Ouverte = false`, ou que l'instantané est « fermee », absent ou trop ancien, la page répond 503 et le pharmacien ne peut rien saisir. **N'ouvrir les demandes (et n'envoyer aucun lien) qu'après 11.5 (central relié, instantané reçu) et 11.7 (site ouvert au public, donc après R1, R4 et R7).** Contrôle : `GET <adresse publique>/api/v1/referentiel` répond 200 avec les 69 wilayas. **[À VÉRIFIER : configuration du serveur d'accès non connue à ce jour]** : le proxy inverse qui transmet `/api/patient` au service patient doit **transmettre l'en-tête `X-Depot`** (secret du dépôt joint à chaque morceau de la photo chiffrée, `POST /api/patient/demandes-tracodex/{id}/morceaux`) ; sans lui, chaque morceau est refusé (404 « introuvable »), la photo n'arrive jamais et la demande reste incomplète (effacée au bout de 2 h). Le vérifier par un dépôt d'essai de bout en bout avant d'ouvrir le service. Puis, **où** : serveur central **Windows** (clé refusée ailleurs), **sous le compte de service des écrans** (le fichier de la clé n'est lisible que par le compte qui l'a tirée) : `Pharma.Cloud.Api.exe --demande-cle generer` (clé de l'éditeur, dossier des clés hors dépôt, sauvegarde hors ligne comme en 11.9) ; écrans : réglage `Ecrans:AdresseDemande` (https, adresse publique de `demande.html`) ; service patient : `Patient:Demandes:Ouvertes = true` seulement quand tout est vérifié (fermé par défaut). Scripts : central `113`, `114`, `115` et `116`, patient `007`. **Attendu** : un lien d'essai envoyé à une adresse de l'éditeur, deux courriels reçus (lien, puis code et empreinte de clé), demande et photo visibles dans « Demandes d'adhésion ».
+- [ ] **11.10** Demandes d'adhésion (version légère, sous-lot 1f, 2026-12-10). **Prérequis bloquant (décision du titulaire du 2026-12-10 : attendre l'ouverture)** : la page `demande.html` et la liste des wilayas et des communes (`/api/v1/referentiel`) sont servies par le site public Tracodex Qarib ; tant que `Vitrine:Ouverte = false`, ou que l'instantané est « fermee », absent ou trop ancien, la page répond 503 et le pharmacien ne peut rien saisir. **N'ouvrir les demandes (et n'envoyer aucun lien) qu'après 11.5 (central relié, instantané reçu) et 11.7 (site ouvert au public, donc après R1, R4 et R7).** Contrôle : `GET <adresse publique>/api/v1/referentiel` répond 200 avec les 69 wilayas. **[À VÉRIFIER : configuration du serveur d'accès non connue à ce jour]** : le proxy inverse qui transmet `/api/patient` au service patient doit **transmettre l'en-tête `X-Depot`** (secret du dépôt joint à chaque morceau de la photo chiffrée, `POST /api/patient/demandes-tracodex/{id}/morceaux`) ; sans lui, chaque morceau est refusé (404 « introuvable »), la photo n'arrive jamais et la demande reste incomplète (effacée au bout de 2 h). Le vérifier par un dépôt d'essai de bout en bout avant d'ouvrir le service. Puis, **où** : serveur central **Windows** (clé refusée ailleurs), en administrateur (le fichier de la clé n'est lisible que par le compte qui l'a tirée ; le compte virtuel des écrans `NT SERVICE\Tracodex Central Ecrans` ne peut pas ouvrir de session : relancer ensuite `installer_central_services.ps1 -Partie Ecrans`, qui donne au compte des écrans la lecture de chaque `demande-*.cle`, étape 12.3) : `Pharma.Cloud.Api.exe --demande-cle generer` (clé de l'éditeur, dossier des clés hors dépôt, sauvegarde hors ligne comme en 11.9) ; écrans : réglage `Ecrans:AdresseDemande` (https, adresse publique de `demande.html`) ; service patient : `Patient:Demandes:Ouvertes = true` seulement quand tout est vérifié (fermé par défaut). Scripts : central `113`, `114`, `115` et `116`, patient `007`. **Attendu** : un lien d'essai envoyé à une adresse de l'éditeur, deux courriels reçus (lien, puis code et empreinte de clé), demande et photo visibles dans « Demandes d'adhésion ».
+
+### 12. Services du central : API centrale, portail, service patient (procédure d'installation, 2026-12-13)
+
+**Services du central (lot du 2026-12-14)** : `Pharma.Cloud.Api` (service **`Tracodex Central`**) et `Pharma.Cloud.Web` (service **`Tracodex Central Ecrans`**) appellent `UseWindowsService` et `UseSystemd`, comme `Pharma.Vitrine` et `Pharma.Patient` (sans effet en console et en développement). Les **commandes d'administration** de `Pharma.Cloud.Api.exe` (`--initialiser-autorite`, `--envoi-codes`…) sortent avant la création du serveur : elles se lancent toujours en console, jamais en service. **Système de l'hébergement du central : [À VÉRIFIER]** (Windows Server : étapes 12.2 à 12.3 avec le script ; Linux : étape 12.5). **Aucune installation réelle n'a été faite** (seule la simulation `-WhatIf` du script a été lancée, sans droit d'administrateur) **[À VÉRIFIER par essai sur une machine Windows Server de test]**.
+
+Script Windows : `scripts\mep\installer_central_services.ps1`, à lancer en administrateur sur le serveur central, **une partie à la fois** (`-Partie Api`, puis `-Partie Ecrans`), **`-WhatIf` d'abord**. Il copie l'application (mise à jour : version précédente gardée dans `<dossier>.precedent`, `appsettings.Production.json` jamais écrasé), crée le service (démarrage automatique **différé**, relance après une panne), sous un **compte virtuel** `NT SERVICE\<nom du service>` (jamais `LocalSystem`, aucun mot de passe), pose des droits minimaux, réserve la clé du service dans le registre aux administrateurs et au système, contrôle les **noms** des variables du service (jamais leurs valeurs), démarre le service et contrôle que son port répond. `-Retirer` supprime le service sans toucher à l'application, au dossier du central ni aux journaux. Un échec arrête le script (code 1).
+
+Droits posés par le script (héritage coupé ; administrateurs et compte système en contrôle total, plus le compte du service ; aucun autre compte). Constaté dans le code : l'API centrale **lit** `autorite.crt`, `autorite.cle`, `serveur.pfx`, `jetons.cle` (qu'elle **crée** au premier démarrage s'il manque), `cles-vitrine\signature-principale.pem` et `cles-patient\signature-relais.pem` ; les écrans lisent `autorite.crt` (épinglage) et le dossier des clés `cles-protection` (mot de passe SMTP chiffré, clés `demande-*.cle` de l'éditeur), où ils **écrivent** (clés de la protection des données, créées ou renouvelées par .NET).
+
+| Dossier ou fichier | `NT SERVICE\Tracodex Central` (API) | `NT SERVICE\Tracodex Central Ecrans` |
+| --- | --- | --- |
+| Application (`C:\Program Files\Tracodex\Central\Api` ou `…\Ecrans`) | lecture, exécution (la sienne) | lecture, exécution (la sienne) |
+| Journaux (`C:\Logs\Tracodex\Central`) | modification | modification |
+| Dossier du central (`TRACODEX_CENTRAL_DOSSIER`) | **lecture seule** ; tant que `jetons.cle` n'existe pas : droit d'**ajouter** un fichier à ce seul dossier (ni modification ni suppression), retiré en relançant le script après le premier démarrage | aucun droit sur le dossier |
+| `autorite.crt` | lecture (héritée) | **lecture de ce seul fichier** (jamais `autorite.cle` ni `serveur.pfx`) |
+| `cles-protection` (ou `-DossierCles`) | **aucun** (héritage coupé sur ce dossier) | modification |
+| `demande-*.cle` | aucun | lecture (ajoutée à chaque passage du script) |
+| Certificat HTTPS des écrans (`Kestrel:Certificates:Default:Path`) | aucun | lecture de ce seul fichier |
+
+- L'accès aux fichiers du dossier du central sans droit sur le dossier lui-même repose sur le privilège Windows « Contourner la vérification de parcours », donné à tous les comptes par défaut **[À VÉRIFIER par essai avec le compte virtuel]**. La création de `jetons.cle` avec le seul droit d'ajout est **[À VÉRIFIER par essai]** ; si elle échoue (journal : accès refusé), créer le fichier une fois en lançant `Pharma.Cloud.Api.exe` en console sous un compte administrateur avec les variables de l'étape 3.2, l'arrêter, puis relancer le script.
+- Les certificats clients de la publication vitrine et du relais patient (`Vitrine:Publication:CertificatClient`, `Patient:Relais:CertificatClient`), s'ils sont hors du dossier du central, doivent être rendus lisibles au compte de l'API à la main (`icacls "<fichier>" /grant "NT SERVICE\Tracodex Central:(R)"`) **[À VÉRIFIER : emplacement retenu]**.
+
+- [ ] **12.1** Publier les trois programmes. **Où** : PC des sources. **Compte** : administrateur Windows. Mêmes réserves que 3.3 **[À CONFIRMER : commandes non validées]** :
+  ```powershell
+  dotnet publish src\Pharma.Cloud.Api -c Release -r win-x64 --self-contained true -o "<dossier>\Cloud"
+  dotnet publish src\Pharma.Cloud.Web -c Release -r win-x64 --self-contained true -o "<dossier>\Ecrans"
+  dotnet publish src\Pharma.Patient -c Release -r win-x64 --self-contained true -o "<dossier>\Patient"
+  ```
+  - Sous Linux : `-r linux-x64` **[À VÉRIFIER : jamais essayé sur un vrai Linux, voir « Systèmes d'exploitation par partie »]**.
+  - `creer_livraison.ps1` ne fabrique que l'API de l'officine et le poste : le central n'a **ni manifeste signé ni obfuscation** à ce jour **[À DÉCIDER]**.
+- [ ] **12.2** API centrale (`Pharma.Cloud.Api`, service `Tracodex Central`). **Où** : serveur central. **Compte** : administrateur Windows pour l'installation ; le service tourne sous `NT SERVICE\Tracodex Central`.
+  ```powershell
+  .\scripts\mep\installer_central_services.ps1 -Partie Api -DossierPublication "<dossier>\Cloud" -DossierCentral "D:\PharmaCentral\Autorite" -WhatIf
+  .\scripts\mep\installer_central_services.ps1 -Partie Api -DossierPublication "<dossier>\Cloud" -DossierCentral "D:\PharmaCentral\Autorite"
+  ```
+  - Première installation : le service est créé **sans être démarré** tant que ses variables manquent (« Manque : variable … ») ; les poser (12.2 bis), puis relancer la même commande (mise à jour) ou `Start-Service 'Tracodex Central'`. Après le premier démarrage (création de `jetons.cle`), **relancer la commande une fois** : le droit d'ajout de fichier au dossier du central est retiré.
+  - **Attendu** : « [OK] Service démarré ; le port 5090 répond. », code 0. **Si échec** : le message nomme l'étape ; lire `C:\Logs\Tracodex\Central\central-api-AAAAMMJJ.log` et le journal Application de Windows.
+  - Variables du **service** (jamais `TRACODEX_CENTRAL_ADMIN_CONNEXION`, réservée à l'outil d'administration, ni `TRACODEX_CENTRAL_ECRANS_CONNEXION` : le script refuse ces noms) : `TRACODEX_CENTRAL_DOSSIER`, `TRACODEX_CENTRAL_MOT_DE_PASSE`, `TRACODEX_CENTRAL_CONNEXION` (compte `pharma_cloud_api`) obligatoires ; facultatives : les cinq `TRACODEX_CENTRAL_SMTP_*` (courriels aux officines légères, étape 3.2), `TRACODEX_VITRINE_CLIENT_MDP` et `TRACODEX_PATIENT_CLIENT_MDP` (mots de passe des certificats clients de la vitrine et du relais patient, si ces liaisons sont réglées).
+- [ ] **12.2 bis** Poser les variables (secrets) d'un service, **à la main**. **Où** : serveur central. **Compte** : administrateur Windows. Les variables vont dans la valeur `Environment` (type `REG_MULTI_SZ`, une ligne `NOM=valeur` par variable) de la clé du service : `HKLM\SYSTEM\CurrentControlSet\Services\Tracodex Central` (API) ou `HKLM\SYSTEM\CurrentControlSet\Services\Tracodex Central Ecrans` (écrans). Le gestionnaire de services les donne au seul processus du service.
+  - **Pourquoi pas une variable machine** : elle est lisible par tout compte du serveur et donnée à tous les programmes ; le script refuse de continuer s'il trouve un secret du central en variable machine (anciens noms d'avant Tracodex compris).
+  - **Droits de la clé** : constaté le 2026-12-14 sur un poste Windows 11 (clé d'un service du système) : par défaut, la clé d'un service est **lisible par les utilisateurs** du poste (`BUILTIN\Utilisateurs : ReadKey`, hérité). Le script réserve donc la clé du service aux administrateurs et au système **avant** que l'on y pose un secret, et s'arrête s'il n'y arrive pas. Contrôle : `(Get-Acl -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\Tracodex Central').Access | Select-Object IdentityReference, RegistryRights` → seulement `BUILTIN\Administrateurs` et `AUTORITE NT\Système`. **[À VÉRIFIER par essai sur Windows Server : ces droits et le démarrage du service après restriction.]**
+  - **Saisie sans trace** (rien dans une commande ni dans l'historique : `Read-Host -AsSecureString` n'affiche rien et n'est pas gardé dans l'historique de PowerShell). Toutes les variables d'un service sont posées **en une fois** (la valeur est remplacée entière) :
+    ```powershell
+    $cle = 'HKLM:\SYSTEM\CurrentControlSet\Services\Tracodex Central'
+    $noms = 'TRACODEX_CENTRAL_DOSSIER', 'TRACODEX_CENTRAL_MOT_DE_PASSE', 'TRACODEX_CENTRAL_CONNEXION'
+    $lignes = foreach ($n in $noms) { $s = Read-Host $n -AsSecureString; "$n=" + [Net.NetworkCredential]::new('', $s).Password }
+    New-ItemProperty -LiteralPath $cle -Name Environment -PropertyType MultiString -Value $lignes -Force | Out-Null
+    Remove-Variable lignes, s
+    ```
+    Pour les écrans : `$cle = 'HKLM:\SYSTEM\CurrentControlSet\Services\Tracodex Central Ecrans'` et `$noms = 'TRACODEX_CENTRAL_DOSSIER', 'TRACODEX_CENTRAL_ECRANS_CONNEXION'` (+ `Kestrel__Certificates__Default__Password`, et les `TRACODEX_CENTRAL_SMTP_*` si voulus). **[À VÉRIFIER par essai : commande non lancée sur un vrai service.]**
+  - **Contrôle sans lire les valeurs** : relancer le script (`-WhatIf` suffit) : « [OK] Variables obligatoires présentes ». Le script ne lit que la partie avant `=` de chaque ligne et n'affiche jamais une valeur.
+  - **Changer un secret** (rotation) : reposer toutes les variables du service par la même commande, puis `Restart-Service '<nom du service>'`. Les valeurs restent **au coffre** : `-Retirer` supprime le service et sa valeur `Environment`.
+  - Fenêtre `regedit` : ne pas afficher la valeur à l'écran devant un tiers (elle s'y lit en clair).
+  - Écoute : `Cloud:Adresse` (défaut `127.0.0.1`) et `Cloud:Port` (défaut `5090`), HTTPS seulement, certificat de l'étape 4.2.
+  - **Contrôle** : `Test-NetConnection 127.0.0.1 -Port 5090` → `TcpTestSucceeded : True` ; journal `C:\Logs\Tracodex\Central\central-api-AAAAMMJJ.log` sans erreur au démarrage ; lignes « Journal des consultations du réseau : entretien ok » et « Conservation : … » (étapes 6.6 et 6.2). Aucune route de santé dédiée n'existe (étape 5.2).
+- [ ] **12.3** Portail (`Pharma.Cloud.Web`, service `Tracodex Central Ecrans` : écrans de l'éditeur, des titulaires, des techniciens et des officines légères). **Où** : serveur central. **Compte** : administrateur Windows pour l'installation ; le service tourne sous `NT SERVICE\Tracodex Central Ecrans`.
+  ```powershell
+  .\scripts\mep\installer_central_services.ps1 -Partie Ecrans -DossierPublication "<dossier>\Ecrans" -DossierCentral "D:\PharmaCentral\Autorite" -WhatIf
+  .\scripts\mep\installer_central_services.ps1 -Partie Ecrans -DossierPublication "<dossier>\Ecrans" -DossierCentral "D:\PharmaCentral\Autorite"
+  ```
+  - Variables du service (12.2 bis) : `TRACODEX_CENTRAL_DOSSIER` et `TRACODEX_CENTRAL_ECRANS_CONNEXION` obligatoires ; `Kestrel__Certificates__Default__Password` (mot de passe du certificat HTTPS) ; facultatives `TRACODEX_CENTRAL_SMTP_*`. **Refusées** par le script (moindre droit : les écrans n'en ont pas besoin) : `TRACODEX_CENTRAL_MOT_DE_PASSE` (mot de passe des clés de l'autorité), `TRACODEX_CENTRAL_CONNEXION`, `TRACODEX_CENTRAL_ADMIN_CONNEXION`.
+  - Le service n'est pas démarré sans `Kestrel:Certificates:Default:Path` dans `appsettings.Production.json` (sinon Kestrel n'a aucun certificat sous ce compte) ; le script refuse un mot de passe écrit dans ce fichier. Un certificat pris dans un magasin (`Subject`) : droit de lecture de sa clé privée pour le compte des écrans **[À VÉRIFIER]**.
+  - Après chaque `--demande-cle generer` (étape 11.10), relancer cette commande : la lecture du nouveau fichier `demande-*.cle` est donnée au compte des écrans. Si le script avertit « Droits … non modifiables sous ce compte », le relancer sous le compte administrateur qui a tiré la clé.
+  - **Attendu** : « [OK] Service démarré ; le port 5094 répond. », code 0, puis le contrôle ci-dessous.
+  - **Connexion à la base** : variable `TRACODEX_CENTRAL_ECRANS_CONNEXION`. Le code **refuse de démarrer** si le compte est superutilisateur, `BYPASSRLS`, propriétaire d'une table, ou non membre de `pharma_cloud_ecrans` (rôle sans connexion du script central 030). Le dépôt ne fournit pas de commande de production pour créer ce compte ; l'outil de développement (`scripts\dev\preparer_central_vs.ps1`) crée un compte `LOGIN` puis `GRANT pharma_cloud_ecrans TO <compte>`. En production, par le superutilisateur, en psql interactif **[À CONFIRMER : nom du compte ; commande non essayée en production]** :
+    ```sql
+    CREATE ROLE <compte des écrans> LOGIN;
+    GRANT pharma_cloud_ecrans TO <compte des écrans>;
+    \password <compte des écrans>
+    ```
+  - **Réglages** (section `Ecrans` de `appsettings.json` ou variables `Ecrans__…`) : `Ecrans:Adresse` (défaut `127.0.0.1`), `Ecrans:Port` (défaut `5094`, refusé s'il vaut celui du central), `Ecrans:ModeCodes = reglage` (le mode `fichier` est refusé hors développement, `sms` toujours refusé), certificat **public** de l'autorité (`Ecrans:CertificatAutorite`, sinon `<TRACODEX_CENTRAL_DOSSIER>\autorite.crt` ; seul un `.crt` est accepté), facultatifs `Ecrans:DossierCles`, `Ecrans:AdressePublique`, `Ecrans:AdresseDemande`. Les variables `TRACODEX_CENTRAL_SMTP_*` servent de repli pour l'envoi des codes tant que l'écran « Envoi des codes » n'est pas réglé (étape 3.4).
+  - **Certificat HTTPS du portail** : le code ne fixe pas de certificat hors des tests ; Kestrel prend alors son certificat par défaut (configuration `Kestrel:Certificates:Default`, comportement standard d'ASP.NET Core) **[À VÉRIFIER : certificat à utiliser (public ou de l'autorité du central), réglage non essayé en production]**. En service : chemin dans `appsettings.Production.json` (`Kestrel:Certificates:Default:Path`), mot de passe **seulement** dans la valeur `Environment` du service (`Kestrel__Certificates__Default__Password`, 12.2 bis) ; le compte virtuel des écrans n'a pas le certificat de développement.
+  - **Contrôle** : journal `central-ecrans-AAAAMMJJ.log` : « Connexion des écrans : rôle … » puis « Écrans du central : https://<adresse>:<port>/ » ; aucune ligne « Écrans refusés : … » ; la page de connexion s'ouvre dans un navigateur et un compte éditeur créé à l'étape 3.4 reçoit son code.
+- [ ] **12.4** Service patient (`Pharma.Patient`, Tracodex Qarib) **installé FERMÉ**. **Où** : machine du service patient (séparée du central, étape 2.1 bis). **Compte** : compte de service sans droit d'administrateur **[À VÉRIFIER : aucun script d'installation de ce service n'existe ; `installer_vitrine_service.ps1` ne vise que la vitrine]**.
+  - Base `qarib_patient` (étape 2.1 bis) ; le superutilisateur donne ensuite la connexion au rôle applicatif (`ALTER ROLE qarib_patient_app LOGIN;` puis `\password qarib_patient_app`), jamais dans un script.
+  - Variables du service : `PHARMA_QARIB_CONNEXION` (compte `qarib_patient_app`) ; `PHARMA_QARIB_CLE_CHIFFREMENT` et `PHARMA_QARIB_CLE_EMPREINTE` (32 octets en base64 chacune, **différentes**, sauvegardées hors de la machine : les perdre rend les téléphones illisibles, `database\migration\qarib\README.md`) ; mot de passe du certificat du port de relais dans `QARIB_PATIENT_RELAIS_CERTIFICAT_MDP` si le relais est ouvert.
+  - Réglages **à laisser tels que livrés** : `Patient:Ouvert = false` (aucune route `/api/patient` servie) et `Patient:Demandes:Ouvertes = false`. En production, `Patient:ProxysDeConfiance` vide empêche le démarrage (sauf `Patient:ExposeSansProxy = true`) : `127.0.0.1` et `::1` si le proxy est sur la même machine (étape 2.1 ter). Écoute publique par défaut `127.0.0.1:5098`, relais `127.0.0.1:5099`.
+  - Service Windows : nom `Tracodex Qarib Patient` (constaté dans le code) ; sous Linux, `UseSystemd` est appelé **[À VÉRIFIER : unité non écrite, non essayée]**.
+  - **Contrôle (lecture seule)** : `.\scripts\mep\verifier_service_patient.ps1` (défaut `http://127.0.0.1:5098`, état attendu `ferme`). **Attendu** : « [OK] /sante … », « [OK] API patient : état ferme » et « Rien à signaler », code de sortie 0. Code 1 : verrou ouvert ou base du service injoignable ; code 2 : service injoignable. **Qarib reste fermé** : l'ouverture suit l'étape 11.7 (R1, R4, R7) et la décision du titulaire, jamais la procédure d'installation.
+- [ ] **12.5** Central sous **Linux** (seulement si l'hébergement retenu est Linux : **[À VÉRIFIER]**). Pas de script ; unités `systemd` **d'exemple, À VÉRIFIER selon l'hébergeur** (jamais essayées sur un vrai Linux). `UseSystemd` est appelé par les deux programmes : `Type=notify` (le service se dit prêt quand l'hôte a démarré). Limite constatée dans le code : la clé de l'éditeur des demandes d'adhésion (`--demande-cle`, étape 11.10) est **refusée hors Windows** ; sous Linux, les demandes d'adhésion avec photo de l'agrément ne marchent pas.
+  - Comptes système sans connexion : `useradd --system --no-create-home --shell /usr/sbin/nologin tracodex-central` et `tracodex-central-ecrans`.
+  - Secrets : un fichier par service, `/etc/tracodex/central-api.env` et `/etc/tracodex/central-ecrans.env` (lignes `NOM=valeur`, mêmes noms qu'en 12.2 bis, `Kestrel__Certificates__Default__Password` pour les écrans), propriétaire `root`, droits `600` : systemd le lit en `root` avant de lancer le programme sous le compte du service, qui ne peut pas le relire.
+  - Droits : dossier du central en lecture pour `tracodex-central` (et écriture le temps de créer `jetons.cle`) ; `autorite.crt` lisible par `tracodex-central-ecrans` ; `cles-protection` à `tracodex-central-ecrans` seul (`700`) ; journaux : `Journaux:Dossier` à régler (ex. `/var/log/tracodex/central`, écriture pour les deux comptes) dans `appsettings.Production.json`.
+  ```ini
+  # /etc/systemd/system/tracodex-central.service (exemple, À VÉRIFIER selon l'hébergeur)
+  [Unit]
+  Description=Tracodex Central (API centrale)
+  After=network-online.target postgresql.service
+  Wants=network-online.target
+
+  [Service]
+  Type=notify
+  User=tracodex-central
+  WorkingDirectory=/opt/tracodex/central/api
+  ExecStart=/opt/tracodex/central/api/Pharma.Cloud.Api
+  EnvironmentFile=/etc/tracodex/central-api.env
+  Environment=ASPNETCORE_ENVIRONMENT=Production
+  Restart=on-failure
+  RestartSec=60
+  NoNewPrivileges=yes
+  PrivateTmp=yes
+  ProtectSystem=strict
+  ProtectHome=yes
+  ReadWritePaths=/var/log/tracodex/central
+
+  [Install]
+  WantedBy=multi-user.target
+  ```
+  Pour les écrans : `tracodex-central-ecrans.service`, même forme avec `Description=Tracodex Central Ecrans (portail)`, `User=tracodex-central-ecrans`, `/opt/tracodex/central/ecrans/Pharma.Cloud.Web`, `EnvironmentFile=/etc/tracodex/central-ecrans.env` et `ReadWritePaths=/var/log/tracodex/central <dossier du central>/cles-protection`. Avec `ProtectSystem=strict`, le premier démarrage de l'API doit pouvoir écrire `jetons.cle` : ajouter le dossier du central à `ReadWritePaths` pour ce seul démarrage, puis le retirer **[À VÉRIFIER par essai]**. Puis `systemctl daemon-reload`, `systemctl enable --now tracodex-central tracodex-central-ecrans`, contrôle `systemctl status` (« active (running) ») et `journalctl -u tracodex-central`.
+
+---
+
+## Parcours G, procédure d'installation complète (déroulé vérifiable et liste signée)
+
+Ajouté le 2026-12-13. Ce parcours **enchaîne** les parcours A et E dans l'ordre d'une vraie mise en service et ajoute les contrôles qui manquaient (PostgreSQL sans pgAdmin, comptes Windows, scripts d'administrateur, pilote Access, services du central, passage depuis la version légère, liste signée). Il **renvoie** aux étapes détaillées sans les recopier. Règle : chaque contrôle a une commande ou un écran et un résultat attendu ; ce qui n'est pas connu est marqué **[À VÉRIFIER]** et ne se devine pas. Chaque résultat constaté est reporté dans la liste signée (G11).
+
+### G1. PC serveur : Windows et comptes Windows
+
+- [ ] **G1.1** Matériel, Windows, fuseau, adresse fixe : parcours A, étapes 1.1 à 1.3 et 2.3.
+- [ ] **G1.2** Comptes Windows du PC serveur (décisions du titulaire du 2026-12-13) :
+  - un compte administrateur **nominatif** pour la personne qui administre le PC serveur (« l'informaticien ») **[À CONFIRMER : éditeur, prestataire ou une personne de l'officine ; F9, point 8]** ;
+  - le compte Windows du **titulaire n'est jamais administrateur** du PC serveur ;
+  - **aucun employé** n'a de compte administrateur, ni de session ouverte sur le PC serveur (voir « Secrets du serveur ») ;
+  - un tiers (réparateur) passe par le compte temporaire de la procédure F9, jamais par un compte existant.
+- [ ] **G1.3** **Contrôle** (lecture seule ; le groupe Administrateurs est désigné par son identifiant `S-1-5-32-544`, valable quelle que soit la langue de Windows) :
+  ```powershell
+  Get-LocalGroupMember -SID S-1-5-32-544 | Select-Object Name, ObjectClass
+  .\scripts\mep\verifier-administrateurs.ps1 -CompteTitulaire "<PC>\<compte du titulaire>"
+  ```
+  **Attendu** : la liste ne contient que le compte intégré et le compte nominatif de l'informaticien ; le script rend le code 0 (code 2 : le compte du titulaire est administrateur, à corriger avant de continuer).
+
+### G2. PostgreSQL sans pgAdmin
+
+Décision du titulaire du 2026-12-13 : **pas de pgAdmin chez le client**, ni Stack Builder ; seulement le serveur et les outils en ligne de commande (`psql`, `pg_dump`, `pg_restore`, utilisés par les scripts et l'API).
+
+- [ ] **G2.1** Installer PostgreSQL 18 (parcours A, étape 2.1). Dans l'écran de choix des composants de l'installeur, **cocher** « PostgreSQL Server » et « Command Line Tools », **décocher** « pgAdmin 4 » et « Stack Builder ». Installation sans interface : l'installeur accepterait `--mode unattended --disable-components pgAdmin,stackbuilder` **[À VÉRIFIER : options de l'installeur de la version utilisée, jamais essayées ici]**.
+- [ ] **G2.2** **Contrôle** :
+  ```powershell
+  Get-ChildItem "C:\Program Files\PostgreSQL" -Recurse -Include pgAdmin4.exe, stackbuilder.exe -ErrorAction SilentlyContinue | Select-Object FullName
+  Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match 'pgAdmin' } | Select-Object DisplayName
+  ```
+  **Attendu** : aucune ligne pour les deux commandes. Constaté sur le poste de développement (installation complète, 2026-12-13) : `18\pgAdmin 4\runtime\pgAdmin4.exe` et `18\bin\stackbuilder.exe` ; qu'une installation sans ces composants ne pose pas ces fichiers est **[À VÉRIFIER à la première installation réelle]**. S'ils sont présents : le noter dans la liste signée ; leur retrait seul n'a pas été essayé **[À VÉRIFIER]**.
+- [ ] **G2.3** Service démarré automatiquement, port 5432 écouté seulement sur `127.0.0.1` et `::1` : parcours A, étapes 2.1 et 2.4.
+
+### G3. Comptes de la base
+
+| Compte | Rôle | Qui le connaît |
+| --- | --- | --- |
+| `postgres` | superutilisateur : création de la base, scripts d'administrateur (`111b`, `163b`, `166b`, `245b`), mises à jour (`SET ROLE pharma_proprietaire`) | **l'informaticien seulement**, mot de passe au coffre ; jamais le titulaire au quotidien, jamais un employé |
+| `pharma_proprietaire` | propriétaire des objets après `111b`, **sans connexion** | personne (rôle sans mot de passe) |
+| `pharma_app` | compte de l'API (fichier protégé `secrets-serveur.dat`) | mot de passe propre à la pharmacie, 12 caractères au moins, au coffre |
+
+- [ ] **G3.1** Les comptes `pharma_app` et `pharma_proprietaire` sont créés par l'étape G4 ; ne rien créer à la main (sauf PC de secours, parcours D).
+- [ ] **G3.2** **Contrôle** après G4 (compte `postgres`) :
+  ```powershell
+  & $psql -h localhost -U postgres -d <base> -tAc "SELECT rolname, rolsuper, rolcanlogin, rolcreatedb FROM pg_roles WHERE rolname IN ('pharma_app','pharma_proprietaire') ORDER BY 1"
+  ```
+  **Attendu** : `pharma_app|f|t|t` et `pharma_proprietaire|f|f|f` (`111b` crée ce rôle par `CREATE ROLE pharma_proprietaire NOLOGIN`, sans autre attribut, s'il n'existe pas déjà).
+
+### G4. Base : inits et scripts d'administrateur
+
+- [ ] **G4.1** Prérequis : livraison copiée et vérifiée (parcours A, étapes 4.1 à 4.3). **Constaté** : les scripts livrés lancent `Api\Tracodex.Api.exe` situé **à côté** du dossier `scripts` (`garde_script.ps1`, fonction `Get-OutilTracodex`) : copier donc `scripts` dans le même dossier que `Api`, soit `C:\Program Files\Tracodex\scripts`.
+- [ ] **G4.2** Créer la base (parcours A, étape 3.1) :
+  ```powershell
+  .\scripts\mep\creer_base_officine.ps1 -Base <base> -DossierDepot "C:\Program Files\Tracodex\Api" -WhatIf
+  .\scripts\mep\creer_base_officine.ps1 -Base <base> -DossierDepot "C:\Program Files\Tracodex\Api"
+  ```
+  Ajouter `-OfficineId <code>` **seulement** pour une officine qui passe de la version légère (G10). Le script passe `01_schema.sql`, `02_fuseau_horaire.sql`, `03_seed_referentiel.sql`, puis avec `postgres` `04_111b_roles_integrite.sql`, `05_163b_droit_identifiant_base.sql`, `06_166b_droit_promotion_base.sql`, `07_245b_connexions_visibles_sonde.sql`. **Jamais `101b`**, jamais `-SansSeparationRoles` en officine, jamais `database\data\9xx_*.sql`.
+  **Attendu** : « Terminé », code 0, lignes « objets_encore_a_pharma_app = 0 ; propriétaire = pharma_proprietaire … » et « Script 101b : jamais lancé ».
+- [ ] **G4.3** **Contrôle indépendant** (compte `postgres`, lecture seule) :
+  ```powershell
+  & $psql -h localhost -U postgres -d <base> -tAc "SELECT count(*) FROM pg_class c JOIN pg_roles r ON r.oid = c.relowner WHERE r.rolname = 'pharma_app' AND c.relnamespace = 'public'::regnamespace"
+  & $psql -h localhost -U postgres -d <base> -tAc "SELECT has_function_privilege('pharma_app', 'pg_control_system()', 'EXECUTE'), has_function_privilege('pharma_app', 'pg_promote(boolean, integer)', 'EXECUTE'), has_function_privilege('pharma_app', 'public.connexions_base_visibles()', 'EXECUTE')"
+  & $psql -h localhost -U postgres -d <base> -tAc "SELECT count(*) FROM information_schema.columns WHERE table_name = 'vente' AND column_name = 'num_facture_chifa'"
+  ```
+  **Attendu** : `0` (`111b`) ; `t|t|t` (`163b`, `166b`, `245b`) ; `1` (colonne que seul `101b` supprimerait : `101b` non lancé).
+- [ ] **G4.4** Dans l'application, après G5 : Administration › Sécurité de la base : visibilité complète des connexions (sinon `245b` manque) et aucune pastille « Base : rôles non séparés ».
+
+### G5. Service de l'API de l'officine
+
+- [ ] **G5.1** Parcours A, étapes 4.2 (dont `verifier_livraison.ps1 -Proteger`), 4.4 (secrets, `--verifier-secrets`), 4.5, 4.6 (HTTPS), 4.7 (service), 4.7 bis (clé du serveur), 4.8, 4.9, dans cet ordre.
+- [ ] **G5.2** Compte du service : `.\scripts\mep\passer-api-compte-service.ps1 -DossiersEnPlus <dossiers réglés ailleurs> -Redemarrer` (`-WhatIf` d'abord). **Contrôle** :
+  ```powershell
+  (Get-CimInstance Win32_Service -Filter "Name='Tracodex API'") | Select-Object Name, StartName, StartMode, State
+  (Invoke-WebRequest http://localhost:5080/api/healthcheck -UseBasicParsing).StatusCode
+  ```
+  **Attendu** : `NT SERVICE\Tracodex API`, `Auto`, `Running` ; `200`. Puis Administration › Mon offre lit l'empreinte de ce serveur.
+- [ ] **G5.3** Écoutes et pare-feu : parcours A, étape 7.
+
+### G6. Pilote Microsoft Access (lecture seule de STOCK.mdb de CHIFA-Officine)
+
+**Constaté dans le code** : l'API lit une **copie** de `STOCK.mdb`, réglée par `Chifa:CopieStock`, recopiée dans un dossier temporaire privé puis ouverte en lecture seule par le fournisseur `Microsoft.ACE.OLEDB.16.0` (`Mode=Read`) ; jamais d'écriture dans une base de CHIFA-Officine (`src\Pharma.Infrastructure\Chifa\LecteurCopieStockChifa.cs`). Sans réglage, le bouton est grisé (« non réglée ») : rien n'est bloqué.
+
+- [ ] **G6.1** Installer, **sur le PC serveur** (c'est l'API qui lit), le moteur Microsoft Access Database Engine 2016 en **64 bits** (le code exige ACE 16.0). **[À VÉRIFIER : nom exact du paquet et page de téléchargement Microsoft ; conflit possible avec un Office 32 bits installé sur le même PC ; version de CHIFA-Officine installée]**.
+- [ ] **G6.2** **Contrôle** dans **Windows PowerShell 5.1 64 bits** (constaté sur le poste de développement le 2026-12-13) :
+  ```powershell
+  [Environment]::Is64BitProcess
+  (New-Object System.Data.OleDb.OleDbEnumerator).GetElements() | Where-Object { $_.SOURCES_NAME -eq 'Microsoft.ACE.OLEDB.16.0' } | Select-Object SOURCES_NAME
+  ```
+  **Attendu** : `True`, puis une ligne `Microsoft.ACE.OLEDB.16.0`.
+- [ ] **G6.3** Régler le chemin de la copie (variable machine, redémarrer le service ensuite) et donner au compte du service la **lecture seule** sur son dossier :
+  ```powershell
+  [Environment]::SetEnvironmentVariable("Chifa__CopieStock", "<dossier de la copie>\STOCK.mdb", "Machine")
+  icacls "<dossier de la copie>" /grant "NT SERVICE\Tracodex API:(OI)(CI)RX"
+  Restart-Service "Tracodex API"
+  ```
+  **[À VÉRIFIER : qui fait la copie de STOCK.mdb, quand, et emplacement de STOCK.mdb dans l'installation de CHIFA-Officine]**. Choix prudent : régler une **copie**, pas le fichier en service de CHIFA-Officine.
+- [ ] **G6.4** **Contrôle** : Finances › Chifa › CHIFA non traitées › « Lire la copie de STOCK.mdb » (droit `chifa.importer`) ; **attendu** : nombres de factures lues, journal `chifa_officine_lue`. Essai avec une vraie copie dans l'officine : **[À VÉRIFIER]** (jamais fait en officine).
+
+### G7. Postes de caisse
+
+- [ ] **G7.1** WebView2 (version minimale **135.0.3179.45**, contrôlée par le poste à chaque démarrage). **Contrôle** :
+  ```powershell
+  (Get-ItemProperty "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" -ErrorAction SilentlyContinue).pv
+  ```
+  **Attendu** : une version ≥ 135.0.3179.45 (constaté sur le poste de développement : `158.0.4370.61`). Vide : installer « Microsoft Edge WebView2 Runtime » (parcours A, étape 5.1) ; une installation par utilisateur se lit sous `HKCU:\Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}` **[À VÉRIFIER sur un poste réel]**.
+- [ ] **G7.2** `Pharma.Desktop` : parcours A, étapes 5.2 à 5.7 (pilotes, autorité HTTPS vérifiée par son empreinte, dossier `Poste` de la livraison dans `C:\Program Files\Tracodex\Poste`, variables `TRACODEX_API` en HTTPS et `TRACODEX_POSTE` unique, écran de connexion sans avertissement), puis « Postes autorisés » (fin de ce manuel).
+- [ ] **G7.3** Comptes Windows des employés **non administrateurs** : comptes « Utilisateur standard » (Paramètres › Comptes › Autres utilisateurs). Compte nominatif par employé ou compte par poste : **[À DÉCIDER par le titulaire]** (recommandation prudente : nominatif, les traces Windows désignent alors une personne). À l'autorisation du poste, Windows demande **une fois** l'accord d'un administrateur du PC : l'informaticien le saisit, jamais l'employé. **Contrôle** sur chaque poste : `Get-LocalGroupMember -SID S-1-5-32-544` ne liste aucun compte d'employé.
+
+### G8. Serveur central (si l'officine est synchronisée ou si l'éditeur ouvre son central)
+
+- [ ] **G8.1** Parcours E, étapes 1 à 7, puis **12** (API centrale, portail `Pharma.Cloud.Web`, service patient `Pharma.Patient` installé **fermé**, contrôlé par `verifier_service_patient.ps1`).
+- [ ] **G8.2** Activer l'officine : parcours E, étape 8 (synchronisation désactivée tant que le titulaire ne l'a pas décidée).
+- [ ] **G8.3** Tracodex Qarib reste **fermé** (vitrine et service patient) : `verifier_vitrine.ps1 -EtatAttendu fermee` (étape 11.6) et `verifier_service_patient.ps1` rendent 0.
+
+### G9. Sauvegardes et essai de restauration
+
+- [ ] **G9.1** Officine : un seul mécanisme, la sauvegarde de l'application (parcours A, étapes 11.1, 11.2 et 11.2 bis : deux disques en rotation sans 2e serveur) ; première sauvegarde lisible (`pg_restore --list`, code 0). Sauvegardes chiffrées (version du 2026-12-13 et suivantes) : `pg_restore --list` ne lit pas un fichier `.pochif` ; leur lisibilité se contrôle par l'essai de restauration (section « Sauvegardes chiffrées », étapes C.6 et E.1 à E.3).
+- [ ] **G9.2** Fichiers hors base sur le disque externe (`E:\Securite\`) : `cle-integrite.dat` (A 4.9), `super-admin.dat` (A 10.2) ; PFX de l'autorité au coffre (A 4.6).
+- [ ] **G9.3** **Essai de restauration** dans une base d'essai, jamais sur la base en service (parcours A, étape 11.4) :
+  ```powershell
+  .\scripts\restaurer_pharmacie.ps1 -Sauvegardes "E:\Sauvegardes\Pharmacie" -Base pharmacie_essai -SansGed
+  ```
+  **Attendu** : résumé avec le nombre de ventes et la date de la dernière. Ne jamais ajouter `-Remplacer` pour cet essai. Noter dans la liste signée le fichier restauré et le résultat. La base d'essai se supprime ensuite à la main, par décision de l'informaticien (A 11.4).
+- [ ] **G9.4** Central et service patient : sauvegarde de la base centrale avant toute mise à jour (E 10.1), clés hors ligne (E 4.1, 11.9, clés du service patient) ; fréquence, lieu et durée de garde des sauvegardes chez l'hébergeur **[À VÉRIFIER : hébergeur non choisi]**.
+
+### G10. Officine qui passe de la version légère au logiciel complet (reprise)
+
+Même officine au central : réseaux, échanges, soldes, fiche, avis et compte du titulaire restent attachés (règles : `regles-metier.md`, « Version légère : passage sur place … » et « Reprise des échanges de la version légère au passage »).
+
+- [ ] **G10.1** **Éditeur**, portail du central : Officines légères › fenêtre de l'officine › « Passage au logiciel complet » › « Préparer le passage » (code « legere », motif). La préparation vaut **30 jours** ; noter le **code de l'officine** affiché (forme uuid).
+- [ ] **G10.2** Installer le PC serveur (G1 à G7) avec **`-OfficineId <code de l'officine>`** à l'étape G4.2. **Contrôle** (compte `pharma_app`) :
+  ```powershell
+  & $psql -h localhost -U pharma_app -d <base> -tAc "SELECT officine_id FROM sync_parametre WHERE id = 1"
+  ```
+  **Attendu** : exactement le code de G10.1. Sinon, ne pas activer : une base sans ce code est refusée (journal « legere_mise_a_niveau_refusee ») et il faudrait recréer la base.
+- [ ] **G10.3** **Éditeur** : « Nouveau code d'activation » (motif et code « legere ») **le jour de l'activation seulement** : le code vaut 24 h, s'affiche une fois, et un seul code vaut à la fois.
+- [ ] **G10.4** **Titulaire**, poste : Administration › Synchronisation › Réglages (adresse du central, « Synchronisation activée »), puis Activation (code de G10.3) ; **attendu** dans État : « activé (certificat) ». Le central marque l'officine « équipée » et ferme ses services légers.
+- [ ] **G10.5** Reprise des échanges : Échanges › Règlements › « Version légère » › « Reprendre les échanges de la version légère », par un employé qui a le droit `stock.echanger`, **une seule fois** ; journal `legere_reprise`.
+- [ ] **G10.6** Fiche Tracodex Qarib : pré-remplie seulement si elle était entièrement vide, **sans accord de publication** : le titulaire la relit et donne l'accord lui-même.
+- [ ] **G10.7** Si l'officine avait un autre logiciel de gestion : reprise des données, parcours A, étape 12.
+
+### G11. Liste de contrôle finale signée et dossier technique de livraison
+
+Remplir **une ligne par contrôle**, avec le résultat **constaté** (pas « OK » sans valeur) ; un contrôle non fait reste vide et est expliqué en remarque. Original papier signé au titulaire (coffre) ; copie à l'éditeur, rangée **à part** du dossier technique (qui est en lecture seule et n'est jamais modifié) **[À DÉCIDER : lieu d'archivage des listes signées chez l'éditeur]**.
+
+| N° | Contrôle | Commande ou écran | Attendu | Constaté | Fait par (nom) | Le (date, heure) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Administrateurs du PC serveur | G1.3 | informaticien seul ; script : code 0 | | | |
+| 2 | pgAdmin et Stack Builder absents | G2.2 | aucune ligne | | | |
+| 3 | PostgreSQL local seulement | A 2.4 | `127.0.0.1`, `::1` | | | |
+| 4 | Comptes de base | G3.2 | `pharma_app\|f\|t\|t`, `pharma_proprietaire\|f\|f\|f` | | | |
+| 5 | Base créée, scripts d'administrateur | G4.2, G4.3 | « Terminé » ; `0` ; `t\|t\|t` ; `1` | | | |
+| 6 | Livraison conforme au manifeste | A 4.2, `verifier_livraison.ps1` | « Livraison conforme au manifeste signé » | | | |
+| 7 | Secrets dans le fichier protégé | `Tracodex.Api.exe --verifier-secrets` | clé ≥ 64, base visée | | | |
+| 8 | Service de l'API | G5.2 | `NT SERVICE\Tracodex API`, `Auto`, `Running`, `200` | | | |
+| 9 | HTTPS et 5080 fermé au réseau | A 7.1 à 7.3 | comme décrit | | | |
+| 10 | Empreinte du serveur transmise, code de l'offre saisi | A 4.7 bis, 13.0 | « Offre activée » ou « Période de transition » | | | |
+| 11 | Pilote ACE 64 bits | G6.2 | `True`, `Microsoft.ACE.OLEDB.16.0` | | | |
+| 12 | Copie de STOCK.mdb lue (si réglée) | G6.4 | factures lues, journal `chifa_officine_lue` | | | |
+| 13 | WebView2 de chaque poste | G7.1 | ≥ 135.0.3179.45 | | | |
+| 14 | Postes : connexion sans avertissement, poste autorisé | A 5.7, « Postes autorisés » | écran de connexion | | | |
+| 15 | Employés non administrateurs (chaque poste) | G7.3 | aucun employé | | | |
+| 16 | Première sauvegarde lisible | A 11.2 | code `0` | | | |
+| 17 | Essai de restauration | G9.3 | ventes et date de la dernière | | | |
+| 18 | Clés hors base sauvegardées | G9.2 | fichiers copiés | | | |
+| 19 | Intégrité des journaux | A 14.4 | sans anomalie | | | |
+| 20 | Central : services et Qarib fermé (si concerné) | G8.3, E 12 | codes 0 | | | |
+| 21 | Passage depuis la version légère (si concerné) | G10.2, G10.4 | code d'officine identique ; « activé (certificat) » | | | |
+| 22 | Checklist avant ouverture complète | fin de ce manuel | toutes les cases cochées | | | |
+
+**Dossier technique de la version installée.** Chaque livraison fabriquée par `creer_livraison.ps1` produit, **chez l'éditeur et hors du paquet livré**, un dossier technique `<version>_script-<dernier script>_<date UTC>` (par défaut dans `<dossier de livraison>-dossier-technique`, script `scripts\mep\dossier_technique_livraison.ps1`, conformité fiscale, gardé 6 ans après l'année de la version). Le relier à l'installation :
+
+- [ ] **G11.1** Noter sur la liste le **nom du dossier technique** de la livraison installée (version et dernier script SQL).
+- [ ] **G11.2** Empreinte du manifeste installé sur le PC serveur :
+  ```powershell
+  (Get-FileHash "C:\Program Files\Tracodex\manifeste-livraison.json" -Algorithm SHA256).Hash
+  ```
+  **Attendu** : la même valeur (sans tenir compte des majuscules) que la ligne `manifeste-livraison.json` du fichier `empreintes-dossier-technique.txt` de ce dossier technique. Une valeur différente : la livraison installée n'est pas celle du dossier noté ; ne pas signer.
+
+**Signatures**
+
+| Rôle | Nom | Date et heure | Signature |
+| --- | --- | --- | --- |
+| Technicien qui a installé | | | |
+| Informaticien qui garde le compte administrateur du PC serveur (s'il est différent) | | | |
+| Titulaire | | | |
+| Éditeur (si présent) | | | |
+
+Ce qui reste à décider ou à vérifier pour ce parcours est repris dans [reste-a-faire-synthese.md](reste-a-faire-synthese.md) (« Procédure d'installation »).
 
 ---
 
@@ -1512,6 +1823,41 @@ Les sauvegardes utiles sont sur le **disque externe**. La copie de la base dans 
 - [ ] **7.** Si le PC serveur a changé : refaire le parcours A, étape 4.9, et **restaurer l'autorité HTTPS** depuis le PFX du coffre, puis créer le certificat du nouveau PC (procédure F2 bis ci-dessous). L'autorité est **unique pour la pharmacie** : les postes et téléphones n'ont **rien à réinstaller**. Sans le PFX du coffre, une nouvelle autorité serait créée et il faudrait réinstaller `autorite-pharmacie.crt` partout (parcours A, étapes 5.3 à 5.4 et 6.2).
 
 > La copie de la GED sur le disque externe n'a qu'un exemplaire par document : un document abîmé sur le serveur remplace sa copie à la sauvegarde suivante. Garder deux disques externes en rotation, dont un toujours hors de l'officine (obligatoire sans 2e serveur, étape 11.2 bis).
+
+### Sauvegardes chiffrées (script 251, à partir de la version du 2026-12-13)
+
+Section ajoutée par le lot « chiffrement des sauvegardes » ; elle complète F1, F2 et G9 sans les modifier.
+
+**Principe.** Le serveur ne garde que la **clé publique** : il chiffre, il ne sait pas déchiffrer. La **clé de restauration** appartient au titulaire, protégée par son mot de passe (12 caractères au moins) et, à part, par un **code de secours** de 25 caractères. Trois copies : le fichier `cle-restauration-sauvegardes-AAAAMMJJ-xxxxxxxx.porest` sur une **clé USB** rangée au coffre ; la **feuille imprimée** du code de secours (code et empreinte seulement, jamais la clé) rangée ailleurs ; une **copie chiffrée au serveur central** (illisible par le central et par l'éditeur). **Mot de passe ET code de secours perdus = sauvegardes chiffrées définitivement illisibles.**
+
+Ce qui est chiffré (AES-256-GCM, clé de fichier enveloppée en RSA-OAEP-SHA256) : la base sur le disque externe et dans `GED\Sauvegardes` (`pharmacie_….dump.pochif`), les documents de la GED copiés sur le disque externe (`<nom>.pochif`), la copie de secours (second emplacement). Ce qui reste en clair : les sauvegardes faites **avant** la création de la clé (elles expirent normalement, rien n'est supprimé), la copie de sécurité faite avant une restauration (`GED\Sauvegardes\pharmacie_avant_restauration_….dump`, sur le serveur), et le script de dépannage `sauvegarde_pharmacie.ps1` (option (b) de l'étape 11).
+
+**À l'installation, après la première sauvegarde réussie (titulaire)**
+
+- [ ] **C.1** Brancher la clé USB. Administration › Sauvegardes › **Chiffrement et essais** › « Créer la clé de restauration ». Lire l'avertissement, saisir le mot de passe de la clé deux fois, le dossier de la clé USB (ex. `E:\`), cocher « J'ai compris », saisir son mot de passe de connexion. **Attendu** : « Fichier de clé écrit et relu : E:\cle-restauration-sauvegardes-….porest ».
+- [ ] **C.2** « Imprimer la feuille du code de secours » (seule la feuille s'imprime). Ranger la feuille **à part** de la clé USB. Le code n'est montré qu'une fois.
+- [ ] **C.3** Vérifier la ligne « copie au serveur central » : « gardée depuis le … ». Sinon (synchronisation non activée ou central injoignable) : plus tard, indiquer le fichier de clé et « Déposer la copie au serveur central ».
+- [ ] **C.4** « J'ai rangé la clé USB et la feuille ».
+- [ ] **C.5** « Sauvegarder maintenant ». **Attendu** : message « Sauvegarde chiffrée (clé xxxx xxxx xxxx xxxx) » et un fichier `pharmacie_….dump.pochif` sur le disque externe.
+- [ ] **C.6** Faire tout de suite un **essai de restauration** (ci-dessous). Tant que la clé n'est pas créée, les sauvegardes continuent **sans chiffrement** et le titulaire est prévenu chaque semaine.
+
+**Essai de restauration trimestriel (titulaire)** — rappel au titulaire si aucun essai réussi depuis 90 jours (puis chaque semaine).
+
+- [ ] **E.1** Chiffrement et essais : indiquer le fichier de clé (clé USB), choisir « Dernière du disque externe » ou « Dernière copie de secours », taper le mot de passe de la clé **ou** le code de secours, « Faire un essai de restauration ».
+- [ ] **E.2** **Attendu** : « Essai réussi : sauvegarde déchiffrée avec le mot de passe, intégrité vérifiée ; restaurée dans une base temporaire, supprimée ensuite… ». La sauvegarde est entièrement déchiffrée et contrôlée sur le serveur **avant** la restauration ; la base temporaire est supprimée ; la base en service n'est jamais touchée. Chaque essai (qui, quand, fichier, secret utilisé, résultat) est gardé (table `essai_restauration`, ajout seul) et inscrit au journal (`essai_restauration_sauvegarde`).
+- [ ] **E.3** Utiliser au moins une fois par an le **code de secours** plutôt que le mot de passe, pour vérifier la feuille.
+
+**F1 avec des sauvegardes chiffrées**
+
+- Méthode 1 (depuis l'application) : écran **Restauration** du super admin ; les sauvegardes chiffrées portent la mention « chiffrée ». Le **titulaire** apporte la clé USB : panneau « Clé de restauration », chemin du fichier `.porest` et mot de passe ou code de secours, puis « Restaurer » (mêmes validations qu'en F1). La clé est ouverte et l'empreinte de la sauvegarde contrôlée **avant** de mettre les postes en attente ; le fichier est entièrement déchiffré et vérifié avant toute restauration ; un fichier altéré est refusé (« Sauvegarde chiffrée altérée ou incomplète… »), la base en service n'est pas touchée. GED : mêmes champs, puis « Recopier les documents de la GED » ; un document altéré est signalé, les autres sont recopiés.
+- Méthode 2 (sans l'application) : `restaurer_pharmacie.ps1` et `basculer-pc-secours.ps1` ne déchiffrent pas eux-mêmes. Devant une sauvegarde chiffrée (choisie, ou plus récente que la dernière en clair), ils s'arrêtent **avant toute action** et affichent la commande. Déchiffrer d'abord sur le PC, dans le dossier de l'API (le mot de passe ou le code de secours est demandé sans écho) :
+  ```powershell
+  .\Tracodex.Api.exe --dechiffrer-sauvegarde "E:\Sauvegardes\Pharmacie\pharmacie_AAAAMMJJ_HHMMSS.dump.pochif" --cle "F:\cle-restauration-sauvegardes-….porest" --sortie "C:\Restauration"
+  .\Tracodex.Api.exe --dechiffrer-sauvegarde "E:\Sauvegardes\Pharmacie\GED" --cle "F:\cle-restauration-sauvegardes-….porest" --sortie "C:\Restauration\GED"
+  ```
+  puis `restaurer_pharmacie.ps1 -Fichier "C:\Restauration\pharmacie_….dump" -SourceGed "C:\Restauration\GED"` (ou `basculer-pc-secours.ps1 -Fichier …`). **Attendu** : « Sauvegarde déchiffrée et intégrité vérifiée » ; une sauvegarde altérée est refusée, rien n'est écrit (code de sortie 1) ; pour un dossier GED, les documents altérés sont listés et non écrits (code 2), les autres sont déchiffrés. Un fichier existant n'est jamais remplacé. Supprimer `C:\Restauration` après la restauration (données en clair).
+- Clé USB perdue : Chiffrement et essais › « Récupérer la copie du serveur central » (dossier d'une nouvelle clé USB) ; la copie reste chiffrée, le mot de passe ou le code de secours l'ouvre. Sans synchronisation, ni clé USB ni copie centrale : les sauvegardes chiffrées sont perdues.
+- Clé remplacée (« Remplacer la clé ») : les sauvegardes déjà faites restent liées à l'**ancienne** clé ; garder l'ancien fichier `.porest` tant qu'elles existent (un fichier d'une autre clé est refusé avec son empreinte).
 
 ### F2. PC serveur en panne (bascule sur le PC de secours)
 
@@ -1713,6 +2059,44 @@ La première version du script créait une autorité « `PharmaOfficine Autorite
   ```
   - Efface les tables copiées, `ligne_remplacee` et les lots bruts de l'officine, **et ses éléments techniques** (script `027`), en une seule transaction : les quatre tables d'intégrité du script `022` (`cloud_ligne_divergente`, `cloud_anomalie_classement`, `cloud_integrite_bifurcation`, `cloud_epoque_changement`), puis `cloud_anomalie_integrite`, `cloud_integrite_sceau`, `cloud_integrite_etat`, `cloud_integrite_officine`, les ordres (`ordre_central`), les éléments descendants (`descendant`, `officine_descendant`), les chargements, les volumes du jour (`officine_volume_jour`) et les époques (`officine_epoque`, en dernier). Procès-verbal (date, officine, opérateur, lignes par table, **sous-total des éléments techniques**, script `027`) dans `journal_depart_officine` et `officine_effacee` au journal de sécurité.
   - Restent (décision du titulaire du 2026-11-20) : la fiche de l'officine, ses certificats révoqués, le code d'activation, les réglages de familles de l'officine, le journal de sécurité, le journal des départs, le journal des réglages et le journal des ordres (`ordre_central_journal`, gardé sans clé étrangère vers les ordres). Les sauvegardes de la base centrale gardent les données jusqu'à leur propre expiration. **[À VÉRIFIER : durée de conservation des sauvegardes du central.]**
+### F9. Intervention d'un tiers sur le PC serveur (réparateur, prestataire)
+
+**Quand** : une personne qui n'est pas l'administrateur habituel du PC serveur doit y intervenir (disque, Windows, PostgreSQL…). **Principe** : le tiers ne reçoit jamais le compte du titulaire ni celui de
+l'administrateur ; il reçoit un compte Windows **temporaire** `TracodexIntervention` (nom fixe), qui expire tout seul, dont chaque ouverture de session et chaque lecture du dossier des données PostgreSQL sont
+tracées, et le titulaire reçoit un **rapport** à la fermeture. **Qui** : l'administrateur du PC serveur, dans PowerShell **ouvert en administrateur** (l'API ne crée aucun compte Windows : elle tourne sous un
+compte de service sans droit d'administrateur, voir « Compte du service »). Scripts du dossier `scripts\mep` de la livraison.
+
+- [ ] **1.** Décider avec le tiers, **avant d'ouvrir**, le niveau de droits : `standard` (groupe Utilisateurs) ou `administrateur` (groupe Administrateurs du PC : accès complet, y compris à la base et aux journaux).
+  Le niveau est obligatoire et n'est jamais supposé. Le choix d'un compte `administrateur` est à noter dans le motif.
+- [ ] **2.** Ouvrir :
+  ```powershell
+  .\scripts\mep\ouvrir-intervention.ps1 -Intervenant "Nom Prénom" -Societe "Société" -Motif "Disque en panne" -Niveau standard -DureeHeures 4
+  ```
+  Durée : de 1 à 72 heures (4 par défaut). Facultatif : `-ReferenceCentrale <n°>` (n° de l'intervention du serveur central), `-DossierDonneesPostgres` (par défaut : le dossier `data` à côté de `bin`).
+  Le mot de passe de la base est demandé sans écho si `C:\ProgramData\Tracodex\pgpass.conf` n'existe pas.
+  **Attendu** : le compte est créé et expire à la fin prévue ; l'audit Windows est activé (état d'avant noté dans `C:\ProgramData\Tracodex\Intervention`, dossier réservé au système et aux administrateurs) ;
+  la lecture du dossier des données PostgreSQL est tracée pour ce compte seulement ; une tâche planifiée SYSTEM « Tracodex fermeture de l'intervention » est créée à l'échéance ; la ligne est écrite dans la base
+  (`intervention_technique`, jamais effacée). Le script **refuse** s'il n'est pas lancé en administrateur ou si une intervention est déjà ouverte ; au moindre échec il défait tout.
+- [ ] **3.** Le **mot de passe aléatoire** (20 caractères) s'affiche **une seule fois** à l'écran : le remettre au tiers, de vive voix ou par un canal de confiance. Il n'est écrit nulle part (ni disque, ni base, ni journal) :
+  s'il est perdu, fermer l'intervention et en ouvrir une autre.
+- [ ] **4.** Le tiers intervient avec ce compte. **Ne pas** ajouter ce compte à d'autres groupes ni lui donner d'autres droits à la main.
+- [ ] **5.** Fermer (dès que le tiers a fini ; sinon la tâche de secours le fait à l'échéance) :
+  ```powershell
+  .\scripts\mep\fermer-intervention.ps1
+  ```
+  **Attendu** : sessions du compte fermées, compte désactivé puis supprimé (avec son profil), audit remis comme avant, tâche de secours supprimée ; **rapport** écrit dans `intervention_technique` (fermeture, rapport)
+  et mis en file d'envoi au titulaire (e-mail, messages de contrôle interne : le destinataire doit être actif et vérifié pour ce type). Le rapport dit : qui, quand, sessions Windows (type, adresse), accès au
+  dossier des données, arrêts et démarrages du service PostgreSQL, connexions à la base par autre chose que l'API, et signale un journal Sécurité effacé pendant la période.
+  Sans destinataire valable, le rapport reste lisible dans la table `intervention_technique` : le transmettre au titulaire.
+- [ ] **6.** Fermeture **automatique** : si le PC était éteint à l'échéance, la tâche part au rallumage. La tâche ferme toujours le compte ; elle n'écrit le rapport en base que si le fichier `pgpass.conf` existe dans
+  `C:\ProgramData\Tracodex` (sinon elle se termine avec le code 2 : relancer `fermer-intervention.ps1` à la main, l'état est gardé). Une intervention restée « ouverte » dans la base après son échéance est donc
+  le signe que le rapport n'a pas été écrit.
+- [ ] **7.** Lire le rapport (titulaire) : la table `intervention_technique` (colonne `rapport`) ou l'e-mail. Limite à connaître : un compte administrateur du PC peut effacer les journaux Windows ; le rapport n'est
+  pas la preuve que rien d'autre n'a eu lieu.
+- [ ] **8.** Contrôle périodique : `.\scripts\mep\verifier-administrateurs.ps1 -CompteTitulaire "<PC>\<compte du titulaire>"` liste le groupe Administrateurs du PC serveur et signale (code 2) si le compte du
+  titulaire en fait partie (il ne doit **jamais** l'être). **[À CONFIRMER]** qui garde le compte administrateur du PC serveur (éditeur, prestataire ou une personne de l'officine) : le logiciel ne l'impose pas
+  (question ouverte au titulaire).
+
 ---
 
 ## Annexes
@@ -1754,7 +2138,7 @@ Journal du serveur : `C:\ProgramData\Tracodex\Journaux\pharma-api-AAAAMMJJ.log` 
 ### A3. Archives fiscales
 
 - Les rapports de clôture et mensuels scellés sont archivés dans `C:\ProgramData\Tracodex\archives-fiscales\AAAA\MM`.
-- Ce dossier se **sauvegarde avec le PC serveur** et se **conserve 6 ans au moins** (`parametre_fiscal.conservation_annees`).
+- Ce dossier se **sauvegarde avec le PC serveur** et se **conserve 10 ans (script 246, 2026-12-13 ; 6 ans avant) au moins** (`parametre_fiscal.conservation_annees`).
 - Ne **jamais** purger le journal ni les sceaux : la base le refuse.
 
 ### A4. Synchronisation : fichiers et règles
@@ -1778,7 +2162,10 @@ Cocher tout avant le jour J.
 
 - [ ] Onduleur branché, PC serveur allumé en permanence, mise en veille désactivée
 - [ ] PostgreSQL : service démarré automatiquement ; 5432 écouté seulement sur `127.0.0.1` (parcours A, étape 2.4)
-- [ ] Base : `01_schema.sql`, `083`, `03_seed_referentiel.sql`, `111b` faits, `objets_encore_a_pharma_app = 0`
+- [ ] PostgreSQL installé **sans pgAdmin ni Stack Builder** (parcours G, étape G2) ; compte du titulaire et comptes des employés **non administrateurs** du PC serveur (`verifier-administrateurs.ps1`, étape G1.3)
+- [ ] Base : `01_schema.sql`, `083`, `03_seed_referentiel.sql`, `111b`, `163b`, `166b`, `245b` faits (jamais `101b`), `objets_encore_a_pharma_app = 0` (étape G4.3)
+- [ ] Pilote Access 64 bits (`Microsoft.ACE.OLEDB.16.0`) présent si la copie de STOCK.mdb est lue (étape G6)
+- [ ] Liste de contrôle signée et dossier technique de la version notés (parcours G, étape G11)
 - [ ] Secrets de l'API dans le fichier protégé (`Tracodex.Api.exe --verifier-secrets` : clé ≥ 64, base visée ; aucune variable `Jwt__Cle` ni `ConnectionStrings__Pharmacie` restante), `Chifa__DossierExport` réglée
 - [ ] Service de l'API sous `NT SERVICE\Tracodex API` (`passer-api-compte-service.ps1`), aucune session Windows d'employé sur le PC serveur
 - [ ] Certificat HTTPS créé ; `appsettings.Https.json` présent ; règle de pare-feu 5443 active
