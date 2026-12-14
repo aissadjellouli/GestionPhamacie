@@ -281,6 +281,13 @@ END $$;
 -- Réponse de l'officine du complément (T8) : p_confirme vrai avec p_lignes = tableau JSON [{ligne, produit_id, prix}] des lignes qu'elle met de côté (au moins une,
 -- parmi celles demandées) ; faux avec un motif (rupture, ferme, autre). Après confirmation : code 2 envoyé au patient avec les prix de CETTE officine ; le reste suit la
 -- cascade une seule fois (Q9). Un refus ou un silence compte : au 3e (réglable), « voir au comptoir ». Statuts : ok, format, inconnu, etat, ligne, prix, psychotrope.
+-- Garde de rejeu (revue du 2026-12-14) : définition remplacée par le script central 137 (Qarib sans prix, psychotrope reconnu par sa
+-- classe) ; rejouer ce script après 137 ne la ramène pas en arrière (marqueur : « Script 137 » dans la définition).
+DO $rejeu137$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_poste_patient_complement_repondre(text,bigint,boolean,text,jsonb,bigint)')) LIKE '%Script 137%' THEN
+        RAISE NOTICE 'cloud_poste_patient_complement_repondre : définition plus récente (script 137) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_patient_complement_repondre(p_certificat text, p_complement bigint, p_confirme boolean, p_motif text, p_lignes jsonb, p_employe bigint)
 RETURNS TABLE (statut text, etat_dossier text)
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -364,6 +371,9 @@ BEGIN
     SELECT x.etat INTO v_etat FROM patient_dossier x WHERE x.id = d.id;
     RETURN QUERY SELECT 'ok'::text, v_etat;
 END $$;
+$def$;
+    END IF;
+END $rejeu137$;
 
 -- ---- 6. Service patient : accord, ajout d'une officine ----
 -- Réponse du patient à une proposition d'officine ou à la demande d'accord hors wilaya (T6, Q7, Q8). Statuts : ok, inconnu, etat.
@@ -519,6 +529,13 @@ COMMENT ON FUNCTION cloud_patient_minuteurs() IS 'Tracodex Qarib (script 092) : 
 -- ---- 8. Retrait par code (caisse) ----
 -- Ouvre une réservation par son code (saisi ou scanné). Statuts : ok (une ligne par produit mis de côté), format, inconnu (code faux), autre_officine, deja_retiree, expiree,
 -- annulee, limite (trop de codes faux récents : réessayer plus tard). Les messages d'erreur ne portent AUCUNE donnée du patient.
+-- Garde de rejeu (revue du 2026-12-14) : définition remplacée par le script central 137 (Qarib sans prix, psychotrope reconnu par sa
+-- classe) ; rejouer ce script après 137 ne la ramène pas en arrière (marqueur : « Script 137 » dans la définition).
+DO $rejeu137$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_poste_patient_retrait_ouvrir(text,text)')) LIKE '%Script 137%' THEN
+        RAISE NOTICE 'cloud_poste_patient_retrait_ouvrir : définition plus récente (script 137) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_patient_retrait_ouvrir(p_certificat text, p_code text)
 RETURNS TABLE (statut text, reservation_id uuid, role text, prenom text, expire_le timestamptz, ligne smallint, produit_id bigint, quantite integer, prix numeric)
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -545,6 +562,9 @@ BEGIN
     RETURN QUERY SELECT 'ok'::text, r.id, r.role, d.prenom, r.expire_le, l.ligne, l.produit_id, l.quantite, l.prix_annonce
         FROM patient_reservation_ligne l WHERE l.reservation_id = r.id ORDER BY l.ligne;
 END $$;
+$def$;
+    END IF;
+END $rejeu137$;
 
 -- Encaissement fait : la réservation est retirée (idempotent : même référence = même réponse ; autre référence = « deja ») ; toutes les photos du dossier sont effacées ;
 -- le dossier est retiré quand plus aucune réservation n'est active. Statuts : ok, deja, inconnu, expiree, annulee, format.

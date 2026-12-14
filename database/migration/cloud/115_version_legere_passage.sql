@@ -104,6 +104,13 @@ BEGIN
 END $$;
 
 -- Liste de l'éditeur (filtrée par état, paginée), la plus récente d'abord.
+-- Garde de rejeu (script 139, carnet des opérations) : définition remplacée par le script 139 ; rejouer ce script ensuite
+-- ne la ramène pas en arrière (marqueur : « Script 139 » dans la définition).
+DO $rejeu139$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_legere_passage_liste(text,text,integer,integer)')) LIKE '%Script 139%' THEN
+        RAISE NOTICE 'cloud_ecran_legere_passage_liste : définition plus récente (script 139) gardée';
+    ELSE
+        EXECUTE $def139$
 CREATE OR REPLACE FUNCTION cloud_ecran_legere_passage_liste(p_empreinte_jeton text, p_etat text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, id uuid, officine_id uuid, officine text, wilaya_code text, wilaya text, commune text, telephone text, creneau text, message text,
                demandee_le timestamptz, etat text, traitee_le timestamptz, traitee_par text, motif text)
@@ -120,7 +127,10 @@ BEGIN
     LEFT JOIN compte_distant cp ON cp.id = d.traitee_par
     WHERE p_etat IS NULL OR d.etat = p_etat
     ORDER BY d.demandee_le DESC, d.id OFFSET (v_page - 1) * v_taille LIMIT v_taille;
-END $$;
+END $$
+$def139$;
+    END IF;
+END $rejeu139$;
 
 -- L'éditeur marque une demande traitée. Statuts : ok, inconnue, deja_traitee, motif, puis ceux du code.
 CREATE OR REPLACE FUNCTION cloud_ecran_legere_passage_traiter(p_empreinte_jeton text, p_empreinte_code text, p_demande uuid, p_motif text) RETURNS text

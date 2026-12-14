@@ -88,6 +88,13 @@ END $$;
 -- ---- 3. Écrans du titulaire léger ----
 -- Demandes REÇUES par SON officine légère (filtre : état ; page de 10 à 100) : à traiter d'abord (échéance la plus proche), puis les
 -- plus récentes. Rien si le service « echanges » est fermé.
+-- Garde de rejeu (script 139, carnet des opérations) : définition remplacée par le script 139 ; rejouer ce script ensuite
+-- ne la ramène pas en arrière (marqueur : « Script 139 » dans la définition).
+DO $rejeu139$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_titulaire_legere_demandes(text,uuid,text,integer,integer)')) LIKE '%Script 139%' THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_legere_demandes : définition plus récente (script 139) gardée';
+    ELSE
+        EXECUTE $def139$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_legere_demandes(p_empreinte_jeton text, p_officine uuid, p_etat text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, id uuid, numero text, officine text, wilaya_code text, wilaya text, commune text, telephone text, employe text,
                patient_attend boolean, lignes jsonb, etat text, raison text, reponse jsonb, echeance timestamptz, cree_le timestamptz,
@@ -109,7 +116,10 @@ BEGIN
     WHERE d.destinataire = p_officine AND (p_etat IS NULL OR d.etat = p_etat)
     ORDER BY (d.etat = 'envoyee') DESC, CASE WHEN d.etat = 'envoyee' THEN d.echeance END, d.modifie_le DESC, d.id
     OFFSET (v_page - 1) * v_taille LIMIT v_taille;
-END $$;
+END $$
+$def139$;
+    END IF;
+END $rejeu139$;
 
 -- Répondre à une demande reçue (sans code, Q2). p_accepte : true (p_quantites : [{rang, quantite}], 0 à la quantité demandée, au moins
 -- une boîte) ou false (p_raison : clé de cloud_legere_raisons_refus ; p_autre : texte pour « autre »). Statuts : ok, refuse (pas son

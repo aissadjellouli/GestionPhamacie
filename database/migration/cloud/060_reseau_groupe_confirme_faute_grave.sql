@@ -244,6 +244,13 @@ BEGIN
 END $$;
 
 -- Éditeur : demandes pour faute grave
+-- Garde de rejeu (script 139, carnet des opérations) : définition remplacée par le script 139 ; rejouer ce script ensuite
+-- ne la ramène pas en arrière (marqueur : « Script 139 » dans la définition).
+DO $rejeu139$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_editeur_reseau_fautes(text,integer,integer)')) LIKE '%Script 139%' THEN
+        RAISE NOTICE 'cloud_ecran_editeur_reseau_fautes : définition plus récente (script 139) gardée';
+    ELSE
+        EXECUTE $def139$
 CREATE OR REPLACE FUNCTION cloud_ecran_editeur_reseau_fautes(p_empreinte_jeton text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, faute_id bigint, intitule text, demandeur text, vise text, motif_faute text, faits text, deposee_le timestamptz, statut text,
                decide_le timestamptz, decision_texte text)
@@ -258,7 +265,10 @@ BEGIN
         FROM reseau_faute_grave f JOIN reseau_entraide e ON e.id = f.entraide_id
         ORDER BY (f.statut = 'ouverte') DESC, f.deposee_le DESC
         OFFSET (v_page - 1) * v_taille LIMIT v_taille;
-END $$;
+END $$
+$def139$;
+    END IF;
+END $rejeu139$;
 
 -- Éditeur : décision. « prouvee » ouvre le vote d'expulsion (72 heures, motif « faute grave » + faits) ; « non_prouvee » refuse la demande et en
 -- informe le membre. Statuts : ok, faute (inconnue ou déjà décidée), decision, texte (5 à 300 caractères), reseau (réseau dissous, visé non

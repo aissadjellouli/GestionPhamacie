@@ -1039,6 +1039,22 @@ COMMENT ON FUNCTION cloud_purger_miroir_lot(integer) IS 'Conservation des tables
 COMMENT ON FUNCTION cloud_purger_miroir_auto(integer) IS 'Conservation des tables miroir (script 071) : purge automatique, janvier seulement, appelée par le service PurgeConservation de l''API centrale.';
 COMMENT ON FUNCTION cloud_purger_miroir_simulation() IS 'Conservation des tables miroir (script 071) : simulation, par officine et table mère ; rien n''est écrit.';
 
+-- Rejeu après le script 135 (conservation 10 ans) : les libellés « 6 ans civils » redéfinis ci-dessus redeviennent « 10 ans civils »,
+-- comme le 135 les a écrits (même transformation : texte seul, logique inchangée). Marqueur : table cloud_reglage_editeur (135).
+DO $rejeu135$
+DECLARE f regprocedure; d text;
+BEGIN
+    IF to_regclass('public.cloud_reglage_editeur') IS NULL THEN RETURN; END IF;
+    FOR f IN SELECT p.oid::regprocedure FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+             WHERE n.nspname = 'public' AND p.prokind = 'f' AND p.proname LIKE 'cloud\_%' AND p.prosrc LIKE '%6 ans civils%'
+               AND p.prosrc NOT LIKE '%résumé gardé 6 ans civils%'
+    LOOP
+        d := pg_get_functiondef(f);
+        IF d LIKE '%6 ans civils%' THEN EXECUTE replace(d, '6 ans civils', '10 ans civils'); END IF;
+    END LOOP;
+    RAISE NOTICE 'rejeu après le script 135 : libellés « 10 ans civils » gardés';
+END $rejeu135$;
+
 COMMIT;
 
 -- ---- 14. Index (CONCURRENTLY, hors transaction : la synchro n'est pas bloquée pendant la construction) ----

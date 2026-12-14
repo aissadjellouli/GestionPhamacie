@@ -33,6 +33,16 @@ INSERT INTO session_distante (empreinte_jeton, compte_id, etape, expire_le)
 SELECT j, c.id, 'ouverte', now() + interval '2 hours'
 FROM (VALUES (repeat('a6', 32), 'editeur.e106'), (repeat('b6', 32), 'titulaire.t106'), (repeat('c6', 32), 'tech.a106'), (repeat('d6', 32), 'tech.b106')) v(j, i)
 JOIN compte_distant c ON c.identifiant = v.i;
+-- Script 132 passé : un technicien n'ouvre ses écrans qu'après avoir accepté l'engagement de confidentialité (acceptation posée directement)
+DO $$ BEGIN
+    IF to_regclass('public.engagement_intervenant_acceptation') IS NOT NULL THEN
+        EXECUTE $q$INSERT INTO engagement_intervenant_acceptation (compte_id, version, societe, texte, empreinte)
+                    SELECT c.id, e.version, 'Société 106', x.t, cloud_engagement_empreinte(x.t)
+                    FROM compte_distant c JOIN engagement_intervenant_version e ON e.version = cloud_engagement_version_en_vigueur(),
+                         LATERAL (SELECT cloud_engagement_remplir(e.texte, c.nom, 'Société 106', e.version) AS t) x
+                    WHERE c.role = 'technicien' AND c.identifiant LIKE '%106'$q$;
+    END IF;
+END $$;
 INSERT INTO officine (id, libelle) VALUES ('aaaaaaaa-0000-0000-0000-000000000106', 'Essai 106 Active'), ('bbbbbbbb-0000-0000-0000-000000000106', 'Essai 106 Autre');
 INSERT INTO materiel_fournisseur (raison_sociale, mode_vente, statut) VALUES ('Fournisseur Essai 106', 'revente', 'actif');
 INSERT INTO materiel_article (type_materiel, marque, modele, fournisseur_id, prix_achat, marge_type, marge_valeur, garantie_mois, actif)

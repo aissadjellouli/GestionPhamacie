@@ -200,7 +200,12 @@ BEGIN
     ASSERT (SELECT distance_km FROM cloud_poste_reseau_zone(ca, 'defaut:national', 'T62A', NULL, 2) WHERE nom = 'Pharmacie C') >
            (SELECT distance_km FROM cloud_poste_reseau_zone(ca, 'defaut:national', 'T62A', NULL, 2) WHERE nom = 'Pharmacie B'), 'C plus loin que B';
     ASSERT (SELECT count(*) FROM information_schema.columns WHERE table_name = 'reseau_consultation' AND column_name = 'quantite') = 0, 'aucune colonne de quantité réelle';
-    ASSERT (SELECT count(*) FROM cloud_poste_reseau_zone(ca, 'defaut:national', 'T62A', NULL, 3)) = 1, '3 boîtes : seule B (C a 2 utilisables)';
+    -- Script 130 : C (2 utilisables sur 3 demandées) répond « Majorité » (au moins la moitié) ; avant le 130 : non rendue
+    ASSERT (SELECT count(*) FILTER (WHERE z.nom = 'Pharmacie B') = 1
+               AND count(*) FILTER (WHERE z.nom = 'Pharmacie C')
+                   = CASE WHEN EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'cloud_poste_reseau_zone' AND prosrc LIKE '%Script 130%') THEN 1 ELSE 0 END
+            FROM cloud_poste_reseau_zone(ca, 'defaut:national', 'T62A', NULL, 3) z),
+        '3 boîtes : B (oui) ; C a 2 utilisables (Majorité depuis le 130)';
     -- Quantité demandée au-dessus du plafond par défaut (5) : personne ne répond
     ASSERT (SELECT count(*) FROM cloud_poste_reseau_zone(ca, 'defaut:national', 'T62A', NULL, 6)) = 0, 'au-dessus du plafond : aucune réponse';
     SELECT recherche_id INTO rech FROM reseau_consultation WHERE officine_cherche = a AND resultat = 'recherche' AND quantite_demandee = 2 AND reseau = 'defaut:national' ORDER BY id LIMIT 1;

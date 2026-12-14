@@ -70,6 +70,13 @@ LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 $$;
 
 -- ---- 2. Mon journal des accès (deux rôles) ----
+-- Garde de rejeu (script 139, carnet des opérations) : définition remplacée par le script 139 ; rejouer ce script ensuite
+-- ne la ramène pas en arrière (marqueur : « Script 139 » dans la définition).
+DO $rejeu139$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_mon_journal_filtre(text,date,date,text,integer,integer)')) LIKE '%Script 139%' THEN
+        RAISE NOTICE 'cloud_ecran_mon_journal_filtre : définition plus récente (script 139) gardée';
+    ELSE
+        EXECUTE $def139$
 CREATE OR REPLACE FUNCTION cloud_ecran_mon_journal_filtre(p_empreinte_jeton text, p_du date, p_au date, p_resultat text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, id bigint, le timestamptz, evenement text, resultat text, objet text, officine_id uuid, officine text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -85,7 +92,10 @@ BEGIN
                    AND (p_au IS NULL OR (j.le AT TIME ZONE 'Africa/Algiers')::date <= p_au)
                    AND (v_resultat IS NULL OR j.resultat = v_resultat)
                  ORDER BY j.id DESC OFFSET (v_page - 1) * v_taille LIMIT v_taille;
-END $$;
+END $$
+$def139$;
+    END IF;
+END $rejeu139$;
 
 CREATE OR REPLACE FUNCTION cloud_ecran_mon_journal(p_empreinte_jeton text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, id bigint, le timestamptz, evenement text, resultat text, objet text, officine_id uuid, officine text)
@@ -94,6 +104,13 @@ LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 $$;
 
 -- ---- 3. Journal des accès d'une officine du titulaire (droit « journal_acces », comme 033) ----
+-- Garde de rejeu (script 139, carnet des opérations) : définition remplacée par le script 139 ; rejouer ce script ensuite
+-- ne la ramène pas en arrière (marqueur : « Script 139 » dans la définition).
+DO $rejeu139$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_titulaire_journal_filtre(text,uuid,date,date,integer,integer)')) LIKE '%Script 139%' THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_journal_filtre : définition plus récente (script 139) gardée';
+    ELSE
+        EXECUTE $def139$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_journal_filtre(p_empreinte_jeton text, p_officine uuid, p_du date, p_au date, p_page int, p_taille int)
 RETURNS TABLE (total bigint, id bigint, le timestamptz, acteur text, evenement text, resultat text, objet text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -112,7 +129,10 @@ BEGIN
                    AND (p_du IS NULL OR (j.le AT TIME ZONE 'Africa/Algiers')::date >= p_du)
                    AND (p_au IS NULL OR (j.le AT TIME ZONE 'Africa/Algiers')::date <= p_au)
                  ORDER BY j.id DESC OFFSET (v_page - 1) * v_taille LIMIT v_taille;
-END $$;
+END $$
+$def139$;
+    END IF;
+END $rejeu139$;
 
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_journal(p_empreinte_jeton text, p_officine uuid, p_page int, p_taille int)
 RETURNS TABLE (total bigint, id bigint, le timestamptz, acteur text, evenement text, resultat text, objet text)

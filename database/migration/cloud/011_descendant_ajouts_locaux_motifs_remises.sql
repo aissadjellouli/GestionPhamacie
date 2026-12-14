@@ -11,9 +11,16 @@
 --   * Droits inchangés (sans EXECUTE pour PUBLIC, EXECUTE pour pharma_cloud_api).
 -- =====================================================================
 
+-- Garde de rejeu (2026-12-13, lot « petits correctifs ») : définition remplacée par le script 135 (élément « reglage_editeur » publié en
+-- plus) ; rejouer ce script après 135 ne la ramène pas en arrière (marqueur : table cloud_reglage_editeur, posée par 135).
+DO $rejeu$ BEGIN
+    IF to_regclass('public.cloud_reglage_editeur') IS NOT NULL THEN
+        RAISE NOTICE 'cloud_descendants : définition plus récente (script 135) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_descendants(p_apres bigint)
 RETURNS TABLE (nom_table text, cle text, version bigint, donnees jsonb, version_max bigint)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $f$
 DECLARE v_off uuid := cloud_officine_courante(); v_max bigint; v_n bigint; v_liberee boolean; m record;
 BEGIN
     IF v_off IS NULL THEN RAISE EXCEPTION 'Officine courante non posée (app.officine_id)'; END IF;
@@ -50,6 +57,9 @@ BEGIN
     END IF;
     RETURN QUERY SELECT d.nom_table, d.cle, d.version, d.donnees, v_max FROM descendant d
                  WHERE d.officine_id = v_off AND d.version > coalesce(p_apres, 0) ORDER BY d.version;
-END $$;
+END $f$;
+$def$;
+    END IF;
+END $rejeu$;
 REVOKE EXECUTE ON FUNCTION cloud_descendants(bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION cloud_descendants(bigint) TO pharma_cloud_api;

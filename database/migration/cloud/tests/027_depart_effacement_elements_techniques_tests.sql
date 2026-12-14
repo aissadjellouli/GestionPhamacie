@@ -106,7 +106,7 @@ DO $$ BEGIN
 END $$;
 
 -- 2. Anomalies : suppression refusée hors effacement (même après le délai, même pour le propriétaire)
-UPDATE officine SET resiliee_le = now() - interval '7 years' WHERE id = 'aaaaaaaa-0000-0000-0000-000000000027';
+UPDATE officine SET resiliee_le = now() - interval '11 years' WHERE id = 'aaaaaaaa-0000-0000-0000-000000000027';   -- 11 ans : au-delà des 10 ans du script 135 (6 avant)
 SELECT set_config('app.officine_id', 'bbbbbbbb-0000-0000-0000-000000000027', true) \g /dev/null
 DO $$ BEGIN
     BEGIN DELETE FROM cloud_anomalie_integrite; RAISE EXCEPTION 'anomalie supprimée hors effacement'; EXCEPTION WHEN raise_exception THEN

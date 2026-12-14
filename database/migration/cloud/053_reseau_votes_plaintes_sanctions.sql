@@ -613,7 +613,7 @@ END $rejeu$;
 -- 90 derniers jours ; dépannages et offres : lot RS6)
 -- Garde de rejeu (scripts 058/059) : fonction réécrite par le script 055 (droit « reseaux ») ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
 DO $rejeu$ BEGIN
-    IF (EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%')) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_reseau_membres') THEN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_titulaire_reseau_membres(text,uuid,uuid)')) LIKE '%Script 139%' OR (EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%')) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_reseau_membres') THEN
         RAISE NOTICE 'cloud_ecran_titulaire_reseau_membres : définition plus récente gardée';
     ELSE
         EXECUTE $def$
@@ -814,7 +814,7 @@ END $rejeu$;
 -- Signalements de l'officine (tous réseaux) et des membres de ses réseaux d'entraide (E1 : visibles des membres, sans détail de stock)
 -- Garde de rejeu (scripts 058/059) : fonction réécrite par le script 055 (droit « reseaux ») ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
 DO $rejeu$ BEGIN
-    IF (EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%')) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_reseau_signalements') THEN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_titulaire_reseau_signalements(text,uuid)')) LIKE '%Script 139%' OR (EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%')) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_reseau_signalements') THEN
         RAISE NOTICE 'cloud_ecran_titulaire_reseau_signalements : définition plus récente gardée';
     ELSE
         EXECUTE $def$
@@ -845,7 +845,7 @@ END $rejeu$;
 -- Plaintes déposées par l'officine, et plaintes confirmées qui la visent (V2, V5)
 -- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 059 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
 DO $rejeu$ BEGIN
-    IF (to_regprocedure('public.cloud_reseau_votes_migrer_bulletins()') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_reseau_plaintes') THEN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_titulaire_reseau_plaintes(text,uuid)')) LIKE '%Script 139%' OR (to_regprocedure('public.cloud_reseau_votes_migrer_bulletins()') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_reseau_plaintes') THEN
         RAISE NOTICE 'cloud_ecran_titulaire_reseau_plaintes : définition plus récente gardée';
     ELSE
         EXECUTE $def$
@@ -950,7 +950,7 @@ END $rejeu$;
 -- ---- 6. Écrans de l'éditeur : dossiers des réseaux par défaut (a + c) ----
 -- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 059 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
 DO $rejeu$ BEGIN
-    IF (to_regprocedure('public.cloud_reseau_votes_migrer_bulletins()') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_editeur_reseau_dossiers') THEN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_editeur_reseau_dossiers(text,integer,integer)')) LIKE '%Script 139%' OR (to_regprocedure('public.cloud_reseau_votes_migrer_bulletins()') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_editeur_reseau_dossiers') THEN
         RAISE NOTICE 'cloud_ecran_editeur_reseau_dossiers : définition plus récente gardée';
     ELSE
         EXECUTE $def$

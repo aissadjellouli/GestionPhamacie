@@ -38,6 +38,9 @@ DO $$ BEGIN
                                 'cloud_ecran_vitrine_exclusions',
                                 -- Script 106 (service matériel, lot 4) : comptes techniciens actifs (id et nom), ÉDITEUR seulement, pour affecter une intervention
                                 'cloud_ecran_matinter_techniciens',
+                                -- Script 132 (engagement de confidentialité) : le technicien voit le nom de SON compte et l'empreinte SHA-256 du texte qu'il
+                                -- accepte (intégrité du texte, pas un secret) ; l'éditeur voit le nom des techniciens actifs et leur version acceptée
+                                'cloud_ecran_techengagement_etat', 'cloud_ecran_techengagement_texte', 'cloud_ecran_engagement_techniciens',
                                 -- Script 108 (service matériel, lot 5) : demandes des postes, ÉDITEUR seulement ; motif saisi par l'éditeur en classant une
                                 -- demande sans suite (3 à 300 caractères, une ligne, sans balise), vu aussi par l'officine ; aucun patient, employé ni compte
                                 'cloud_ecran_matdemande_liste',
@@ -113,8 +116,12 @@ DO $$ BEGIN
             -- Service matériel, demandes des postes (script 108) : comptées par leur propre test
             AND p.proname NOT LIKE 'cloud\_ecran\_matdemande\_%'
             AND p.proname <> 'cloud_ecran_technicien'
+            -- Engagement de confidentialité du technicien (script 132) et rappel de la nomenclature (script 133) : comptées par leurs propres tests
+            AND p.proname NOT LIKE 'cloud\_ecran\_techengagement\_%' AND p.proname <> 'cloud_ecran_engagement_techniciens' AND p.proname <> 'cloud_ecran_nomenclature_rappel'
             -- Droit sur les prix d'achat (script 107) : comptées par leur propre test
             AND p.proname NOT LIKE 'cloud\_ecran\_prixachat\_%'
+            -- Journaux avec le motif (script 139, carnet des opérations) : comptés par leur propre test
+            AND p.proname NOT IN ('cloud_ecran_mon_journal_motif', 'cloud_ecran_journal_securite_motif', 'cloud_ecran_journaliser_lecture', 'cloud_ecran_journal_canonique_v2')
             -- Listes filtrées (script 089) : comptées par leur propre test
             AND p.proname NOT LIKE 'cloud\_ecran\_%\_filtre'
             -- Référentiel des wilayas (script 090) : compté par son propre test

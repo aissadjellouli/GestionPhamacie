@@ -39,8 +39,9 @@ SELECT set_config('app.officine_id', '', true) \g /dev/null
 
 -- 1. Réglage : 6 ans par défaut, 6 minimum, surcharge par officine
 DO $$ BEGIN
-    ASSERT (SELECT conservation_depart_ans FROM cloud_parametre WHERE id = 1) = 6, 'défaut : 6 ans';
-    ASSERT cloud_conservation_depart_ans('aaaaaaaa-0000-0000-0000-000000000021') = 6, 'officine sans surcharge : 6 ans';
+    -- défaut : 6 ans, 10 ans depuis le script central 135
+    ASSERT (SELECT conservation_depart_ans FROM cloud_parametre WHERE id = 1) = CASE WHEN to_regclass('public.cloud_reglage_editeur') IS NULL THEN 6 ELSE 10 END, 'défaut : 6 ans (10 après 135)';
+    ASSERT cloud_conservation_depart_ans('aaaaaaaa-0000-0000-0000-000000000021') = CASE WHEN to_regclass('public.cloud_reglage_editeur') IS NULL THEN 6 ELSE 10 END, 'officine sans surcharge : valeur globale';
     BEGIN PERFORM cloud_regler_conservation_depart(5); RAISE EXCEPTION '5 ans accepté'; EXCEPTION WHEN raise_exception THEN
         IF SQLERRM NOT LIKE '%6 ans minimum%' THEN RAISE; END IF; END;
     BEGIN UPDATE officine SET conservation_depart_ans = 3 WHERE id = 'aaaaaaaa-0000-0000-0000-000000000021'; RAISE EXCEPTION '3 ans accepté';
@@ -94,8 +95,8 @@ SELECT set_config('cloud.effacement_officine', '', true) \g /dev/null
 SELECT set_config('cloud.lot_recu_operation', '', true) \g /dev/null
 SELECT set_config('app.officine_id', '', true) \g /dev/null
 
--- 5. Après le délai (départ reculé de 7 ans pour l'essai) : simulation, puis effacement confirmé avec procès-verbal
-UPDATE officine SET resiliee_le = now() - interval '7 years' WHERE id = 'aaaaaaaa-0000-0000-0000-000000000021';
+-- 5. Après le délai (départ reculé de 7 ans pour l'essai, 11 ans depuis le script central 135) : simulation, puis effacement confirmé
+UPDATE officine SET resiliee_le = now() - CASE WHEN to_regclass('public.cloud_reglage_editeur') IS NULL THEN interval '7 years' ELSE interval '11 years' END WHERE id = 'aaaaaaaa-0000-0000-0000-000000000021';
 DO $$
 DECLARE v jsonb;
 BEGIN

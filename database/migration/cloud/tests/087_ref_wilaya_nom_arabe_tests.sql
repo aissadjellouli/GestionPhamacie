@@ -27,7 +27,8 @@ BEGIN
     ASSERT (SELECT count(DISTINCT nom_ar) FROM ref_wilaya) = 69, 'noms arabes tous distincts';
     ASSERT NOT EXISTS (SELECT 1 FROM ref_wilaya WHERE nom_ar <> btrim(nom_ar) OR char_length(nom_ar) NOT BETWEEN 1 AND 100), 'noms propres (1 à 100 caractères, sans espace en tête ou en fin)';
     ASSERT NOT EXISTS (SELECT 1 FROM ref_wilaya WHERE nom_ar ~ '[A-Za-z]'), 'aucune lettre latine dans un nom arabe';
-    SELECT count(*) INTO n FROM ref_wilaya w JOIN ref_commune c ON c.wilaya_code = w.code AND c.nom = w.nom AND c.nom_ar = w.nom_ar WHERE w.code >= '59';
+    -- Script 135 : la wilaya 68 s'écrit « Bou Saâda » (décret 26-206), sa commune chef-lieu reste « Bou Saada » au référentiel des communes
+    SELECT count(*) INTO n FROM ref_wilaya w JOIN ref_commune c ON c.wilaya_code = w.code AND c.nom = replace(w.nom, 'Bou Saâda', 'Bou Saada') AND c.nom_ar = w.nom_ar WHERE w.code >= '59';
     ASSERT n = 11, format('59 à 69 : nom arabe de la commune chef-lieu (%s sur 11)', n);
     SELECT count(*) INTO n FROM ref_wilaya w WHERE w.code < '59' AND NOT EXISTS (SELECT 1 FROM ref_commune c WHERE c.wilaya_code = w.code AND c.nom_ar = w.nom_ar);
     ASSERT n <= 3, format('01 à 58 : %s wilaya(s) sans commune de même nom arabe (3 écarts connus : 16, 33 et 34)', n);

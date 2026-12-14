@@ -75,12 +75,21 @@ END $$;
 DO $$
 DECLARE t text; f text;
 BEGIN
-    -- Ligne du 15/03/2026 : gardée jusqu'au 31/12/2032, purgeable à partir du 01/01/2033 (jour d'Algérie)
-    ASSERT NOT (timestamptz '2026-03-15 10:00+01' < cloud_journal_conservation_limite(timestamptz '2032-12-31 23:00+01')), 'gardée le 31/12/2032';
-    ASSERT timestamptz '2026-03-15 10:00+01' < cloud_journal_conservation_limite(timestamptz '2033-01-01 00:30+01'), 'purgeable le 01/01/2033';
-    ASSERT cloud_journal_conservation_limite(timestamptz '2026-11-30 12:00+01') = timestamptz '2020-01-01 00:00+01', 'limite 2026 : 01/01/2020';
-    -- 31/12 23:30 UTC = 01/01 00:30 en Algérie : déjà l'année suivante
-    ASSERT cloud_journal_conservation_limite(timestamptz '2026-12-31 23:30+00') = timestamptz '2021-01-01 00:00+01', 'année d''Algérie';
+    -- Durée : 6 ans civils (070), 10 ans depuis le script central 135 (CPF art. 64, LF 2025)
+    IF to_regclass('public.cloud_reglage_editeur') IS NULL THEN
+        -- Ligne du 15/03/2026 : gardée jusqu'au 31/12/2032, purgeable à partir du 01/01/2033 (jour d'Algérie)
+        ASSERT NOT (timestamptz '2026-03-15 10:00+01' < cloud_journal_conservation_limite(timestamptz '2032-12-31 23:00+01')), 'gardée le 31/12/2032';
+        ASSERT timestamptz '2026-03-15 10:00+01' < cloud_journal_conservation_limite(timestamptz '2033-01-01 00:30+01'), 'purgeable le 01/01/2033';
+        ASSERT cloud_journal_conservation_limite(timestamptz '2026-11-30 12:00+01') = timestamptz '2020-01-01 00:00+01', 'limite 2026 : 01/01/2020';
+        -- 31/12 23:30 UTC = 01/01 00:30 en Algérie : déjà l'année suivante
+        ASSERT cloud_journal_conservation_limite(timestamptz '2026-12-31 23:30+00') = timestamptz '2021-01-01 00:00+01', 'année d''Algérie';
+    ELSE
+        -- Ligne du 15/03/2026 : gardée jusqu'au 31/12/2036, purgeable à partir du 01/01/2037 (jour d'Algérie)
+        ASSERT NOT (timestamptz '2026-03-15 10:00+01' < cloud_journal_conservation_limite(timestamptz '2036-12-31 23:00+01')), 'gardée le 31/12/2036';
+        ASSERT timestamptz '2026-03-15 10:00+01' < cloud_journal_conservation_limite(timestamptz '2037-01-01 00:30+01'), 'purgeable le 01/01/2037';
+        ASSERT cloud_journal_conservation_limite(timestamptz '2026-11-30 12:00+01') = timestamptz '2016-01-01 00:00+01', 'limite 2026 : 01/01/2016';
+        ASSERT cloud_journal_conservation_limite(timestamptz '2026-12-31 23:30+00') = timestamptz '2017-01-01 00:00+01', 'année d''Algérie';
+    END IF;
     ASSERT cloud_journal_purge_periode(timestamptz '2027-01-15 12:00+01') AND cloud_journal_purge_periode(timestamptz '2026-12-31 23:30+00')
        AND NOT cloud_journal_purge_periode(timestamptz '2027-02-01 00:00+01') AND NOT cloud_journal_purge_periode(timestamptz '2026-12-31 22:30+00'), 'janvier seulement';
     ASSERT cloud_journal_colonne_date('journal_vente') = 'enregistre_le' AND cloud_journal_colonne_date('journal_registre_psychotrope') = 'cree_le'

@@ -657,6 +657,13 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 $$;
 
 -- Résumé d'un dossier pour le patient (sans le code, sans la photo) ; officines rendues avec wilaya « code » ET « nom »
+-- Garde de rejeu (revue du 2026-12-14) : définition remplacée par le script central 137 (Qarib sans prix, psychotrope reconnu par sa
+-- classe) ; rejouer ce script après 137 ne la ramène pas en arrière (marqueur : « Script 137 » dans la définition).
+DO $rejeu137$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_patient_dossier_resume(uuid)')) LIKE '%Script 137%' THEN
+        RAISE NOTICE 'cloud_patient_dossier_resume : définition plus récente (script 137) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_patient_dossier_resume(p_dossier uuid) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     SELECT jsonb_build_object(
@@ -681,6 +688,9 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
             WHERE c.dossier_id = d.id AND c.etat IN ('attente_patient', 'en_confirmation') ORDER BY c.id DESC LIMIT 1))
     FROM patient_dossier d WHERE d.id = p_dossier
 $$;
+$def$;
+    END IF;
+END $rejeu137$;
 COMMENT ON FUNCTION cloud_patient_dossier_resume(uuid) IS 'Tracodex Qarib (script 091) : résumé d''un dossier remis au service patient (états, lignes, réservations avec prix de chaque officine, complément en cours) ; jamais le code, jamais la photo ; wilaya avec code et nom.';
 
 -- Effacement de toutes les photos d'un dossier : enveloppes du central vidées, ordre d'effacement à chaque officine qui a pu la recevoir, message au service patient
@@ -1108,6 +1118,13 @@ END $$;
 -- (garde du central, en plus de la bascule automatique du poste). Ce qui est disponible est mis de côté (code 1, sans mouvement de stock, prix de ce pharmacien) ;
 -- les manquants avec clé partent vers le complément (proposition 15 min) ; sans clé ou sans produit : « à voir au comptoir » (T10).
 -- Statuts : ok, format, prix, inconnu, etat, psychotrope.
+-- Garde de rejeu (revue du 2026-12-14) : définition remplacée par le script central 137 (Qarib sans prix, psychotrope reconnu par sa
+-- classe) ; rejouer ce script après 137 ne la ramène pas en arrière (marqueur : « Script 137 » dans la définition).
+DO $rejeu137$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_poste_patient_designer_lignes(text,uuid,jsonb,bigint)')) LIKE '%Script 137%' THEN
+        RAISE NOTICE 'cloud_poste_patient_designer_lignes : définition plus récente (script 137) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_patient_designer_lignes(p_certificat text, p_dossier uuid, p_lignes jsonb, p_employe bigint)
 RETURNS TABLE (statut text, etat_dossier text, nb_disponibles integer, nb_manquants integer, nb_a_voir_comptoir integer)
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -1205,6 +1222,9 @@ BEGIN
     PERFORM cloud_patient_relais_noter(p_dossier, d.pseudonyme, 'dossier', cloud_patient_dossier_resume(p_dossier));
     RETURN QUERY SELECT 'ok'::text, v_dossier_etat, v_nb_disp, v_nb_man, v_nb_vc;
 END $$;
+$def$;
+    END IF;
+END $rejeu137$;
 
 -- Signalement par un pharmacien (T13, D11) : compte SUSPENDU partout immédiatement, ordonnance annulée partout, photos effacées ; l'éditeur tranche.
 -- Statuts : ok, format, inconnu, deja (un signalement ouvert existe déjà pour ce dossier).
@@ -1454,6 +1474,13 @@ END $$;
 
 -- Signalements à décider (état : ouvert, confirme, infirme ou vide = tous), paginés. Rend le commentaire du pharmacien (l'éditeur le lit : l'interface
 -- avertit « ne recopiez pas l'ordonnance ») ; jamais le pseudonyme, jamais un produit.
+-- Garde de rejeu (script 139, carnet des opérations) : définition remplacée par le script 139 ; rejouer ce script ensuite
+-- ne la ramène pas en arrière (marqueur : « Script 139 » dans la définition).
+DO $rejeu139$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_patient_signalements(text,text,integer,integer)')) LIKE '%Script 139%' THEN
+        RAISE NOTICE 'cloud_ecran_patient_signalements : définition plus récente (script 139) gardée';
+    ELSE
+        EXECUTE $def139$
 CREATE OR REPLACE FUNCTION cloud_ecran_patient_signalements(p_empreinte_jeton text, p_etat text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, signalement_id bigint, signale_le timestamptz, officine_nom text, wilaya_code text, wilaya_nom text, motif_signalement text,
                commentaire_pharmacien text, etat text, decision_le timestamptz, decision_texte text, signalements_infirmes bigint)
@@ -1469,7 +1496,10 @@ BEGIN
         FROM patient_signalement s JOIN officine f ON f.id = s.officine_id LEFT JOIN reseau_officine o ON o.officine_id = s.officine_id LEFT JOIN ref_wilaya w ON w.code = o.wilaya_code
         WHERE nullif(p_etat, '') IS NULL OR s.etat = p_etat
         ORDER BY (s.etat = 'ouvert') DESC, s.signale_le DESC, s.id DESC OFFSET (v_page - 1) * v_taille LIMIT v_taille;
-END $$;
+END $$
+$def139$;
+    END IF;
+END $rejeu139$;
 
 -- Décision de l'éditeur sur un signalement ouvert (T13). Statuts : ok, format, inconnu, deja (déjà décidé), puis ceux du code.
 --   confirme : blocage du compte (et du numéro, par le service patient) pour la durée du réglage (2 ans) ; recours possible.
@@ -1509,6 +1539,13 @@ BEGIN
 END $$;
 
 -- Recours à trancher, paginés (état : ouvert, accepte, rejete ou vide). Le texte du patient (500 caractères, pas d'ordonnance) est rendu à l'éditeur seul.
+-- Garde de rejeu (script 139, carnet des opérations) : définition remplacée par le script 139 ; rejouer ce script ensuite
+-- ne la ramène pas en arrière (marqueur : « Script 139 » dans la définition).
+DO $rejeu139$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_patient_recours(text,text,integer,integer)')) LIKE '%Script 139%' THEN
+        RAISE NOTICE 'cloud_ecran_patient_recours : définition plus récente (script 139) gardée';
+    ELSE
+        EXECUTE $def139$
 CREATE OR REPLACE FUNCTION cloud_ecran_patient_recours(p_empreinte_jeton text, p_etat text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, recours_id bigint, depose_le timestamptz, echeance timestamptz, type_sanction text, texte_patient text, etat text, reponse text, decide_le timestamptz)
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -1521,7 +1558,10 @@ BEGIN
         FROM patient_recours r JOIN patient_sanction s ON s.id = r.sanction_id
         WHERE nullif(p_etat, '') IS NULL OR r.etat = p_etat
         ORDER BY (r.etat = 'ouvert') DESC, r.echeance, r.id OFFSET (v_page - 1) * v_taille LIMIT v_taille;
-END $$;
+END $$
+$def139$;
+    END IF;
+END $rejeu139$;
 
 -- Décision sur un recours (Q4) : réponse motivée rendue au patient. Statuts : ok, format, inconnu, deja, puis ceux du code.
 --   accepte : la sanction est levée (compte rétabli) ; pour une clôture, les refus comptés sont effacés.
@@ -1556,6 +1596,13 @@ BEGIN
 END $$;
 
 -- Sanctions en cours (blocages, suspensions, clôtures) : types et dates SEULEMENT, jamais le pseudonyme ; rappel et dernier avertissement comptés à part
+-- Garde de rejeu (script 139, carnet des opérations) : définition remplacée par le script 139 ; rejouer ce script ensuite
+-- ne la ramène pas en arrière (marqueur : « Script 139 » dans la définition).
+DO $rejeu139$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_patient_sanctions(text,text,integer,integer)')) LIKE '%Script 139%' THEN
+        RAISE NOTICE 'cloud_ecran_patient_sanctions : définition plus récente (script 139) gardée';
+    ELSE
+        EXECUTE $def139$
 CREATE OR REPLACE FUNCTION cloud_ecran_patient_sanctions(p_empreinte_jeton text, p_type text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, sanction_id bigint, type_sanction text, debut timestamptz, fin timestamptz, levee_le timestamptz, recours_etat text)
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -1568,7 +1615,10 @@ BEGIN
         FROM patient_sanction s LEFT JOIN patient_recours r ON r.sanction_id = s.id
         WHERE (nullif(p_type, '') IS NULL AND s.type IN ('cloture', 'suspension_signalement', 'blocage_signalement')) OR s.type = p_type
         ORDER BY (s.levee_le IS NULL AND (s.fin IS NULL OR s.fin > now())) DESC, s.debut DESC, s.id DESC OFFSET (v_page - 1) * v_taille LIMIT v_taille;
-END $$;
+END $$
+$def139$;
+    END IF;
+END $rejeu139$;
 
 -- Journal du relais : nombres par type et par état (jamais le contenu des messages)
 CREATE OR REPLACE FUNCTION cloud_ecran_patient_relais(p_empreinte_jeton text)

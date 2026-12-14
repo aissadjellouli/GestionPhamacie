@@ -280,6 +280,13 @@ BEGIN
 END $$;
 
 -- Liste des demandes (filtres : texte sur le nom ou l'agrément, état, formule, wilaya ; page de 10 à 100)
+-- Garde de rejeu (script 139, carnet des opérations) : définition remplacée par le script 139 ; rejouer ce script ensuite
+-- ne la ramène pas en arrière (marqueur : « Script 139 » dans la définition).
+DO $rejeu139$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_legere_demande_liste(text,text,text,text,text,integer,integer)')) LIKE '%Script 139%' THEN
+        RAISE NOTICE 'cloud_ecran_legere_demande_liste : définition plus récente (script 139) gardée';
+    ELSE
+        EXECUTE $def139$
 CREATE OR REPLACE FUNCTION cloud_ecran_legere_demande_liste(p_empreinte_jeton text, p_texte text, p_etat text, p_formule text, p_wilaya text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, id uuid, formule text, officine text, agrement text, wilaya_code text, wilaya text, commune text, etat text, recue_le timestamptz,
                piece boolean)
@@ -296,7 +303,10 @@ BEGIN
     WHERE (v_texte IS NULL OR strpos(lower(d.officine_nom), lower(v_texte)) > 0 OR strpos(lower(d.agrement), lower(v_texte)) > 0)
       AND (p_etat IS NULL OR d.etat = p_etat) AND (p_formule IS NULL OR d.formule = p_formule) AND (p_wilaya IS NULL OR d.wilaya_code = p_wilaya)
     ORDER BY d.recue_le DESC, d.id OFFSET (v_page - 1) * v_taille LIMIT v_taille;
-END $$;
+END $$
+$def139$;
+    END IF;
+END $rejeu139$;
 
 -- Fiche d'une demande (sans la pièce) : champs saisis par le demandeur, pour la vérification et la création pré-remplie. Lecture notée.
 CREATE OR REPLACE FUNCTION cloud_ecran_legere_demande_fiche(p_empreinte_jeton text, p_demande uuid)

@@ -82,6 +82,10 @@
     Chemin du script 166b (défaut : 06_166b_droit_promotion_base.sql du dossier init de la livraison (database\init\officine), sinon celui du dépôt). Lancé en fin de rejeu avec le superutilisateur (droit de promouvoir la base : promotion automatique du 2e serveur).
 .PARAMETER SansDroitPromotion
     Ne lance pas 166b : sans ce droit, aucune promotion automatique du 2e serveur (alerte « promotion manuelle nécessaire »).
+.PARAMETER Script245b
+    Chemin du script 245b (défaut : 07_245b_connexions_visibles_sonde.sql du dossier init de la livraison (database\init\officine), sinon celui du dépôt). Lancé en fin de rejeu avec le superutilisateur, jamais avec pharma_app (fonction de visibilité des connexions pour la sonde de sécurité de la base).
+.PARAMETER SansVisibiliteConnexions
+    Ne lance pas 245b : sans lui, le relevé de sécurité de la base ne voit que les sessions du compte de l'API et l'écran Sécurité de la base en avertit le titulaire.
 .PARAMETER Script111b
     Chemin du script 111b (défaut : 04_111b_roles_integrite.sql du dossier init de la livraison (database\init\officine), sinon celui du dépôt).
 
@@ -122,6 +126,8 @@ param(
     [switch]$SansDroitIdentifiantBase,
     [string]$Script166b = "",
     [switch]$SansDroitPromotion,
+    [string]$Script245b = "",
+    [switch]$SansVisibiliteConnexions,
     [string]$PgBin = "",
     [string]$DossierDepot = ""
 )

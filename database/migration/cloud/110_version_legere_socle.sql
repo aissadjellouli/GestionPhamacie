@@ -239,6 +239,13 @@ BEGIN
 END $$;
 
 -- Liste des officines légères (filtres : texte sur le nom ou l'agrément, état, wilaya ; page de 10 à 100)
+-- Garde de rejeu (script 139, carnet des opérations) : définition remplacée par le script 139 ; rejouer ce script ensuite
+-- ne la ramène pas en arrière (marqueur : « Script 139 » dans la définition).
+DO $rejeu139$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_legere_liste(text,text,text,text,integer,integer)')) LIKE '%Script 139%' THEN
+        RAISE NOTICE 'cloud_ecran_legere_liste : définition plus récente (script 139) gardée';
+    ELSE
+        EXECUTE $def139$
 CREATE OR REPLACE FUNCTION cloud_ecran_legere_liste(p_empreinte_jeton text, p_texte text, p_etat text, p_wilaya text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, id uuid, nom text, agrement text, wilaya_code text, wilaya text, commune text, etat text, titulaire text,
                services_ouverts bigint, cree_le timestamptz)
@@ -264,9 +271,19 @@ BEGIN
             WHERE so.officine_id = f.id AND so.ouvert AND s.ouvert),
            f.cree_le
     FROM f ORDER BY f.nom, f.id OFFSET (v_page - 1) * v_taille LIMIT v_taille;
-END $$;
+END $$
+$def139$;
+    END IF;
+END $rejeu139$;
 
 -- Fiche d'une officine légère (éditeur)
+-- Garde de rejeu (script 139, carnet des opérations) : définition remplacée par le script 139 ; rejouer ce script ensuite
+-- ne la ramène pas en arrière (marqueur : « Script 139 » dans la définition).
+DO $rejeu139$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_legere_fiche(text,uuid)')) LIKE '%Script 139%' THEN
+        RAISE NOTICE 'cloud_ecran_legere_fiche : définition plus récente (script 139) gardée';
+    ELSE
+        EXECUTE $def139$
 CREATE OR REPLACE FUNCTION cloud_ecran_legere_fiche(p_empreinte_jeton text, p_officine uuid)
 RETURNS TABLE (id uuid, nom text, adresse text, telephone text, wilaya_code text, wilaya text, commune_id integer, commune text, agrement text,
                etat text, etat_motif text, etat_le timestamptz, verifie_le timestamptz, verifie_par text, cree_le timestamptz, modifie_le timestamptz,
@@ -285,7 +302,10 @@ BEGIN
     LEFT JOIN LATERAL (SELECT cd.* FROM compte_officine x JOIN compte_distant cd ON cd.id = x.compte_id
                        WHERE x.officine_id = o.id AND x.retire_le IS NULL LIMIT 1) t ON true
     WHERE o.id = p_officine AND o.type = 'legere';
-END $$;
+END $$
+$def139$;
+    END IF;
+END $rejeu139$;
 
 -- Modifier la fiche (éditeur seul). Anciennes valeurs gardées au journal de sécurité. Statuts : ok, inconnue, resiliee, motif, nom, adresse,
 -- telephone, wilaya, commune, inchange (rien de changé : aucun code consommé), statuts du code.

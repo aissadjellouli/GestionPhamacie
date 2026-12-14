@@ -78,9 +78,10 @@ BEGIN
     IF (SELECT count(*) FROM reseau_journal_niveau) <> 8 OR EXISTS (SELECT 1 FROM reseau_journal_niveau n
         WHERE (n.id, n.code, n.cercle) NOT IN ((1, 'groupe', 'groupe'), (2, 'entraide', 'sous_reseaux'), (3, 'commune', 'zone'), (4, 'daira', 'zone'),
                                               (5, 'wilaya', 'zone'), (6, 'region', 'zone'), (7, 'national', 'zone'), (8, 'cascade', 'zone')))
-       OR (SELECT count(*) FROM reseau_journal_resultat) <> 9 OR EXISTS (SELECT 1 FROM reseau_journal_resultat r
+       OR (SELECT count(*) FROM reseau_journal_resultat) NOT IN (9, 10) OR EXISTS (SELECT 1 FROM reseau_journal_resultat r
         WHERE (r.id, r.code) NOT IN ((1, 'quantite'), (2, 'disponible'), (3, 'indisponible'), (4, 'limite'), (5, 'plafond'), (6, 'exclu'),
-                                     (7, 'recherche'), (8, 'rafale'), (9, 'essais'))) THEN
+                                     (7, 'recherche'), (8, 'rafale'), (9, 'essais'), (10, 'majorite'))) THEN
+        -- (10, 'majorite') : ajoutée par le script 130 (rejeu de ce script après le 130)
         RAISE EXCEPTION 'Tables de référence du journal modifiées à la main : rien n''a été modifié.';
     END IF;
 END $controle$;
@@ -213,6 +214,12 @@ LANGUAGE sql IMMUTABLE AS $$
 $$;
 
 -- Réponse en texte → identifiant
+-- Garde de rejeu (script 130) : fonction redéfinie par le script 130 (réponse « majorite ») ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_reseau_journal_resultat' AND prosrc LIKE '%Script 130%') THEN
+        RAISE NOTICE 'cloud_reseau_journal_resultat : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_journal_resultat(p_code text) RETURNS smallint
 LANGUAGE plpgsql IMMUTABLE AS $$
 BEGIN
@@ -220,6 +227,9 @@ BEGIN
                        WHEN 'exclu' THEN 6 WHEN 'recherche' THEN 7 WHEN 'rafale' THEN 8 WHEN 'essais' THEN 9
                        ELSE cloud_reseau_journal_refus('réponse non reconnue : ' || coalesce(p_code, 'vide')) END;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 CREATE OR REPLACE FUNCTION cloud_reseau_journal_refus(p_message text) RETURNS smallint
 LANGUAGE plpgsql IMMUTABLE AS $$
 BEGIN
@@ -290,6 +300,12 @@ BEGIN
 END $$;
 
 -- Résumé d'un jour (une seule fois) ; rend le nombre de lignes du détail de ce jour
+-- Garde de rejeu (script 130) : fonction redéfinie par le script 130 (réponse « majorite ») ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_reseau_journal_resumer' AND prosrc LIKE '%Script 130%') THEN
+        RAISE NOTICE 'cloud_reseau_journal_resumer : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_journal_resumer(p_jour date) RETURNS bigint
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE v_de timestamptz := p_jour::timestamp AT TIME ZONE 'Africa/Algiers';
@@ -320,6 +336,9 @@ BEGIN
     INSERT INTO reseau_journal_jour_resume (jour, lignes) VALUES (p_jour, n);
     RETURN n;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 6. Entretien quotidien (service d'arrière-plan de l'API centrale, au démarrage puis toutes les 24 h) ----
 -- Rangement de la partition par défaut, partitions des 7 prochains jours, résumé des jours terminés (depuis une heure au moins), suppression
@@ -593,6 +612,12 @@ END $rejeu$;
 -- Consultations du jour d'une officine qui cherche, par officine consultée : clé « <officine>|<cercle> » (limite d'une officine sur tout
 -- son cercle) et « <officine>|<réseau> » (limite propre à un réseau) ; lues UNE fois par recherche au lieu d'une requête par officine.
 -- Seules les réponses qui lisent le stock comptent (quantite, disponible, indisponible), comme avant le 069.
+-- Garde de rejeu (script 130) : fonction redéfinie par le script 130 (réponse « majorite ») ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_reseau_journal_lus_du_jour' AND prosrc LIKE '%Script 130%') THEN
+        RAISE NOTICE 'cloud_reseau_journal_lus_du_jour : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_journal_lus_du_jour(p_cherche uuid, p_debut timestamptz) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     -- Une lecture des lignes du jour (index officine_cherche, le), regroupées d'abord ; les clés ne sont formées que pour les groupes
@@ -608,6 +633,9 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
         SELECT g.officine_consultee::text || '|' || cloud_reseau_journal_reseau(g.niveau, g.entraide), g.n
         FROM g WHERE g.niveau NOT IN (1, 8)) x
 $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 10. Recherche dans le groupe (062) : journal dans le détail, une instruction ----
 -- Garde de rejeu (script 076) : fonction redéfinie par le script 076 (appartenance au réseau seule) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.

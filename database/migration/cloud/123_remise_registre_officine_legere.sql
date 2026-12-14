@@ -174,7 +174,7 @@ END $$;
 -- Garde de rejeu (2026-12-11) : définition remplacée par le script 124 (règlements et échanges hors demande) ; rejouer ce script
 -- après 124 ne la ramène pas en arrière.
 DO $rejeu$ BEGIN
-    IF (SELECT p.prosrc FROM pg_proc p WHERE p.oid = to_regprocedure('public.cloud_ecran_titulaire_legere_echanges(text,uuid,uuid,text,date,date,integer,integer)')) LIKE '%reglement_legere%' THEN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_titulaire_legere_echanges(text,uuid,uuid,text,date,date,integer,integer)')) LIKE '%Script 139%' OR (SELECT p.prosrc FROM pg_proc p WHERE p.oid = to_regprocedure('public.cloud_ecran_titulaire_legere_echanges(text,uuid,uuid,text,date,date,integer,integer)')) LIKE '%reglement_legere%' THEN
         RAISE NOTICE 'cloud_ecran_titulaire_legere_echanges : définition plus récente (script 124) gardée';
     ELSE
         EXECUTE $def$
@@ -212,6 +212,13 @@ END $rejeu$;
 
 -- Un échange (page imprimable, Q8) : les deux officines (la légère : nom, adresse, commune, wilaya, téléphone, n° d'agrément ; le confrère :
 -- nom, commune, wilaya, téléphone), lignes, valeur, état. Rien si l'échange n'est pas de SON officine.
+-- Garde de rejeu (script 139, carnet des opérations) : définition remplacée par le script 139 ; rejouer ce script ensuite
+-- ne la ramène pas en arrière (marqueur : « Script 139 » dans la définition).
+DO $rejeu139$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_titulaire_legere_echange(text,uuid,uuid)')) LIKE '%Script 139%' THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_legere_echange : définition plus récente (script 139) gardée';
+    ELSE
+        EXECUTE $def139$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_legere_echange(p_empreinte_jeton text, p_officine uuid, p_echange uuid)
 RETURNS TABLE (id uuid, echange_le timestamptz, sens text, demande_numero text, lignes jsonb, valeur numeric, etat text, conteste_raison text,
                legere_nom text, legere_adresse text, legere_commune text, legere_wilaya_code text, legere_wilaya text, legere_telephone text,
@@ -235,14 +242,17 @@ BEGIN
     LEFT JOIN reseau_officine o ON o.officine_id = e.confrere
     LEFT JOIN ref_wilaya w ON w.code = o.wilaya_code
     WHERE e.id = p_echange AND e.legere = p_officine;
-END $$;
+END $$
+$def139$;
+    END IF;
+END $rejeu139$;
 
 -- Balance par confrère (période du/au en jours d'Algérie ; page de 10 à 100) : donné, reçu et contesté sur la période ; solde à la fin
 -- de la période (échanges valides depuis le début). Confrères avec au moins un échange, solde le plus grand (en valeur absolue) d'abord.
 -- Garde de rejeu (2026-12-11) : définition remplacée par le script 124 (règlements et échanges hors demande) ; rejouer ce script
 -- après 124 ne la ramène pas en arrière.
 DO $rejeu$ BEGIN
-    IF (SELECT p.prosrc FROM pg_proc p WHERE p.oid = to_regprocedure('public.cloud_ecran_titulaire_legere_balance(text,uuid,date,date,integer,integer)')) LIKE '%reglement_legere%' THEN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_titulaire_legere_balance(text,uuid,date,date,integer,integer)')) LIKE '%Script 139%' OR (SELECT p.prosrc FROM pg_proc p WHERE p.oid = to_regprocedure('public.cloud_ecran_titulaire_legere_balance(text,uuid,date,date,integer,integer)')) LIKE '%reglement_legere%' THEN
         RAISE NOTICE 'cloud_ecran_titulaire_legere_balance : définition plus récente (script 124) gardée';
     ELSE
         EXECUTE $def$

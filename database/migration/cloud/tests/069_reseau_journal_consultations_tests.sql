@@ -52,7 +52,8 @@ BEGIN
     -- Références
     ASSERT (SELECT string_agg(id || ':' || code || ':' || cercle, ',' ORDER BY id) FROM reseau_journal_niveau)
            = '1:groupe:groupe,2:entraide:sous_reseaux,3:commune:zone,4:daira:zone,5:wilaya:zone,6:region:zone,7:national:zone,8:cascade:zone', 'niveaux';
-    ASSERT (SELECT string_agg(code, ',' ORDER BY id) FROM reseau_journal_resultat) = 'quantite,disponible,indisponible,limite,plafond,exclu,recherche,rafale,essais', 'réponses';
+    ASSERT (SELECT string_agg(code, ',' ORDER BY id) FROM reseau_journal_resultat) IN ('quantite,disponible,indisponible,limite,plafond,exclu,recherche,rafale,essais',
+              'quantite,disponible,indisponible,limite,plafond,exclu,recherche,rafale,essais,majorite'), 'réponses (majorite : script 130)';
     -- Détection : déclencheur PAR INSTRUCTION avec table de transition, sur le détail
     ASSERT (SELECT (t.tgtype & 1) = 0 AND t.tgnewtable = 'nouvelles' FROM pg_trigger t
             WHERE t.tgrelid = 'reseau_consultation_detail'::regclass AND t.tgname = 'trg_reseau_consultation_detecter'), 'détection par instruction sur le détail';

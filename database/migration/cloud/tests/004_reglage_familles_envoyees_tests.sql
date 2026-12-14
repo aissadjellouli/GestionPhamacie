@@ -114,7 +114,8 @@ END $$;
 DO $$
 DECLARE n bigint; r record;
 BEGIN
-    ASSERT (SELECT conservation_lots_ans = 6 AND NOT purge_lots_active FROM cloud_parametre WHERE id = 1), 'défauts : 6 ans, effacement désactivé';
+    -- défaut : 6 ans, 10 ans depuis le script central 135
+    ASSERT (SELECT conservation_lots_ans = CASE WHEN to_regclass('public.cloud_reglage_editeur') IS NULL THEN 6 ELSE 10 END AND NOT purge_lots_active FROM cloud_parametre WHERE id = 1), 'défauts : 6 ans (10 après 135), effacement désactivé';
     BEGIN
         PERFORM cloud_regler_conservation(5);
         RAISE EXCEPTION '5 ans acceptés';

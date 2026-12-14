@@ -27,7 +27,7 @@
 -- Réexécutable : rien n'est dupliqué ni écrasé (ON CONFLICT / NOT EXISTS).
 -- La nomenclature nationale s'importe ensuite dans Administration › Nomenclature
 -- (fichier database/data/NOMENCLATURE NATIONALE - VERSION ….xlsx).
--- Valeurs identiques à celles posées par les scripts 001 à 237 (237 : aucune valeur de référentiel, classement sync_table de legere_reprise et legere_historique (jamais), aucune reprise ; 236 : aucune valeur de référentiel, classement sync_table de legere_mouvement (jamais), aucun mouvement ; 235 : aucune valeur de référentiel, colonnes de mise en relation d'une fiche confrère avec une officine légère, aucune relation ; 234 : aucune valeur de référentiel, classement sync_table « jamais » de vente_instance_boite et ligne_inventaire_mouvement ; 233 : droit caisse.ancienne_ordonnance (titulaire et pharmacien assistant), réglages de la délivrance sur une ancienne ordonnance (une ligne : 12 mois au plus, sans maximum de délivrances), classement sync_table de parametre_ancienne_ordonnance, delivrance_ancienne_ordonnance et delivrance_ancienne_ordonnance_ligne (jamais), aucune délivrance ; 232 : classement sync_table de reste_ordonnance_remise (jamais), aucune remise, réglage « tiers payant sur un reste d'ordonnance » désactivé (défaut de colonne de parametre_instance) ; 231 : classement sync_table de reste_ordonnance et reste_ordonnance_delivrance (jamais), aucun reste ; 230 : réglages de l'inventaire à plusieurs employés (une ligne : plusieurs employés par produit, rayons conseillés), classement sync_table de parametre_inventaire_equipe, ligne_inventaire_compte, inventaire_reservation et campagne_rayon_employe (jamais), aucun compte ni rayon attribué ; 229 : droit caisse.vente_instance (titulaire et pharmacien assistant), réglages de la vente en instance d'ordonnance (une ligne : 1 instance ouverte et 5 000 DA par patient, 30 jours au plus, tiers payant avant l'ordonnance désactivé), classement sync_table de parametre_instance, vente_instance et vente_instance_ligne (jamais), aucune instance ; 228 : périmètre réseau de sync_table, 9 tables ; 226, 227 : aucune donnée ; 225 : curseur de relève confrere_releve (une ligne), classement sync_table de demande_confrere_recue et confrere_releve (jamais), liste « refus_demande_confrere » et ses six raisons (plus en stock, stock réservé…), aucune demande ; 224 : aucune donnée de référence ajoutée, nombre de ventes en attente par poste réglable : défaut de colonne de parametre_caisse 50 ; 223 : motif de mise en attente « Demandé à un confrère » (liste attente, ordre 15), liste « demande_malgre_stock » et ses dix raisons (produit introuvable, produit réservé…), classement sync_table de demande_confrere et demande_confrere_ligne (jamais), réglage « arrivée d'un produit demandé » au choix du vendeur (défaut de colonne de parametre_echange), aucune demande ni règlement en espèces ; 222 : droit stock.echanger (titulaire et pharmacien assistant), réglages des échanges entre officines (une ligne, psychotropes non échangeables) et grossiste technique inactif « Échanges entre officines », classement sync_table de confrere, parametre_echange, echange_officine, echange_ligne et echange_reglement (jamais), aucun confrère ni échange ; 221 : aucune donnée de référence ajoutée, raison du refus Tracodex Qarib gardée avec la retenue de l'ordonnance (colonnes de patient_ordonnance_locale, table déjà classée « jamais ») ; 220 : classement sync_table de vente_duree (durées de service à la caisse), jamais synchronisée ; 219 : droit patients.historique (historique des achats d'un patient), sensible, donné au titulaire seul ; 217 : classement sync_table de patient_qarib_evenement et patient_qarib_sel (jamais), aucune ligne dans les tables (le sel local des empreintes est créé à la première utilisation) ; 216 : table patient_refus_reception_locale classée « jamais » dans sync_table ; 215 : table patient_stock_reserve classée « jamais » dans sync_table ; 214 : droit patients.retirer donné aussi au vendeur et au stagiaire, libellé du droit complété, aucune autre donnée ; 213 réservé aux promotions Tracodex Qarib, pas encore passé ; 212 : droits patients.consulter, patients.juger, patients.signaler, patients.completer, patients.retirer et patients.activer (titulaire et pharmacien assistant), classement sync_table de patient_reglage et patient_cle (montantes) et de patient_ordonnance_locale, patient_ordonnance_ouverture et patient_retrait_local (jamais), aucune ligne dans les tables ; 211 : nom arabe des 69 wilayas (colonne wilaya.nom_ar, posée seulement si vide ; sources et « À VÉRIFIER » dans le script) ; 210 : colonne registre_psychotrope.valideur_id (valideur d'une délivrance sans copie d'ordonnance), envoyée au central, aucune donnée ; 209 : classement sync_table de vitrine_diffusion_locale (jamais), aucune ligne ; 208 : espace en tête du nom arabe de la commune 1384 retiré, ligne de la commune corrigée ci-dessous ; 207 : droit vitrine.regler (titulaire), classement sync_table de vitrine_publication, vitrine_horaire (clé jour, plage) et vitrine_exception (note exclue) (montantes), aucune fiche, aucun horaire, aucun accord ; 206 : classement sync_table de chifa_officine_lecture, chifa_officine_facture et chifa_officine_ligne (jamais), aucune facture ; 205 : 2 434 codes CNAS fabriqués en Algérie absents des factures étudiées passés « à valider », liste figée, section en fin de fichier ; 204 : liste des 7 612 médicaments de la CNAS (nomenclature_cnas) et indicateurs de majoration de départ, section en fin de fichier ; 203 : types de majoration « 20 % produit local », « 10 % », « Aucune » (indispensables), « Garde » désactivée une fois, classement sync_table de nomenclature_cnas (jamais), FAE de 5 DA par défaut de colonne de parametre_caisse ; 202 : liste de motifs « reseau_malgre_equivalent » et ses cinq motifs, droit caisse.chercher_malgre_equivalent (titulaire et pharmacien assistant), aucun autre référentiel ; 194 à 200 : aucune donnée de référence ajoutée ; 201 : colonne cle_idempotence de paiement exclue de l'envoi au central (sync_table.colonnes_exclues) ; 192 : classement sync_table de reseau_exception (montante, clé reseau), aucune exception ; 191 : réglages de départ des commandes saisonnières, huit saisons ; 193 : aucune donnée de référence ajoutée, l'horizon de 30 jours est la valeur par défaut de la ligne de parametre_saison et le sujet de notification « commandes_gardes » n'a aucun destinataire sur une base neuve ; 191 : réglages de départ des commandes saisonnières (une ligne), huit saisons proposées dont trois actives (Ramadan, été, hiver) et classement sync_table des quatre tables (jamais), aucun coefficient par famille ; 186 : classement sync_table de jeton_revoque (jamais) ; 189 : classement sync_table de bascule_rapport (jamais) ; 190 : classement sync_table de rapport_reprise (jamais) et inscription du journal chaîné des rapports de reprise dans chaine_integrite, aucun rapport ; 184 : orthographe des wilayas 65 et 68 alignée sur le JO ; 183 : fonctions des référentiels proposés par le central, aucune donnée ; 182 : position du centre de chaque commune (GeoNames) ; 181 : coordonnées GPS retirées de pharmacie ; 180 : régions, daïras et communes (référentiel classé « jamais ») ; 179 : droit reseau.consulter ; 178 : droit reseau.regler, classement sync_table de reseau_adhesion (montante, clé cercle) et ses trois cercles inactifs ; 177 : aucune valeur de référentiel, heure de reprise des ventes en attente ; 176 : aucune valeur de référentiel, colonnes de réservation des ventes en attente reprises ; 175 : aucune valeur de référentiel, la remise sur un médicament compte de nouveau au contrôle interne ; 174 : réglage parametre_postes en mode « exige » (défaut du schéma, posé par INSERT … DEFAULT VALUES), preuve des postes toujours exigée ; 173 : aucune valeur de référentiel, une remise de 0 DA ne compte plus au contrôle interne ; 172 : classement sync_table de activation_offre (jamais), aucune activation : offre de base ; 171 : liste des taux de TVA (0 % « Exonéré », 19 % « Taux normal »), taux par défaut Médicament 0 % et Parapharmacie 19 %, classement sync_table de taux_tva et taux_tva_categorie (jamais) ; 170 : classement sync_table de remboursement_anticipe_pret (montante) ; 169 : aucune valeur de référentiel, contenance des produits remplie depuis la nomenclature (contenant seul, pilulier) ; 168 : aucune valeur de référentiel, réception en attente abandonnée par un autre employé au contrôle interne ; 167 : réglage parametre_postes (une ligne, défauts du schéma) et classement sync_table de poste_autorise et parametre_postes (jamais) ; 166 : classement sync_table de bascule_decision (jamais) ; 165 : classement sync_table de presence_poste (jamais) ; 164 : classement sync_table de bascule_promotion et bascule_saut (jamais) ; 163 : classement sync_table de serveur_ecarte (jamais) ; 162 : déconnexion après inactivité : défaut de colonne 15 minutes, posé par INSERT … DEFAULT VALUES ; 161 : aucune valeur de référentiel, index des clés étrangères ; 160 : aucune valeur de référentiel, message du titulaire à distance affiché sur les postes ; 159 : aucune valeur de référentiel, retour d'une vente régularisée « rendu au patient » ; 158 : aucune valeur de référentiel, retour d'une vente régularisée à la charge du patient et dettes du patient ; 157 : aucune valeur de référentiel, rapprochement d'un volet après un retour ; 156 : aucune valeur de référentiel, réglage des tâches laissées au poste : défaut de colonne « chiffre », posé par INSERT … DEFAULT VALUES ; 155 : aucune valeur de référentiel, retour partiel en tiers payant ; 154 : catégorie « parapharmacie » « Parapharmacie (à préciser) » ; 153 : règle d'alerte « traitement_en_cours » ; valeurs de départ
+-- Valeurs identiques à celles posées par les scripts 001 à 253 (253 : référentiel des destinataires du carnet des opérations (journal_destinataire, 6 destinataires) et règles de déduction (journal_destinataire_regle, 18 règles), 5 règles de motif ajoutées (liste des patients en crédit, ticket et facture nominatifs, recherche de médecins, scan d'ordonnance), droit protection.donnees (sensible, titulaire seul), classement sync_table de journal_destinataire, journal_destinataire_regle, violation_donnees et violation_donnees_suivi (jamais), aucune violation ; 252 : référentiel des motifs du carnet des opérations (journal_motif, 18 motifs) et règles de déduction (journal_motif_regle), réglage parametre_carnet (chaînage du journal des actions depuis la ligne 0), classement sync_table de journal_motif, journal_motif_regle, parametre_carnet et journal_audit_chaine (jamais) et colonnes motif_code, motif_texte et poste de journal_audit exclues de l'envoi au central ; 251 : classement sync_table de cle_sauvegarde et essai_restauration (jamais), aucune clé de restauration ni essai ; 250 : liste des 24 présentations de l'arrêté interministériel du 11/08/2021 (psychotrope_risque_avere), identité réglementaire de l'officine à compléter (identite_reglementaire, une ligne vide), réglage des rappels des psychotropes (parametre_registre_legal, une ligne : rappels depuis le jour d'installation, récapitulatif mensuel désactivé), classement sync_table des dix tables du script (jamais), aucune édition, décharge, justification, service fait ni signalement ; 249 : wilaya 68 « Bou Saâda » (décret 26-206), catégories « Produits vétérinaires » (82) et « Produits chimiques non thérapeutiques » (84) hors médicaments sans taux de TVA d'office, taux de TVA 9 % « Taux réduit » ; 248 : réglage parametre_anonymisation (désactivé, 6 ans), classement sync_table de parametre_anonymisation et patient_anonymisation (jamais), aucune fiche anonymisée ; 247 : réglage parametre_droit_timbre (valeur de l'éditeur, désactivée sans central), journal chaîné journal_droit_timbre inscrit dans chaine_integrite, classement sync_table de parametre_droit_timbre et journal_droit_timbre (jamais), aucun droit ; 246 : conservation fiscale 10 ans (parametre_fiscal) ; 245b : script d'administration, aucune valeur ; 243 : droit patients.droits_personnes (sensible, titulaire seul), classement sync_table de demande_droit_personne (jamais), aucune demande ; 242 : aucune valeur de référentiel, colonne produit.numero_attestation_classification (facultative) ; 241 : aucune valeur de référentiel, classement sync_table de connexion_base_externe et intervention_technique (jamais), aucune ligne ; 240 : début de la période d'essai sans code lié au serveur (offre_essai, une ligne posée à l'installation), classement sync_table de offre_essai (jamais) ; 239 : aucune valeur de référentiel, colonne reseau_adhesion.voir_tout_stock (désactivée par défaut, groupe seulement) ; 238 : aucune valeur de référentiel, classement sync_table de ligne_inventaire_ouverture (jamais), aucune ouverture ; 237 : aucune valeur de référentiel, classement sync_table de legere_reprise et legere_historique (jamais), aucune reprise ; 236 : aucune valeur de référentiel, classement sync_table de legere_mouvement (jamais), aucun mouvement ; 235 : aucune valeur de référentiel, colonnes de mise en relation d'une fiche confrère avec une officine légère, aucune relation ; 234 : aucune valeur de référentiel, classement sync_table « jamais » de vente_instance_boite et ligne_inventaire_mouvement ; 233 : droit caisse.ancienne_ordonnance (titulaire et pharmacien assistant), réglages de la délivrance sur une ancienne ordonnance (une ligne : 12 mois au plus, sans maximum de délivrances), classement sync_table de parametre_ancienne_ordonnance, delivrance_ancienne_ordonnance et delivrance_ancienne_ordonnance_ligne (jamais), aucune délivrance ; 232 : classement sync_table de reste_ordonnance_remise (jamais), aucune remise, réglage « tiers payant sur un reste d'ordonnance » désactivé (défaut de colonne de parametre_instance) ; 231 : classement sync_table de reste_ordonnance et reste_ordonnance_delivrance (jamais), aucun reste ; 230 : réglages de l'inventaire à plusieurs employés (une ligne : plusieurs employés par produit, rayons conseillés), classement sync_table de parametre_inventaire_equipe, ligne_inventaire_compte, inventaire_reservation et campagne_rayon_employe (jamais), aucun compte ni rayon attribué ; 229 : droit caisse.vente_instance (titulaire et pharmacien assistant), réglages de la vente en instance d'ordonnance (une ligne : 1 instance ouverte et 5 000 DA par patient, 30 jours au plus, tiers payant avant l'ordonnance désactivé), classement sync_table de parametre_instance, vente_instance et vente_instance_ligne (jamais), aucune instance ; 228 : périmètre réseau de sync_table, 9 tables ; 226, 227 : aucune donnée ; 225 : curseur de relève confrere_releve (une ligne), classement sync_table de demande_confrere_recue et confrere_releve (jamais), liste « refus_demande_confrere » et ses six raisons (plus en stock, stock réservé…), aucune demande ; 224 : aucune donnée de référence ajoutée, nombre de ventes en attente par poste réglable : défaut de colonne de parametre_caisse 50 ; 223 : motif de mise en attente « Demandé à un confrère » (liste attente, ordre 15), liste « demande_malgre_stock » et ses dix raisons (produit introuvable, produit réservé…), classement sync_table de demande_confrere et demande_confrere_ligne (jamais), réglage « arrivée d'un produit demandé » au choix du vendeur (défaut de colonne de parametre_echange), aucune demande ni règlement en espèces ; 222 : droit stock.echanger (titulaire et pharmacien assistant), réglages des échanges entre officines (une ligne, psychotropes non échangeables) et grossiste technique inactif « Échanges entre officines », classement sync_table de confrere, parametre_echange, echange_officine, echange_ligne et echange_reglement (jamais), aucun confrère ni échange ; 221 : aucune donnée de référence ajoutée, raison du refus Tracodex Qarib gardée avec la retenue de l'ordonnance (colonnes de patient_ordonnance_locale, table déjà classée « jamais ») ; 220 : classement sync_table de vente_duree (durées de service à la caisse), jamais synchronisée ; 219 : droit patients.historique (historique des achats d'un patient), sensible, donné au titulaire seul ; 217 : classement sync_table de patient_qarib_evenement et patient_qarib_sel (jamais), aucune ligne dans les tables (le sel local des empreintes est créé à la première utilisation) ; 216 : table patient_refus_reception_locale classée « jamais » dans sync_table ; 215 : table patient_stock_reserve classée « jamais » dans sync_table ; 214 : droit patients.retirer donné aussi au vendeur et au stagiaire, libellé du droit complété, aucune autre donnée ; 213 réservé aux promotions Tracodex Qarib, pas encore passé ; 212 : droits patients.consulter, patients.juger, patients.signaler, patients.completer, patients.retirer et patients.activer (titulaire et pharmacien assistant), classement sync_table de patient_reglage et patient_cle (montantes) et de patient_ordonnance_locale, patient_ordonnance_ouverture et patient_retrait_local (jamais), aucune ligne dans les tables ; 211 : nom arabe des 69 wilayas (colonne wilaya.nom_ar, posée seulement si vide ; sources et « À VÉRIFIER » dans le script) ; 210 : colonne registre_psychotrope.valideur_id (valideur d'une délivrance sans copie d'ordonnance), envoyée au central, aucune donnée ; 209 : classement sync_table de vitrine_diffusion_locale (jamais), aucune ligne ; 208 : espace en tête du nom arabe de la commune 1384 retiré, ligne de la commune corrigée ci-dessous ; 207 : droit vitrine.regler (titulaire), classement sync_table de vitrine_publication, vitrine_horaire (clé jour, plage) et vitrine_exception (note exclue) (montantes), aucune fiche, aucun horaire, aucun accord ; 206 : classement sync_table de chifa_officine_lecture, chifa_officine_facture et chifa_officine_ligne (jamais), aucune facture ; 205 : 2 434 codes CNAS fabriqués en Algérie absents des factures étudiées passés « à valider », liste figée, section en fin de fichier ; 204 : liste des 7 612 médicaments de la CNAS (nomenclature_cnas) et indicateurs de majoration de départ, section en fin de fichier ; 203 : types de majoration « 20 % produit local », « 10 % », « Aucune » (indispensables), « Garde » désactivée une fois, classement sync_table de nomenclature_cnas (jamais), FAE de 5 DA par défaut de colonne de parametre_caisse ; 202 : liste de motifs « reseau_malgre_equivalent » et ses cinq motifs, droit caisse.chercher_malgre_equivalent (titulaire et pharmacien assistant), aucun autre référentiel ; 194 à 200 : aucune donnée de référence ajoutée ; 201 : colonne cle_idempotence de paiement exclue de l'envoi au central (sync_table.colonnes_exclues) ; 192 : classement sync_table de reseau_exception (montante, clé reseau), aucune exception ; 191 : réglages de départ des commandes saisonnières, huit saisons ; 193 : aucune donnée de référence ajoutée, l'horizon de 30 jours est la valeur par défaut de la ligne de parametre_saison et le sujet de notification « commandes_gardes » n'a aucun destinataire sur une base neuve ; 191 : réglages de départ des commandes saisonnières (une ligne), huit saisons proposées dont trois actives (Ramadan, été, hiver) et classement sync_table des quatre tables (jamais), aucun coefficient par famille ; 186 : classement sync_table de jeton_revoque (jamais) ; 189 : classement sync_table de bascule_rapport (jamais) ; 190 : classement sync_table de rapport_reprise (jamais) et inscription du journal chaîné des rapports de reprise dans chaine_integrite, aucun rapport ; 184 : orthographe des wilayas 65 et 68 alignée sur le JO ; 183 : fonctions des référentiels proposés par le central, aucune donnée ; 182 : position du centre de chaque commune (GeoNames) ; 181 : coordonnées GPS retirées de pharmacie ; 180 : régions, daïras et communes (référentiel classé « jamais ») ; 179 : droit reseau.consulter ; 178 : droit reseau.regler, classement sync_table de reseau_adhesion (montante, clé cercle) et ses trois cercles inactifs ; 177 : aucune valeur de référentiel, heure de reprise des ventes en attente ; 176 : aucune valeur de référentiel, colonnes de réservation des ventes en attente reprises ; 175 : aucune valeur de référentiel, la remise sur un médicament compte de nouveau au contrôle interne ; 174 : réglage parametre_postes en mode « exige » (défaut du schéma, posé par INSERT … DEFAULT VALUES), preuve des postes toujours exigée ; 173 : aucune valeur de référentiel, une remise de 0 DA ne compte plus au contrôle interne ; 172 : classement sync_table de activation_offre (jamais), aucune activation : offre de base ; 171 : liste des taux de TVA (0 % « Exonéré », 19 % « Taux normal »), taux par défaut Médicament 0 % et Parapharmacie 19 %, classement sync_table de taux_tva et taux_tva_categorie (jamais) ; 170 : classement sync_table de remboursement_anticipe_pret (montante) ; 169 : aucune valeur de référentiel, contenance des produits remplie depuis la nomenclature (contenant seul, pilulier) ; 168 : aucune valeur de référentiel, réception en attente abandonnée par un autre employé au contrôle interne ; 167 : réglage parametre_postes (une ligne, défauts du schéma) et classement sync_table de poste_autorise et parametre_postes (jamais) ; 166 : classement sync_table de bascule_decision (jamais) ; 165 : classement sync_table de presence_poste (jamais) ; 164 : classement sync_table de bascule_promotion et bascule_saut (jamais) ; 163 : classement sync_table de serveur_ecarte (jamais) ; 162 : déconnexion après inactivité : défaut de colonne 15 minutes, posé par INSERT … DEFAULT VALUES ; 161 : aucune valeur de référentiel, index des clés étrangères ; 160 : aucune valeur de référentiel, message du titulaire à distance affiché sur les postes ; 159 : aucune valeur de référentiel, retour d'une vente régularisée « rendu au patient » ; 158 : aucune valeur de référentiel, retour d'une vente régularisée à la charge du patient et dettes du patient ; 157 : aucune valeur de référentiel, rapprochement d'un volet après un retour ; 156 : aucune valeur de référentiel, réglage des tâches laissées au poste : défaut de colonne « chiffre », posé par INSERT … DEFAULT VALUES ; 155 : aucune valeur de référentiel, retour partiel en tiers payant ; 154 : catégorie « parapharmacie » « Parapharmacie (à préciser) » ; 153 : règle d'alerte « traitement_en_cours » ; valeurs de départ
 -- des autres règles changées seulement sur une base où elles existent et n'ont jamais été modifiées, l'init n'en sème pas ;
 -- 152 n'ajoute aucune donnée de référence ; 151 : classement sync_table de integrite_prise_acte (montante), compteur_ticket_saut et sync_declaration_epoque (jamais) ; 095, 098, 099, 132, 134, 137, 138, 139, 142, 143, 148, 149 et 150 n'ajoutent aucune donnée de référence ; 141 : les 11 lignes de reglage_mutualise (mode local, aucun modèle) et le classement sync_table de reglage_mutualise ; 144 : classement sync_table de compteur_ticket (montante) ; 145 : classement de sync_ordre_recu (jamais) et sync_ordre_resultat (montante) ; 146 : classement de commande_ordre_central (jamais) ; 147 : chifa_code_produit et produit_indication passées montantes ; 140 : droit « sync.suivre » (titulaire) ; 096 : motifs du tiroir avec effet
 -- et détail, « Dépôt ou retrait d'espèces » désactivé ; 097 : motifs de la liste
@@ -37,6 +37,132 @@
 -- =====================================================================
 
 BEGIN;
+
+-- Script 252 (en tête : le journal des actions exige son motif dès la première écriture) : carnet des opérations (loi 18-07 art. 41 bis 3) : motifs, règles de déduction, chaînage du journal des actions depuis la ligne 0
+INSERT INTO journal_motif (code, libelle, ordre) VALUES
+    ('delivrance', 'Délivrance et suivi des patients', 10),
+    ('tiers_payant', 'Tiers payant (Chifa, conventions)', 20),
+    ('registre_psychotropes', 'Registre des psychotropes', 30),
+    ('facturation_fiscal', 'Caisse, facturation et obligations fiscales', 40),
+    ('credits', 'Crédits et avoirs des patients', 50),
+    ('communication_patient', 'Avis aux patients (SMS, formulaires, rappels)', 60),
+    ('gestion_patients', 'Tenue du fichier des patients et des médecins', 70),
+    ('qarib', 'Application patient Qarib et vitrine', 80),
+    ('stock_achats', 'Stock, achats et fournisseurs', 90),
+    ('echanges_officines', 'Échanges et réseau entre officines', 100),
+    ('pilotage', 'Pilotage et rapports de l''officine', 110),
+    ('personnel_controle', 'Gestion du personnel et contrôle interne', 120),
+    ('securite', 'Sécurité, sauvegardes et intégrité', 130),
+    ('reglages', 'Réglages de l''officine', 140),
+    ('transmission_central', 'Transmission au serveur central (sous-traitant)', 150),
+    ('conservation', 'Conservation, anonymisation et effacement', 160),
+    ('protection_donnees', 'Protection des données (carnet, droits des personnes, violations)', 170),
+    ('non_classe', 'Non classé (motif à préciser)', 999)
+ON CONFLICT (code) DO NOTHING;
+INSERT INTO journal_motif_regle (cle, motif_code) VALUES
+    -- Délivrance
+    ('vente%', 'delivrance'), ('ligne_vente%', 'delivrance'), ('reste_ordonnance%', 'delivrance'), ('instance%', 'delivrance'),
+    ('delivrance%', 'delivrance'), ('retour_client%', 'delivrance'), ('retour_essai', 'delivrance'), ('avoir%', 'delivrance'),
+    ('don_%', 'delivrance'), ('remise_automatique%', 'delivrance'), ('remises_dons_patients_consultes', 'delivrance'),
+    ('patient_historique_consulte', 'delivrance'), ('patient_ordonnance_ouverte', 'delivrance'), ('ordonnance%', 'delivrance'),
+    ('demande_patient%', 'delivrance'), ('demande_malgre_stock', 'delivrance'), ('substitution%', 'delivrance'),
+    -- Tiers payant
+    ('chifa%', 'tiers_payant'), ('vente_chifa%', 'tiers_payant'), ('vente_droits_chifa%', 'tiers_payant'), ('bordereau%', 'tiers_payant'),
+    ('facture_chifa%', 'tiers_payant'), ('droits_chifa%', 'tiers_payant'), ('volet%', 'tiers_payant'), ('majoration_chifa%', 'tiers_payant'),
+    ('indicateurs_majoration%', 'tiers_payant'), ('regularisation_part_organisme', 'tiers_payant'), ('organisme%', 'tiers_payant'),
+    ('centre_payeur%', 'tiers_payant'), ('rejet_chifa', 'tiers_payant'), ('ecart_prix_chifa', 'tiers_payant'), ('code_chifa%', 'tiers_payant'),
+    ('catalogue_maj_volet_chifa', 'tiers_payant'), ('reste_charge%', 'tiers_payant'),
+    -- Registre des psychotropes
+    ('registre%', 'registre_psychotropes'), ('psychotrope%', 'registre_psychotropes'), ('forcages_psychotropes%', 'registre_psychotropes'),
+    ('delivrance_psychotrope', 'registre_psychotropes'), ('export_donnees:registre', 'registre_psychotropes'),
+    ('export_donnees:suivi_classe', 'registre_psychotropes'), ('produit_risque_avere_marque', 'registre_psychotropes'),
+    -- Caisse, facturation, fiscal
+    ('facture%', 'facturation_fiscal'), ('export_journal_fiscal', 'facturation_fiscal'), ('export_donnees:journal_fiscal', 'facturation_fiscal'),
+    ('cloture%', 'facturation_fiscal'), ('session_caisse%', 'facturation_fiscal'), ('releve_caisse', 'facturation_fiscal'),
+    ('ecart_caisse', 'facturation_fiscal'), ('tiroir%', 'facturation_fiscal'), ('correction_tiroir', 'facturation_fiscal'),
+    ('versement_caisse%', 'facturation_fiscal'), ('remise_cheques', 'facturation_fiscal'), ('parametres_caisse', 'facturation_fiscal'),
+    ('parametre_fiscal', 'facturation_fiscal'), ('droit_timbre%', 'facturation_fiscal'), ('taux_tva%', 'facturation_fiscal'),
+    ('tva_sorties', 'facturation_fiscal'), ('annulations_excessives', 'facturation_fiscal'), ('mouvement_tresorerie', 'facturation_fiscal'),
+    ('compte_tresorerie%', 'facturation_fiscal'), ('transfert_tresorerie', 'facturation_fiscal'), ('dette_soldee_par_facture', 'facturation_fiscal'),
+    ('pret%', 'facturation_fiscal'), ('echeance%', 'facturation_fiscal'), ('traite_payee', 'facturation_fiscal'),
+    ('financement%', 'facturation_fiscal'), ('titulaire_rembourse', 'facturation_fiscal'),
+    -- Crédits
+    ('credit%', 'credits'), ('credits%', 'credits'), ('correction_credit', 'credits'), ('reglement_credit', 'credits'), ('avoir_rembourse', 'credits'),
+    ('suivi_dettes%', 'credits'), ('delai_alerte_dettes', 'credits'),
+    -- Avis aux patients
+    ('consentement%', 'communication_patient'), ('formulaire_sms%', 'communication_patient'), ('sms%', 'communication_patient'),
+    ('demande_patient_prevenue', 'communication_patient'), ('export_donnees:rappel_lot', 'communication_patient'),
+    ('export_donnees:bordereau', 'tiers_payant'), ('export_donnees:cloture_caisse', 'facturation_fiscal'),
+    -- Fichier des patients et des médecins
+    ('patient_%', 'gestion_patients'), ('patients_%', 'gestion_patients'), ('coordonnees_modifiees', 'gestion_patients'),
+    ('medecin%', 'gestion_patients'), ('reprise_doublon_patient', 'gestion_patients'),
+    -- Qarib et vitrine
+    ('qarib%', 'qarib'), ('vitrine%', 'qarib'), ('patient_reservation%', 'qarib'), ('patient_retrait%', 'qarib'), ('patient_refus%', 'qarib'),
+    ('patient_effacement%', 'qarib'), ('patient_ordonnance_locale%', 'qarib'), ('patient_signalement%', 'qarib'), ('patient_recours%', 'qarib'),
+    ('patient_activation%', 'qarib'), ('patient_complement%', 'qarib'), ('patient_accord%', 'qarib'), ('retrait_qarib%', 'qarib'),
+    -- Stock et achats
+    ('produit%', 'stock_achats'), ('prix%', 'stock_achats'), ('stock%', 'stock_achats'), ('lot_%', 'stock_achats'), ('reception%', 'stock_achats'),
+    ('commande%', 'stock_achats'), ('inventaire%', 'stock_achats'), ('retour_fournisseur%', 'stock_achats'), ('retour_envoye', 'stock_achats'),
+    ('retour_prepare', 'stock_achats'), ('retour_refuse', 'stock_achats'), ('fournisseur%', 'stock_achats'), ('grossiste%', 'stock_achats'),
+    ('reglement_grossiste%', 'stock_achats'), ('reglement_fournisseur%', 'stock_achats'), ('emplacement%', 'stock_achats'),
+    ('seuil_stock', 'stock_achats'), ('catalogue%', 'stock_achats'), ('nomenclature%', 'stock_achats'), ('peremption%', 'stock_achats'),
+    ('correction_entree_stock', 'stock_achats'), ('ecart_reception%', 'stock_achats'), ('ecart_inventaire%', 'stock_achats'),
+    ('manquant_reception', 'stock_achats'), ('sortie_stock', 'stock_achats'), ('rappel_lot%', 'stock_achats'), ('classe%', 'stock_achats'),
+    ('dci%', 'stock_achats'), ('indication%', 'stock_achats'), ('saison%', 'stock_achats'), ('comptage%', 'stock_achats'),
+    ('export_donnees:inventaire_etat', 'stock_achats'), ('export_donnees:contenances', 'stock_achats'),
+    -- Échanges et réseau entre officines
+    ('echange%', 'echanges_officines'), ('confrere%', 'echanges_officines'), ('demande_confrere%', 'echanges_officines'),
+    ('demande_recue%', 'echanges_officines'), ('refus_demande_confrere', 'echanges_officines'), ('reseau%', 'echanges_officines'),
+    ('reglement_confrere', 'echanges_officines'), ('reglement_legere%', 'echanges_officines'),
+    -- Pilotage
+    ('export_donnees:pilotage_financier', 'pilotage'), ('export_donnees:rapport', 'pilotage'),
+    -- Personnel et contrôle interne
+    ('utilisateur%', 'personnel_controle'), ('employe%', 'personnel_controle'), ('droits_modifies', 'personnel_controle'),
+    ('droits_role', 'personnel_controle'), ('mot_de_passe%', 'personnel_controle'), ('code_comptoir%', 'personnel_controle'),
+    ('connexion%', 'personnel_controle'), ('autorisation_code', 'personnel_controle'), ('taches_laissees_poste', 'personnel_controle'),
+    ('poste_%', 'securite'), ('offre%', 'reglages'), ('colonne_supprimee', 'securite'), ('remise', 'delivrance'),
+    -- Sécurité
+    ('sauvegarde%', 'securite'), ('reglages_sauvegarde', 'securite'), ('dossier_sauvegarde_change', 'securite'), ('restauration%', 'securite'),
+    ('integrite%', 'securite'), ('sceau%', 'securite'), ('cle_sauvegarde%', 'securite'), ('copies_cle_sauvegarde%', 'securite'), ('essai_restauration%', 'securite'), ('connexion_base_externe%', 'securite'),
+    ('export_jeton_delivre', 'securite'), ('export_refuse', 'securite'), ('second_serveur%', 'securite'), ('bascule%', 'securite'),
+    ('super_admin%', 'securite'), ('reglages_surveillance', 'securite'), ('export_cle_scellement', 'securite'),
+    -- Réglages
+    ('pharmacie_modifiee', 'reglages'), ('parametre%', 'reglages'), ('reglages%', 'reglages'), ('seuils%', 'reglages'),
+    ('destinataire%', 'reglages'), ('motif_reglable', 'reglages'), ('registre_legal_reglages', 'registre_psychotropes'),
+    -- Serveur central
+    ('ordre_central%', 'transmission_central'), ('sync%', 'transmission_central'), ('transmission_central%', 'transmission_central'),
+    -- Conservation
+    ('anonymisation%', 'conservation'), ('patients_anonymises', 'conservation'), ('purge%', 'conservation'),
+    -- Protection des données
+    ('droit_personne%', 'protection_donnees'), ('carnet%', 'protection_donnees'), ('violation%', 'protection_donnees'),
+    ('registre_traitements%', 'protection_donnees'), ('journal_actions_consulte', 'protection_donnees'),
+    ('export_nominatif:reprise_rapport', 'gestion_patients'), ('export_nominatif:bordereau_chifa', 'tiers_payant'),
+    ('export_nominatif:releve_credit', 'credits'), ('export_nominatif:recu_credit', 'credits')
+ON CONFLICT (cle) DO NOTHING;
+INSERT INTO parametre_carnet (id, chainage_depuis_id) VALUES (1, 0) ON CONFLICT (id) DO NOTHING;
+-- Script 253 : destinataires du carnet (déduits de l'action), règles de déduction, règles de motif ajoutées
+INSERT INTO journal_destinataire (code, libelle, ordre) VALUES
+    ('interne', 'Usage interne de l''officine', 10),
+    ('central', 'Serveur central de l''éditeur (sous-traitant)', 20),
+    ('organisme', 'Organisme de sécurité sociale', 30),
+    ('confrere', 'Confrère (autre officine)', 40),
+    ('patient', 'Patient ou personne concernée', 50),
+    ('anpdp', 'ANPDP (autorité de protection des données)', 60)
+ON CONFLICT (code) DO NOTHING;
+INSERT INTO journal_destinataire_regle (cle, destinataire_code) VALUES
+    ('transmission_central%', 'central'), ('sync_lot%', 'central'),
+    ('bordereau_depose', 'organisme'), ('export_nominatif:bordereau_chifa', 'organisme'), ('export_donnees:bordereau', 'organisme'),
+    ('echange_donne', 'confrere'), ('echange_recu', 'confrere'), ('demande_confrere_creee', 'confrere'), ('demande_confrere_relancee', 'confrere'),
+    ('demande_patient_prevenue', 'patient'), ('formulaire_sms_imprime', 'patient'), ('droit_personne_acces_edite', 'patient'),
+    ('export_nominatif:releve_credit', 'patient'), ('export_nominatif:recu_credit', 'patient'), ('export_nominatif:ticket', 'patient'),
+    ('export_nominatif:facture_client', 'patient'),
+    ('carnet_extrait', 'anpdp'), ('violation_suivi:notification_anpdp', 'anpdp'), ('export_donnees:carnet', 'anpdp')
+ON CONFLICT (cle) DO NOTHING;
+INSERT INTO journal_motif_regle (cle, motif_code) VALUES
+    ('patients_credit%', 'credits'), ('export_nominatif:ticket', 'delivrance'), ('export_nominatif:facture_client', 'facturation_fiscal'),
+    ('medecins_consultes', 'gestion_patients'), ('ordonnance_scannee', 'delivrance'), ('medecin_cree', 'gestion_patients'),
+    ('suivi_dettes%', 'credits'), ('export_donnees:carnet', 'protection_donnees')
+ON CONFLICT (cle) DO NOTHING;
 
 -- ---------------------------------------------------------------------
 -- 1. Pharmacie et paramètres (une ligne chacun, valeurs par défaut du schéma)
@@ -52,6 +178,8 @@ INSERT INTO parametre_surveillance DEFAULT VALUES ON CONFLICT (id) DO NOTHING;
 INSERT INTO parametre_rapport DEFAULT VALUES ON CONFLICT (id) DO NOTHING;
 -- Liste des postes autorisés (167) : mode « transition », 20 postes au plus, code valable 15 minutes
 INSERT INTO parametre_postes DEFAULT VALUES ON CONFLICT (id) DO NOTHING;
+-- Code d'activation obligatoire (240) : la période d'essai de 30 jours commence à l'installation de la base
+INSERT INTO offre_essai DEFAULT VALUES ON CONFLICT (id) DO NOTHING;
 
 -- ---------------------------------------------------------------------
 -- 2. Organismes payeurs CNAS, CASNOS et MDN (les autres s'ajoutent dans Administration › Pharmacie)
@@ -75,6 +203,8 @@ INSERT INTO categorie_produit (code, libelle, medicament, ordre) VALUES
     ('phyto_aroma', 'Phytothérapie et aromathérapie', false, 60),
     ('materiel_medical', 'Matériel médical et orthopédie', false, 70),
     ('paramedical', 'Paramédical (pansements, accessoires de soin)', false, 80),
+    ('veterinaire', 'Produits vétérinaires', false, 82),
+    ('chimique_non_therapeutique', 'Produits chimiques non thérapeutiques', false, 84),
     ('parapharmacie', 'Parapharmacie (à préciser)', false, 90)
 ON CONFLICT (code) DO NOTHING;
 
@@ -115,6 +245,8 @@ ON CONFLICT (code) DO NOTHING;
 
 -- Taux de TVA (171) : liste de départ 0 % et 19 % ; taux par défaut Médicament 0 % et Parapharmacie 19 %
 INSERT INTO taux_tva (taux, libelle) VALUES (0, 'Exonéré'), (19, 'Taux normal') ON CONFLICT (taux) DO NOTHING;
+-- 249 : taux réduit de 9 % disponible au choix (jamais posé d'office)
+INSERT INTO taux_tva (taux, libelle) VALUES (9, 'Taux réduit') ON CONFLICT (taux) DO NOTHING;
 INSERT INTO taux_tva_categorie (categorie_code, taux) VALUES ('medicament', 0), ('parapharmacie', 19) ON CONFLICT (categorie_code) DO NOTHING;
 
 -- ---------------------------------------------------------------------
@@ -125,6 +257,37 @@ SELECT m, 'psychotrope', 'Arrêté interministériel du 11 août 2021 (JO n° 61
 FROM unnest(ARRAY['BUPRENORPHINE', 'TRAMADOL', 'CLONAZEPAM', 'PREGABALINE', 'TRIHEXYPHENIDYLE',
                   'CLORAZEPATE', 'MIDAZOLAM', 'ZOLPIDEM']) AS m
 ON CONFLICT (motif) DO NOTHING;
+
+-- 250 : psychotropes « à risque avéré » de l'arrêté interministériel du 11/08/2021 (JO n° 61), 24 présentations
+INSERT INTO psychotrope_risque_avere (code, dci, dosage, forme, source)
+SELECT v.code, v.dci, v.dosage, v.forme, 'Arrêté interministériel du 11/08/2021 (JO n° 61 du 11/08/2021), annexe'
+FROM (VALUES
+    ('03 F 013', 'Buprénorphine', '0.3 mg/ml', 'Solution injectable'),
+    ('03 F 047', 'Tramadol chlorhydrate exprimé en Tramadol', '50 mg', 'gélules'),
+    ('03 F 049', 'Tramadol chlorhydrate exprimé en Tramadol', '100 mg', 'Suppo'),
+    ('03 F 107', 'Tramadol chlorhydrate exprimé en Tramadol', '100 mg', 'Cp pell LP'),
+    ('03 F 111', 'Tramadol chlorhydrate exprimé en Tramadol', '50 mg/ml', 'Solution injectable intraveineuse/perfusion intraveineuse'),
+    ('03 F 115', 'Paracétamol / Tramadol chlorhydrate', '325 mg/37,5mg', 'Comp pell/ comp sec / gélules'),
+    ('03 F 131', 'Tramadol hydrochloride', '300mg', 'Comp pell LP'),
+    ('15 A 008', 'Clonazépam', '2 mg', 'Comp/comp quadri sec'),
+    ('15 A 009', 'Clonazépam', '2.5 mg/ml', 'Solution buvable. Gouttes'),
+    ('15 A 065', 'Prégabaline', '25 mg', 'Gélules'),
+    ('15 A 066', 'Prégabaline', '50 mg', 'Gélules'),
+    ('15 A 067', 'Prégabaline', '100 mg', 'Gélules'),
+    ('15 A 068', 'Prégabaline', '150 mg', 'Gélules'),
+    ('15 A 069', 'Prégabaline', '300 mg', 'Gélules'),
+    ('15 A 101', 'Prégabaline', '75 mg', 'Gélules'),
+    ('15 D 033', 'Trihexyphenidyle', '2 mg', 'Gélules LP'),
+    ('15 D 034', 'Trihexyphenidyle', '5 mg', 'Gélules LP'),
+    ('15 D 062', 'Trihexyphenidyle chlorhydrate', '5 mg', 'Comp /Comp sec'),
+    ('15 D 093', 'Trihexyphenidyle chlorhydrate', '2 mg', 'Comp/Comp sec'),
+    ('16 B 021', 'Clorazépate Dipotassique', '20 mg / 2ml', 'Lyophilisat injectable'),
+    ('16 B 022', 'Clorazépate Dipotassique', '50 mg / 2,5ml', 'Lyophilisat injectable'),
+    ('16 C 051', 'Midazolam', '5 mg / ml', 'Solution injectable et rectale'),
+    ('16 C 152', 'Midazolam', '1mg / ml ou 5 mg / 5ml', 'Solution injectable et rectale'),
+    ('16 C 095', 'Zolpidem', '10 mg', 'Comp pell sec')
+) AS v (code, dci, dosage, forme)
+ON CONFLICT (code) DO NOTHING;
 
 -- ---------------------------------------------------------------------
 -- 4. Rôles, droits et droits de départ
@@ -156,6 +319,8 @@ INSERT INTO permission (code, module, libelle, sensible) VALUES
     ('patients.retirer', 'Patients', 'Retirer une réservation Tracodex Qarib à la caisse par son code (vendeur et stagiaire par défaut)', false),
     ('patients.activer', 'Patients', 'Activer un compte patient Tracodex Qarib au comptoir', true),
     ('patients.historique', 'Patients', 'Consulter l''historique des achats d''un patient et rouvrir ses ordonnances scannées', true),
+    ('patients.droits_personnes', 'Patients', 'Traiter les demandes d''accès et de rectification des patients (loi 18-07, art. 35)', true),
+    ('protection.donnees', 'Administration', 'Lire le carnet des opérations, en remettre un extrait à l''ANPDP et tenir l''inventaire des violations de données (loi 18-07)', true),
     ('reseau.consulter', 'Stock', 'Chercher un produit dans le stock des autres officines du réseau et voir qui a consulté le stock', false),
     ('caisse.annuler_vente', 'Caisse', 'Annuler une vente validée', true),
     ('caisse.cloturer', 'Caisse', 'Faire la relève et clôturer la caisse', true),
@@ -222,6 +387,8 @@ SELECT r.id, d.permission FROM (VALUES
     ('titulaire', 'patients.retirer'),
     ('titulaire', 'patients.activer'),
     ('titulaire', 'patients.historique'),
+    ('titulaire', 'patients.droits_personnes'),
+    ('titulaire', 'protection.donnees'),
     ('titulaire', 'caisse.annuler_vente'),
     ('titulaire', 'caisse.cloturer'),
     ('titulaire', 'caisse.ouvrir_tiroir'),
@@ -479,7 +646,7 @@ ON CONFLICT (code) DO NOTHING;
 INSERT INTO wilaya (code, nom, wilaya_origine) VALUES
     ('59', 'Aflou', '03'), ('60', 'Barika', '05'), ('61', 'El Kantara', '07'), ('62', 'Bir El Ater', '12'),
     ('63', 'El Aricha', '13'), ('64', 'Ksar Chellala', '14'), ('65', 'Aïn Ouessara', '17'), ('66', 'Messaad', '17'),
-    ('67', 'Ksar El Boukhari', '26'), ('68', 'Bou Saada', '28'), ('69', 'El Abiodh Sidi Cheikh', '32')
+    ('67', 'Ksar El Boukhari', '26'), ('68', 'Bou Saâda', '28'), ('69', 'El Abiodh Sidi Cheikh', '32')
 ON CONFLICT (code) DO NOTHING;
 
 -- Alertes du registre des psychotropes (117), avec les valeurs de départ du script 153 (décision du titulaire du 2026-11-19) :
@@ -509,6 +676,16 @@ INSERT INTO sync_table (nom_table, sens, cle_colonnes, colonnes_exclues, colonne
     ('commune', 'jamais', '{id}', '{}', '{}', '{}', false, 'Référentiel livré par les scripts (communes), script 180'),
     ('daira', 'jamais', '{id}', '{}', '{}', '{}', false, 'Référentiel livré par les scripts (daïras), script 180'),
     ('jeton_revoque', 'jamais', '{jti}', '{}', '{}', '{}', false, 'Jetons révoqués à la déconnexion, script 186'),
+    ('cle_sauvegarde', 'jamais', '{id}', '{}', '{}', '{}', false, 'Clé publique de restauration des sauvegardes (locale), script 251'),
+    ('essai_restauration', 'jamais', '{id}', '{}', '{}', '{}', false, 'Essais de restauration des sauvegardes (locaux), script 251'),
+    ('journal_motif', 'jamais', '{code}', '{}', '{}', '{}', false, 'Référentiel des motifs du carnet des opérations, script 252'),
+    ('journal_motif_regle', 'jamais', '{cle}', '{}', '{}', '{}', false, 'Règles de déduction du motif du carnet, script 252'),
+    ('parametre_carnet', 'jamais', '{id}', '{}', '{}', '{}', false, 'Réglage local du carnet des opérations, script 252'),
+    ('journal_audit_chaine', 'jamais', '{rang}', '{}', '{}', '{}', false, 'Chaînage local du journal des actions, script 252'),
+    ('journal_destinataire', 'jamais', '{code}', '{}', '{}', '{}', false, 'Référentiel des destinataires du carnet des opérations, script 253'),
+    ('journal_destinataire_regle', 'jamais', '{cle}', '{}', '{}', '{}', false, 'Règles de déduction du destinataire du carnet, script 253'),
+    ('violation_donnees', 'jamais', '{id}', '{}', '{}', '{}', false, 'Inventaire des violations de données, script 253 : reste dans l''officine'),
+    ('violation_donnees_suivi', 'jamais', '{id}', '{}', '{}', '{}', false, 'Suite des violations de données, script 253 : reste dans l''officine'),
     ('activation_offre', 'jamais', '{id}', '{}', '{}', '{}', false, 'Activations de l''offre signées par l''éditeur, script 172'),
     ('alerte', 'montante', '{id}', '{}', '{}', '{action_prise,message}', false, NULL),
     ('alerte_non_envoyee', 'jamais', '{id}', '{}', '{}', '{}', false, 'Technique, local'),
@@ -551,6 +728,7 @@ INSERT INTO sync_table (nom_table, sens, cle_colonnes, colonnes_exclues, colonne
     ('compteur_ticket_saut', 'jamais', '{id}', '{}', '{}', '{}', false, 'Plages de n° de tickets sautées après un retour en arrière, script 151'),
     ('confrere', 'jamais', '{id}', '{}', '{}', '{}', false, 'Échanges entre officines : fiches des confrères, script 222'),
     ('confrere_releve', 'jamais', '{id}', '{}', '{}', '{}', false, 'Curseur de la relève des demandes entre officines, script 225'),
+    ('connexion_base_externe', 'jamais', '{id}', '{}', '{}', '{}', false, 'Sécurité : connexions à la base hors API, script 241'),
     ('connexion_employe', 'montante', '{id}', '{}', '{}', '{}', false, NULL),
     ('correction_lot', 'montante', '{id}', '{}', '{}', '{motif}', false, NULL),
     ('correspondance_echeancier', 'montante', '{compte_id}', '{}', '{}', '{}', false, NULL),
@@ -561,6 +739,21 @@ INSERT INTO sync_table (nom_table, sens, cle_colonnes, colonnes_exclues, colonne
     ('dci', 'descendante', '{id}', '{}', '{}', '{}', false, NULL),
     ('delivrance_ancienne_ordonnance', 'jamais', '{id}', '{}', '{}', '{}', false, 'Délivrance sur une ancienne ordonnance : délivrances, script 233'),
     ('delivrance_ancienne_ordonnance_ligne', 'jamais', '{id}', '{}', '{}', '{}', false, 'Délivrance sur une ancienne ordonnance : produits délivrés, script 233'),
+    ('journal_droit_timbre', 'jamais', '{id}', '{}', '{}', '{}', false, 'Journal chaîné des droits de timbre (local), script 247'),
+    ('parametre_anonymisation', 'jamais', '{id}', '{}', '{}', '{}', false, 'Réglage local de l''anonymisation des patients inactifs, script 248'),
+    ('parametre_droit_timbre', 'jamais', '{id}', '{}', '{}', '{}', false, 'Choix du titulaire pour le droit de timbre (local), script 247'),
+    ('identite_reglementaire', 'jamais', '{id}', '{}', '{}', '{}', false, 'N° d''agrément et n° d''Ordre de l''officine (local), script 250'),
+    ('psychotrope_risque_avere', 'jamais', '{code}', '{}', '{}', '{}', false, 'Liste de l''arrêté du 11/08/2021 (référentiel posé par le script), script 250'),
+    ('produit_risque_avere_marque', 'jamais', '{produit_id}', '{}', '{}', '{}', false, 'Marquage « à risque avéré » choisi par le titulaire (local), script 250'),
+    ('edition_registre_legal', 'jamais', '{id}', '{}', '{}', '{}', false, 'Éditions légales des psychotropes (local), script 250'),
+    ('parametre_registre_legal', 'jamais', '{id}', '{}', '{}', '{}', false, 'Réglages des rappels des psychotropes (local), script 250'),
+    ('justification_ecart_psychotrope', 'jamais', '{ligne_inventaire_id}', '{}', '{}', '{}', false, 'Justification des écarts d''inventaire des psychotropes (local), script 250'),
+    ('depot_inventaire_psychotrope', 'jamais', '{annee,trimestre}', '{}', '{}', '{}', false, 'Dépôt de l''inventaire trimestriel à la commission (local), script 250'),
+    ('decharge_psychotrope', 'jamais', '{echange_id}', '{}', '{}', '{}', false, 'Décharges des échanges de psychotropes (local), script 250'),
+    ('service_fait_reception', 'jamais', '{reception_id}', '{}', '{}', '{}', false, 'Service fait des réceptions de psychotropes (local), script 250'),
+    ('signalement_dsp', 'jamais', '{id}', '{}', '{}', '{}', false, 'Signalements d''ordonnances non conformes à la DSP (local), script 250'),
+    ('patient_anonymisation', 'jamais', '{patient_id}', '{}', '{}', '{}', false, 'Trace locale des fiches de patients anonymisées, script 248'),
+    ('demande_droit_personne', 'jamais', '{id}', '{}', '{}', '{}', false, 'Droits des patients (accès, rectification), script 243 : reste dans l''officine'),
     ('demande_confrere', 'jamais', '{id}', '{}', '{}', '{}', false, 'Demandes de produits à un confrère (honorer l''ordonnance), script 223'),
     ('demande_confrere_ligne', 'jamais', '{id}', '{}', '{}', '{}', false, 'Produits demandés à un confrère, script 223'),
     ('demande_confrere_recue', 'jamais', '{id}', '{}', '{}', '{}', false, 'Demandes reçues d''une officine du groupe par le central, script 225'),
@@ -585,9 +778,10 @@ INSERT INTO sync_table (nom_table, sens, cle_colonnes, colonnes_exclues, colonne
     ('indication', 'descendante', '{id}', '{}', '{}', '{}', false, NULL),
     ('integrite_essai', 'jamais', '{id}', '{}', '{}', '{}', false, 'Table d''essai interne'),
     ('integrite_prise_acte', 'montante', '{id}', '{}', '{}', '{cause}', false, 'Prise d''acte du titulaire d''une restauration constatée par le serveur central, script 151'),
+    ('intervention_technique', 'jamais', '{id}', '{}', '{}', '{}', false, 'Sécurité : compte Windows d''intervention d''un tiers et rapport, script 241'),
     ('inventaire', 'montante', '{id}', '{}', '{}', '{}', false, NULL),
     ('inventaire_reservation', 'jamais', '{inventaire_id,produit_id}', '{}', '{}', '{}', false, 'Inventaire à plusieurs employés : produit tenu par un employé, script 230'),
-    ('journal_audit', 'montante', '{id}', '{details}', '{}', '{}', false, 'Détails libres retirés (peuvent contenir des données personnelles)'),
+    ('journal_audit', 'montante', '{id}', '{details,motif_code,motif_texte,poste}', '{}', '{}', false, 'Détails libres retirés (peuvent contenir des données personnelles), motif, motif saisi et poste locaux (script 252)'),
     ('journal_registre_psychotrope', 'montante', '{id}', '{porteur_nom,porteur_adresse,porteur_piece}', '{patient_id}', '{motif}', true, 'Journal chaîné : colonnes du porteur retirées, le serveur central ne peut pas recalculer l''empreinte (lot S4)'),
     ('journal_sauvegarde', 'montante', '{id}', '{}', '{}', '{}', false, NULL),
     ('journal_vente', 'montante', '{id}', '{}', '{}', '{motif}', false, 'Journal chaîné, envoyé avec rang et empreinte'),
@@ -599,6 +793,7 @@ INSERT INTO sync_table (nom_table, sens, cle_colonnes, colonnes_exclues, colonne
     ('ligne_inventaire', 'montante', '{id}', '{}', '{}', '{}', false, NULL),
     ('ligne_inventaire_compte', 'jamais', '{ligne_id,utilisateur_id}', '{}', '{}', '{}', false, 'Inventaire à plusieurs employés : compte de chaque employé (le total part avec ligne_inventaire), script 230'),
     ('ligne_inventaire_mouvement', 'jamais', '{id}', '{}', '{}', '{}', false, 'Inventaire : mouvements de stock pendant le comptage d''une ligne, script 234'),
+    ('ligne_inventaire_ouverture', 'jamais', '{ligne_id,utilisateur_id}', '{}', '{}', '{}', false, 'Inventaire : lot ouvert par un employé (saisie touchée), script 238'),
     ('ligne_retour_fournisseur', 'montante', '{id}', '{}', '{}', '{}', false, NULL),
     ('ligne_vente', 'montante', '{id}', '{}', '{}', '{raison_lot}', false, NULL),
     ('lot', 'montante', '{id}', '{}', '{}', '{motif_blocage}', false, NULL),
@@ -611,6 +806,7 @@ INSERT INTO sync_table (nom_table, sens, cle_colonnes, colonnes_exclues, colonne
     ('nomenclature_cnas', 'jamais', '{code}', '{}', '{}', '{}', false, 'Liste des médicaments de la CNAS et indicateurs de majoration validés dans l''officine, script 203'),
     ('nomenclature_produit', 'descendante', '{id}', '{}', '{}', '{}', false, NULL),
     ('nomenclature_version', 'descendante', '{id}', '{}', '{}', '{}', false, NULL),
+    ('offre_essai', 'jamais', '{id}', '{}', '{}', '{}', false, 'Offre : début de la période d''essai sans code lié au serveur, script 240'),
     ('ordonnance', 'jamais', '{id}', '{}', '{}', '{}', false, 'Ordonnances et images scannées restent dans l''officine (décision 2)'),
     ('organisme', 'descendante', '{id}', '{}', '{}', '{}', false, NULL),
     ('paiement', 'montante', '{id}', '{cle_idempotence}', '{patient_id}', '{}', false, NULL),
@@ -790,7 +986,20 @@ BEGIN
             'id', 'session_id', 'issue', 'logiciel', 'lance_par', 'debut', 'termine_le', 'termine_par',
             'lues', 'importees', 'rejetees', 'fusionnees', 'avertissements', 'contenu', 'rejets_total', 'rejets_csv', 'cree_le']);
     END IF;
+    -- 247 : droits de timbre (journal chaîné en ajout seul)
+    IF NOT EXISTS (SELECT 1 FROM chaine_integrite WHERE journal = 'journal_droit_timbre') THEN
+        PERFORM integrite_activer('journal_droit_timbre', 'Droits de timbre (quittances en espèces)', ARRAY[
+            'id', 'nature', 'vente_id', 'facture_id', 'numero', 'survenu_le', 'montant_especes', 'droit_timbre', 'bareme', 'cree_le']);
+    END IF;
 END $$;
+
+-- 247 et 248 : réglages locaux (droit de timbre : valeur de l'éditeur ; anonymisation des patients inactifs : désactivée, 6 ans)
+INSERT INTO parametre_droit_timbre (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+INSERT INTO parametre_anonymisation (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+
+-- 250 : identité réglementaire (n° d'agrément et d'Ordre à compléter) et rappels des psychotropes (depuis l'installation)
+INSERT INTO identite_reglementaire (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+INSERT INTO parametre_registre_legal (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
 
 -- 112 : paramètres fiscaux, compteur des tickets (base vide : dernier n° 0), puis ligne d'ouverture du journal des ventes
 INSERT INTO parametre_fiscal (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
@@ -12491,6 +12700,7 @@ WHERE n.code = ANY ('{
 }'::text[])
   AND n.statut_deduit IS NULL AND NOT n.a_valider AND n.valide_le IS NULL
   AND n.niveau_correspondance IN ('dci_marque_dosage_cond', 'dci_marque_dosage');
+
 
 COMMIT;
 

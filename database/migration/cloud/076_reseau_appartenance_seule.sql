@@ -114,6 +114,12 @@ BEGIN
 END $$;
 
 -- ---- 4. Recherche dans UN réseau (069) : appartenance au réseau cherché seule ----
+-- Garde de rejeu (script 130) : fonction redéfinie par le script 130 (réponse « Oui » / « Majorité ») ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_poste_reseau_zone' AND prosrc LIKE '%Script 130%') THEN
+        RAISE NOTICE 'cloud_poste_reseau_zone : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_reseau_zone(p_certificat text, p_reseau text, p_num_enregistrement text, p_code_barre text, p_quantite int)
 RETURNS TABLE (statut text, nom text, telephone text, adresse text, wilaya_code text, commune text, zone text, distance_km numeric,
                resultat text, maj_le timestamptz)
@@ -290,8 +296,17 @@ BEGIN
                           CASE r ->> 'zone' WHEN 'commune' THEN 1 WHEN 'daira' THEN 2 WHEN 'wilaya' THEN 3 WHEN 'region' THEN 4 ELSE 5 END, r ->> 'nom'
                  LIMIT g.resultats_max;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 5. Recherche en cascade (069) : réseaux dont l'officine est membre ----
+-- Garde de rejeu (script 130) : fonction redéfinie par le script 130 (réponse « Oui » / « Majorité ») ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_poste_reseau_cascade' AND prosrc LIKE '%Script 130%') THEN
+        RAISE NOTICE 'cloud_poste_reseau_cascade : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_reseau_cascade(p_certificat text, p_num_enregistrement text, p_code_barre text, p_quantite int,
                                                       p_lieu_type text, p_lieu text, p_precedente uuid)
 RETURNS TABLE (statut text, niveau text, reseau text, libelle text, raison text, nom text, telephone text, adresse text, wilaya_code text,
@@ -570,6 +585,9 @@ BEGIN
                             NULL::text, NULL::numeric, NULL::text, NULL::int, NULL::date, NULL::timestamptz, v_rech;
     END IF;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 6. État de RS4 (066) : « prêt » = charte signée ----
 CREATE OR REPLACE FUNCTION cloud_poste_reseau_rs4_etat(p_certificat text)

@@ -294,6 +294,13 @@ END $$;
 
 -- ---- 5. Écrans du titulaire léger ----
 -- Relations de SON officine légère (filtre : état ; page de 10 à 100), demandes à accepter d'abord. Rien si le service est fermé.
+-- Garde de rejeu (script 139, carnet des opérations) : définition remplacée par le script 139 ; rejouer ce script ensuite
+-- ne la ramène pas en arrière (marqueur : « Script 139 » dans la définition).
+DO $rejeu139$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_titulaire_legere_relations(text,uuid,text,integer,integer)')) LIKE '%Script 139%' THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_legere_relations : définition plus récente (script 139) gardée';
+    ELSE
+        EXECUTE $def139$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_legere_relations(p_empreinte_jeton text, p_officine uuid, p_etat text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, id uuid, etat text, officine text, wilaya_code text, wilaya text, commune text, telephone text,
                demandee_le timestamptz, repondue_le timestamptz, retiree_le timestamptz, retiree_par text)
@@ -313,7 +320,10 @@ BEGIN
     WHERE r.legere = p_officine AND (p_etat IS NULL OR r.etat = p_etat)
     ORDER BY (r.etat = 'demandee') DESC, r.modifie_le DESC, r.id
     OFFSET (v_page - 1) * v_taille LIMIT v_taille;
-END $$;
+END $$
+$def139$;
+    END IF;
+END $rejeu139$;
 
 -- Accepter (code exigé) ou refuser (sans code) une demande de mise en relation. Statuts : ok, refuse (pas son officine ou pas légère),
 -- service (service « echanges » fermé), inconnue, fige (déjà répondue ou retirée), choix (ni accepter ni refuser), puis ceux du code.

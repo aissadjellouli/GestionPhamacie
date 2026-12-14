@@ -23,6 +23,8 @@
       6 bis. droit de lire l'identifiant de la base : database\init\officine\05_163b_droit_identifiant_base.sql, compte superutilisateur
       6 ter. droit de promouvoir la base (promotion automatique du 2e serveur) : database\init\officine\06_166b_droit_promotion_base.sql,
          compte superutilisateur
+      6 quater. visibilité des connexions pour la sonde de sécurité de la base : database\init\officine\07_245b_connexions_visibles_sonde.sql,
+         compte superutilisateur
          (sauf -SansSeparationRoles : les journaux ne sont alors PAS protégés) ;
       7. vérifications finales : objets_encore_a_pharma_app = 0 (si séparé), comptages de référence
          (69 wilayas rattachées à une région, 548 daïras, 1 541 communes, rôles, utilisateurs, ventes = 0), lecture et écriture par pharma_app, droits sur les journaux.

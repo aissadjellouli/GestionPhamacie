@@ -15,4 +15,5 @@ BEGIN
 END $prerequis$;
 
 UPDATE ref_wilaya SET nom = 'Aïn Ouessara' WHERE code = '65' AND nom = 'Aïn Oussera';
-UPDATE ref_wilaya SET nom = 'Bou Saada' WHERE code = '68' AND nom = 'Bou Saâda';
+-- Wilaya 68 : plus changée ici (décision du titulaire du 2026-12-13) : le décret présidentiel 26-206 écrit « Bou Saâda » ; le
+-- script central 135 remet ce nom. Rejouer ce script après le 135 ne le ramène donc plus à « Bou Saada ».

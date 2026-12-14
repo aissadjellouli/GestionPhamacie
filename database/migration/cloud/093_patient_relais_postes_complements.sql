@@ -68,6 +68,13 @@ COMMENT ON FUNCTION cloud_patient_dossier_par_ref(text, text) IS 'Tracodex Qarib
 -- États : « chez_choix » devient chez_choix_1 à 3 ; le motif n'est rendu que s'il fait partie des motifs du relais ; réservations annulées écartées ; rang 1 =
 -- réservation principale, rang 2 = complément ; manquants = lignes « à voir au comptoir » ou « manquant partout » ; proposition = complément qui attend le patient
 -- (origine « ajout_patient » rendue « choix_patient » : le patient l'a choisie lui-même).
+-- Garde de rejeu (revue du 2026-12-14) : définition remplacée par le script central 137 (Qarib sans prix, psychotrope reconnu par sa
+-- classe) ; rejouer ce script après 137 ne la ramène pas en arrière (marqueur : « Script 137 » dans la définition).
+DO $rejeu137$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_patient_relais_vue(uuid)')) LIKE '%Script 137%' THEN
+        RAISE NOTICE 'cloud_patient_relais_vue : définition plus récente (script 137) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_patient_relais_vue(p_dossier uuid) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     SELECT jsonb_build_object(
@@ -91,6 +98,9 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
             FROM patient_complement k WHERE k.dossier_id = d.id AND k.etat = 'attente_patient' ORDER BY k.id DESC LIMIT 1))
     FROM patient_dossier d WHERE d.id = p_dossier
 $$;
+$def$;
+    END IF;
+END $rejeu137$;
 COMMENT ON FUNCTION cloud_patient_relais_vue(uuid) IS 'Tracodex Qarib (script 093) : vue d''un dossier à la forme DossierVueV1 du relais (jamais le code, jamais la photo) ; l''API centrale y ajoute les codes de la file « code » ; interne au relais.';
 
 -- Annuaire des officines adhérentes à la forme du relais : une officine sans commune du référentiel ou sans adresse n'est pas proposée (le service refuse un annuaire invalide)

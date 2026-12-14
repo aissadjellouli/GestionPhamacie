@@ -467,6 +467,13 @@ BEGIN
 END $$;
 
 -- Plaintes déposées par l'officine (résultat sans chiffre) et plaintes confirmées qui la visent (le plaignant n'est jamais nommé : F5)
+-- Garde de rejeu (script 139, carnet des opérations) : définition remplacée par le script 139 ; rejouer ce script ensuite
+-- ne la ramène pas en arrière (marqueur : « Script 139 » dans la définition).
+DO $rejeu139$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_titulaire_reseau_plaintes(text,uuid)')) LIKE '%Script 139%' THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_reseau_plaintes : définition plus récente (script 139) gardée';
+    ELSE
+        EXECUTE $def139$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_reseau_plaintes(p_empreinte_jeton text, p_officine uuid)
 RETURNS TABLE (plainte_id bigint, intitule text, sens text, autre_pharmacie text, faits_cites text, texte text, deposee_le timestamptz, resultat text, constats text,
                plaintes_suspendues_jusqu_au timestamptz)
@@ -490,7 +497,10 @@ BEGIN
         WHERE p.plaignant = p_officine OR (p.mis_en_cause = p_officine AND p.resultat = 'confirmee')
         ORDER BY p.deposee_le DESC
         LIMIT 50;
-END $$;
+END $$
+$def139$;
+    END IF;
+END $rejeu139$;
 
 -- Plainte (V1 à V5, M1). Statuts : ok (rend « confirmee », « infirmee » ou « non_verifiable »), refuse, reseau, vise, suspendu, faits, texte, deja,
 -- puis ceux du code. « confirmee » : un fait cité est réel dans les journaux (seuils de E1) ; elle ne donne un signalement que si ces faits
@@ -579,6 +589,13 @@ BEGIN
 END $$;
 
 -- ---- 8. Écran de l'éditeur : page bornée (I4 sécurité) ----
+-- Garde de rejeu (script 139, carnet des opérations) : définition remplacée par le script 139 ; rejouer ce script ensuite
+-- ne la ramène pas en arrière (marqueur : « Script 139 » dans la définition).
+DO $rejeu139$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_editeur_reseau_dossiers(text,integer,integer)')) LIKE '%Script 139%' THEN
+        RAISE NOTICE 'cloud_ecran_editeur_reseau_dossiers : définition plus récente (script 139) gardée';
+    ELSE
+        EXECUTE $def139$
 CREATE OR REPLACE FUNCTION cloud_ecran_editeur_reseau_dossiers(p_empreinte_jeton text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, dossier_id bigint, pharmacie text, wilaya text, niveau text, ouvert_le timestamptz, signalements integer, faits text,
                statut text, decide_le timestamptz, decision_texte text)
@@ -595,7 +612,10 @@ BEGIN
         FROM reseau_dossier d LEFT JOIN reseau_officine o ON o.officine_id = d.officine_id
         ORDER BY (d.statut = 'ouvert') DESC, d.ouvert_le DESC
         OFFSET (v_page - 1) * v_taille LIMIT v_taille;
-END $$;
+END $$
+$def139$;
+    END IF;
+END $rejeu139$;
 
 -- F7 : décision de l'éditeur sur un dossier de réseau par défaut ; la notification d'un classement ne relaie plus le texte libre
 -- (statuts : ok, dossier, decision, texte, puis ceux du code)

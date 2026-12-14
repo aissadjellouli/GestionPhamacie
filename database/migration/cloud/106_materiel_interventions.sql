@@ -40,6 +40,13 @@ BEGIN
 END $role$;
 
 -- Session ouverte d'un technicien ; sinon erreur 42501 (même forme que cloud_ecran_editeur)
+-- Garde de rejeu (revue du 2026-12-13) : définition remplacée par le script 132 (contrôle de l'engagement de confidentialité) ;
+-- rejouer ce script après 132 ne la ramène pas en arrière (marqueur : la définition en place appelle cloud_engagement_a_jour, du 132).
+DO $rejeu$ BEGIN
+    IF coalesce(pg_get_functiondef(to_regprocedure('public.cloud_ecran_technicien(text)')), '') LIKE '%cloud_engagement_a_jour%' THEN
+        RAISE NOTICE 'cloud_ecran_technicien : définition plus récente (script 132) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_technicien(p_empreinte_jeton text, OUT session_id bigint, OUT compte_id uuid)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE v record;
@@ -50,6 +57,9 @@ BEGIN
     END IF;
     session_id := v.session_id; compte_id := v.compte_id;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Création d'un compte depuis l'écran « Comptes » (script 039) : le rôle « technicien » s'ajoute ; le reste est inchangé.
 CREATE OR REPLACE FUNCTION cloud_ecran_compte_creer(p_empreinte_jeton text, p_empreinte_code text, p_identifiant text, p_nom text,
@@ -369,6 +379,13 @@ END $$;
 
 -- Affectation à un technicien (ou prise en charge par l'éditeur lui-même : p_technicien NULL). Statuts : ok, inconnu, fige (terminée ou annulée),
 -- technicien (inconnu, inactif ou pas technicien), puis ceux du code. Une intervention ouverte passe « prise en charge ».
+-- Garde de rejeu (revue du 2026-12-13) : définition remplacée par le script 132 (contrôle de l'engagement de confidentialité) ;
+-- rejouer ce script après 132 ne la ramène pas en arrière (marqueur : la définition en place appelle cloud_engagement_a_jour, du 132).
+DO $rejeu$ BEGIN
+    IF coalesce(pg_get_functiondef(to_regprocedure('public.cloud_ecran_matinter_affecter(text,bigint,uuid,text)')), '') LIKE '%cloud_engagement_a_jour%' THEN
+        RAISE NOTICE 'cloud_ecran_matinter_affecter : définition plus récente (script 132) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_matinter_affecter(p_empreinte_jeton text, p_intervention bigint, p_technicien uuid, p_empreinte_code text)
 RETURNS TABLE (statut text)
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -396,6 +413,9 @@ BEGIN
     PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, x.officine_id, 'materiel_intervention', 'ok', 'affectee:' || p_intervention);
     RETURN QUERY SELECT 'ok'::text;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Renvoi au fournisseur sous garantie. Statuts : ok, inconnu, etape (ni ouverte ni prise en charge), parc (aucun matériel), fournisseur (matériel sans
 -- fournisseur), note, puis ceux du code. Garantie du fournisseur finie ou absente : PERMIS (décision du 2026-12-08), hors_garantie vrai, noté au suivi.
@@ -662,5 +682,9 @@ GRANT EXECUTE ON FUNCTION cloud_ecran_compte_creer(text, text, text, text, text,
 REVOKE ALL ON FUNCTION cloud_ecran_comptes_liste_filtre(text, text, text, text, int, int) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION cloud_ecran_comptes_liste_filtre(text, text, text, text, int, int) TO pharma_cloud_ecrans;
 
-COMMENT ON FUNCTION cloud_ecran_technicien(text) IS 'Session ouverte d''un compte technicien (script 106), sinon erreur 42501.';
+DO $rejeu$ BEGIN
+    IF coalesce(pg_get_functiondef(to_regprocedure('public.cloud_ecran_technicien(text)')), '') NOT LIKE '%cloud_engagement_a_jour%' THEN
+        EXECUTE 'COMMENT ON FUNCTION cloud_ecran_technicien(text) IS ''Session ouverte d''''un compte technicien (script 106), sinon erreur 42501.'';';
+    END IF;
+END $rejeu$;
 COMMENT ON FUNCTION cloud_ecran_compte_creer(text, text, text, text, text, text, text, text) IS 'Compte distant (éditeur, titulaire ou technicien) créé par l''éditeur depuis l''écran « Comptes » (mot de passe provisoire, code de confirmation), scripts 039 et 106.';

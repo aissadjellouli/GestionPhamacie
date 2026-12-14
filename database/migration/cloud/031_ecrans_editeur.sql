@@ -82,10 +82,20 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 $$;
 
 -- Motif d'une action : 5 à 300 caractères, nettoyé
+-- Garde de rejeu (script 139, carnet des opérations) : définition remplacée par le script 139 ; rejouer ce script ensuite
+-- ne la ramène pas en arrière (marqueur : « Script 139 » dans la définition).
+DO $rejeu139$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_motif(text)')) LIKE '%Script 139%' THEN
+        RAISE NOTICE 'cloud_ecran_motif : définition plus récente (script 139) gardée';
+    ELSE
+        EXECUTE $def139$
 CREATE OR REPLACE FUNCTION cloud_ecran_motif(p_motif text) RETURNS text
 LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp AS $$
     SELECT CASE WHEN length(btrim(coalesce(p_motif, ''))) BETWEEN 5 AND 300 THEN btrim(regexp_replace(p_motif, '[[:cntrl:]]', ' ', 'g')) END
-$$;
+$$
+$def139$;
+    END IF;
+END $rejeu139$;
 
 -- ---------------------------------------------------------------------
 -- Lecture
@@ -281,6 +291,13 @@ BEGIN
 END $$;
 
 -- Journal de sécurité de l'officine (événements techniques ; début d'empreinte du certificat)
+-- Garde de rejeu (script 139, carnet des opérations) : définition remplacée par le script 139 ; rejouer ce script ensuite
+-- ne la ramène pas en arrière (marqueur : « Script 139 » dans la définition).
+DO $rejeu139$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_journal_securite(text,integer,integer)')) LIKE '%Script 139%' THEN
+        RAISE NOTICE 'cloud_ecran_journal_securite : définition plus récente (script 139) gardée';
+    ELSE
+        EXECUTE $def139$
 CREATE OR REPLACE FUNCTION cloud_ecran_journal_securite(p_empreinte_jeton text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, id bigint, le timestamptz, evenement text, certificat_courte text, detail text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -289,7 +306,10 @@ BEGIN
     SELECT * INTO v FROM cloud_ecran_officine_editeur(p_empreinte_jeton);
     RETURN QUERY SELECT count(*) OVER (), j.id, j.le, j.evenement, left(j.certificat_empreinte, 12), j.detail
                  FROM journal_securite j WHERE j.officine_id = v.officine_id ORDER BY j.id DESC OFFSET (v_page - 1) * v_taille LIMIT v_taille;
-END $$;
+END $$
+$def139$;
+    END IF;
+END $rejeu139$;
 
 -- Mon journal des accès (compte de la session ; libellé de l'officine pour la lecture)
 -- Garde de rejeu (2026-12-02, refonte des écrans du central) : définition remplacée par le script 089 (listes filtrées) ; rejouer ce

@@ -10,4 +10,4 @@ SET client_encoding = 'UTF8';
 
 -- Seulement si le nom est encore celui posé par le 054
 UPDATE ref_wilaya SET nom = 'Aïn Oussera' WHERE code = '65' AND nom = 'Aïn Ouessara';
-UPDATE ref_wilaya SET nom = 'Bou Saâda' WHERE code = '68' AND nom = 'Bou Saada';
+-- Wilaya 68 : plus touchée par le 054 depuis le 2026-12-13 (« Bou Saâda », script central 135)

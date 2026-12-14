@@ -152,6 +152,13 @@ LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp AS $$
 $$;
 
 -- Ajoute une ligne au journal des accès (verrou : une écriture à la fois, n° et chaînage dans le même ordre)
+-- Garde de rejeu (script 139, carnet des opérations) : définition remplacée par le script 139 ; rejouer ce script ensuite
+-- ne la ramène pas en arrière (marqueur : « Script 139 » dans la définition).
+DO $rejeu139$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_journaliser(uuid,bigint,uuid,text,text,text)')) LIKE '%Script 139%' THEN
+        RAISE NOTICE 'cloud_ecran_journaliser : définition plus récente (script 139) gardée';
+    ELSE
+        EXECUTE $def139$
 CREATE OR REPLACE FUNCTION cloud_ecran_journaliser(p_compte uuid, p_session bigint, p_officine uuid, p_evenement text, p_resultat text, p_objet text)
 RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -164,9 +171,19 @@ BEGIN
     OVERRIDING SYSTEM VALUE
     VALUES (v_id, v_le, p_compte, p_session, p_officine, p_evenement, p_resultat, p_objet, v_prec,
             cloud_ecran_journal_canonique(v_id, v_le, p_compte, p_session, p_officine, p_evenement, p_resultat, p_objet, v_prec));
-END $$;
+END $$
+$def139$;
+    END IF;
+END $rejeu139$;
 
 -- Vérification du chaînage (propriétaire, tests) : nombre de lignes et première ligne rompue (NULL si la chaîne est intacte)
+-- Garde de rejeu (script 139, carnet des opérations) : définition remplacée par le script 139 ; rejouer ce script ensuite
+-- ne la ramène pas en arrière (marqueur : « Script 139 » dans la définition).
+DO $rejeu139$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_verifier_journal_acces()')) LIKE '%Script 139%' THEN
+        RAISE NOTICE 'cloud_ecran_verifier_journal_acces : définition plus récente (script 139) gardée';
+    ELSE
+        EXECUTE $def139$
 CREATE OR REPLACE FUNCTION cloud_ecran_verifier_journal_acces(OUT lignes bigint, OUT premiere_rupture bigint)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE r journal_acces_distant; v_prec text := NULL;
@@ -180,7 +197,10 @@ BEGIN
         END IF;
         v_prec := r.empreinte;
     END LOOP;
-END $$;
+END $$
+$def139$;
+    END IF;
+END $rejeu139$;
 
 -- Durée d'une session ouverte selon le rôle (éditeur : 2 h ; titulaire : 8 h au plus, 30 min d'inactivité contrôlées à part)
 CREATE OR REPLACE FUNCTION cloud_ecran_duree_session(p_role text) RETURNS interval

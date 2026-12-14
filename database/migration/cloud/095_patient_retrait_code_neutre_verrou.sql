@@ -22,6 +22,13 @@ END $prerequis$;
 
 -- Ouvre une réservation par son code (saisi ou scanné). Statuts : ok (une ligne par produit mis de côté), format, inconnu (code faux OU code d'une autre officine),
 -- deja_retiree, expiree, annulee, limite (trop de codes faux récents : réessayer plus tard). Les messages d'erreur ne portent AUCUNE donnée du patient.
+-- Garde de rejeu (revue du 2026-12-14) : définition remplacée par le script central 137 (Qarib sans prix, psychotrope reconnu par sa
+-- classe) ; rejouer ce script après 137 ne la ramène pas en arrière (marqueur : « Script 137 » dans la définition).
+DO $rejeu137$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_poste_patient_retrait_ouvrir(text,text)')) LIKE '%Script 137%' THEN
+        RAISE NOTICE 'cloud_poste_patient_retrait_ouvrir : définition plus récente (script 137) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_patient_retrait_ouvrir(p_certificat text, p_code text)
 RETURNS TABLE (statut text, reservation_id uuid, role text, prenom text, expire_le timestamptz, ligne smallint, produit_id bigint, quantite integer, prix numeric)
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -52,6 +59,9 @@ BEGIN
     RETURN QUERY SELECT 'ok'::text, r.id, r.role, d.prenom, r.expire_le, l.ligne, l.produit_id, l.quantite, l.prix_annonce
         FROM patient_reservation_ligne l WHERE l.reservation_id = r.id ORDER BY l.ligne;
 END $$;
+$def$;
+    END IF;
+END $rejeu137$;
 
 REVOKE ALL ON FUNCTION cloud_poste_patient_retrait_ouvrir(text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION cloud_poste_patient_retrait_ouvrir(text, text) TO pharma_cloud_api;

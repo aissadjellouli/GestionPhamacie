@@ -1884,6 +1884,8 @@ ALTER TABLE public."parametre_sauvegarde" ADD COLUMN IF NOT EXISTS "nettoyage_ge
 ALTER TABLE public."parametre_sauvegarde" ADD COLUMN IF NOT EXISTS "alerte_sans_disque_jours" integer;
 ALTER TABLE public."parametre_sauvegarde" ADD COLUMN IF NOT EXISTS "suivi_disque_depuis" timestamp with time zone;
 ALTER TABLE public."parametre_sauvegarde" ADD COLUMN IF NOT EXISTS "derniere_alerte_sans_disque" timestamp with time zone;
+ALTER TABLE public."parametre_sauvegarde" ADD COLUMN IF NOT EXISTS "derniere_alerte_non_chiffree" timestamp with time zone;
+ALTER TABLE public."parametre_sauvegarde" ADD COLUMN IF NOT EXISTS "derniere_alerte_essai_restauration" timestamp with time zone;
 ALTER TABLE public."parametre_sauvegarde" ADD COLUMN IF NOT EXISTS sync_chargement integer;
 ALTER TABLE public."parametre_sauvegarde" ADD COLUMN IF NOT EXISTS sync_absente_le timestamp with time zone;
 ALTER TABLE public."parametre_sauvegarde" ENABLE ROW LEVEL SECURITY;
@@ -1891,7 +1893,7 @@ ALTER TABLE public."parametre_sauvegarde" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS cloisonnement ON public."parametre_sauvegarde";
 CREATE POLICY cloisonnement ON public."parametre_sauvegarde" USING (officine_id = cloud_officine_courante()) WITH CHECK (officine_id = cloud_officine_courante());
 GRANT SELECT, INSERT, UPDATE, DELETE ON public."parametre_sauvegarde" TO pharma_cloud_api;
-INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('parametre_sauvegarde', '{id}', '{id,actif,dossier,heure,conservation,derniere_execution,retention_ged_jours,nettoyage_ged_annees,officine_id,alerte_sans_disque_jours,suivi_disque_depuis,derniere_alerte_sans_disque}')
+INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('parametre_sauvegarde', '{id}', '{id,actif,dossier,heure,conservation,derniere_execution,retention_ged_jours,nettoyage_ged_annees,officine_id,alerte_sans_disque_jours,suivi_disque_depuis,derniere_alerte_sans_disque,derniere_alerte_non_chiffree,derniere_alerte_essai_restauration}')
     ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
 
 CREATE TABLE IF NOT EXISTS public."parametre_serialisation" (
@@ -2184,6 +2186,7 @@ ALTER TABLE public."produit" ADD COLUMN IF NOT EXISTS "classe_confirmee_par" big
 ALTER TABLE public."produit" ADD COLUMN IF NOT EXISTS "classe_confirmee_le" timestamp with time zone;
 ALTER TABLE public."produit" ADD COLUMN IF NOT EXISTS "fabrication_locale" boolean;
 ALTER TABLE public."produit" ADD COLUMN IF NOT EXISTS "contenance" integer;
+ALTER TABLE public."produit" ADD COLUMN IF NOT EXISTS "numero_attestation_classification" text;
 ALTER TABLE public."produit" ADD COLUMN IF NOT EXISTS sync_chargement integer;
 ALTER TABLE public."produit" ADD COLUMN IF NOT EXISTS sync_absente_le timestamp with time zone;
 ALTER TABLE public."produit" ENABLE ROW LEVEL SECURITY;
@@ -2191,7 +2194,7 @@ ALTER TABLE public."produit" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS cloisonnement ON public."produit";
 CREATE POLICY cloisonnement ON public."produit" USING (officine_id = cloud_officine_courante()) WITH CHECK (officine_id = cloud_officine_courante());
 GRANT SELECT, INSERT, UPDATE, DELETE ON public."produit" TO pharma_cloud_api;
-INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('produit', '{id}', '{id,num_enregistrement,code_barre,nom_commercial,dci_id,laboratoire_id,dosage,forme,conditionnement,prix_public,tarif_reference,remboursable,taux_tva,classe,est_essentiel,stock_minimum,actif,cree_le,en_tension,jours_orange,jours_rouge,emplacement_id,reserve_id,a_verifier,liste_psychotrope,categorie,bloque_achat,bloque_vente,motif_blocage,sensible,classe_confirmee_par,classe_confirmee_le,fabrication_locale,contenance,officine_id}')
+INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('produit', '{id}', '{id,num_enregistrement,code_barre,nom_commercial,dci_id,laboratoire_id,dosage,forme,conditionnement,prix_public,tarif_reference,remboursable,taux_tva,classe,est_essentiel,stock_minimum,actif,cree_le,en_tension,jours_orange,jours_rouge,emplacement_id,reserve_id,a_verifier,liste_psychotrope,categorie,bloque_achat,bloque_vente,motif_blocage,sensible,classe_confirmee_par,classe_confirmee_le,fabrication_locale,contenance,officine_id,numero_attestation_classification}')
     ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
 
 CREATE TABLE IF NOT EXISTS public."produit_indication" (
@@ -2634,6 +2637,7 @@ ALTER TABLE public."reseau_adhesion" ADD COLUMN IF NOT EXISTS "reserve_boites" i
 ALTER TABLE public."reseau_adhesion" ADD COLUMN IF NOT EXISTS "recherches_jour" integer;
 ALTER TABLE public."reseau_adhesion" ADD COLUMN IF NOT EXISTS "modifie_le" timestamp with time zone;
 ALTER TABLE public."reseau_adhesion" ADD COLUMN IF NOT EXISTS "modifie_par" bigint;
+ALTER TABLE public."reseau_adhesion" ADD COLUMN IF NOT EXISTS "voir_tout_stock" boolean;
 ALTER TABLE public."reseau_adhesion" ADD COLUMN IF NOT EXISTS sync_chargement integer;
 ALTER TABLE public."reseau_adhesion" ADD COLUMN IF NOT EXISTS sync_absente_le timestamp with time zone;
 ALTER TABLE public."reseau_adhesion" ENABLE ROW LEVEL SECURITY;
@@ -2641,7 +2645,7 @@ ALTER TABLE public."reseau_adhesion" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS cloisonnement ON public."reseau_adhesion";
 CREATE POLICY cloisonnement ON public."reseau_adhesion" USING (officine_id = cloud_officine_courante()) WITH CHECK (officine_id = cloud_officine_courante());
 GRANT SELECT, INSERT, UPDATE, DELETE ON public."reseau_adhesion" TO pharma_cloud_api;
-INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('reseau_adhesion', '{cercle}', '{cercle,actif,niveau,exclure_psychotropes,exclure_sensibles,plafond_boites,reserve_boites,recherches_jour,modifie_le,modifie_par,officine_id}')
+INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('reseau_adhesion', '{cercle}', '{cercle,actif,niveau,exclure_psychotropes,exclure_sensibles,plafond_boites,reserve_boites,recherches_jour,modifie_le,modifie_par,officine_id,voir_tout_stock}')
     ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
 
 CREATE TABLE IF NOT EXISTS public."reseau_exception" (

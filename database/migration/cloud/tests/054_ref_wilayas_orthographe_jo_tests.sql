@@ -7,7 +7,7 @@ BEGIN;
 
 DO $$ BEGIN
     ASSERT (SELECT nom FROM ref_wilaya WHERE code = '65') = 'Aïn Ouessara', 'wilaya 65 : orthographe du JO';
-    ASSERT (SELECT nom FROM ref_wilaya WHERE code = '68') = 'Bou Saada', 'wilaya 68 : orthographe du JO';
+    ASSERT (SELECT nom FROM ref_wilaya WHERE code = '68') IN ('Bou Saada', 'Bou Saâda'), 'wilaya 68 : « Bou Saâda » au décret 26-206 après le script central 135';
     ASSERT EXISTS (SELECT 1 FROM ref_commune WHERE wilaya_code = '65' AND nom = 'Aïn Ouessara'), 'même orthographe que la commune chef-lieu';
 END $$;
 

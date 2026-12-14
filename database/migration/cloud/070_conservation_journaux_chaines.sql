@@ -62,10 +62,20 @@ COMMENT ON COLUMN cloud_parametre.purge_journaux_active IS 'Purge de conservatio
 
 -- ---- 2. Règle de conservation (fonctions pures) ----
 -- Premier instant encore gardé : 1er janvier de (année courante - 6), heure d'Algérie. Ligne du 15/03/2026 : gardée jusqu'au 31/12/2032.
+-- Garde de rejeu (2026-12-13, lot « petits correctifs ») : durée portée à 10 ans par le script 135 ; rejouer ce script après 135 ne la
+-- ramène pas à 6 ans (marqueur : table cloud_reglage_editeur, posée par 135).
+DO $rejeu$ BEGIN
+    IF to_regclass('public.cloud_reglage_editeur') IS NOT NULL THEN
+        RAISE NOTICE 'cloud_journal_conservation_limite : définition plus récente (script 135, 10 ans) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_journal_conservation_limite(p_maintenant timestamptz DEFAULT now()) RETURNS timestamptz
-LANGUAGE sql STABLE AS $$
+LANGUAGE sql STABLE AS $f$
     SELECT make_date(extract(year FROM (p_maintenant AT TIME ZONE 'Africa/Algiers'))::int - 6, 1, 1)::timestamp AT TIME ZONE 'Africa/Algiers'
-$$;
+$f$;
+$def$;
+    END IF;
+END $rejeu$;
 -- Période de la purge automatique : janvier (heure d'Algérie)
 CREATE OR REPLACE FUNCTION cloud_journal_purge_periode(p_maintenant timestamptz DEFAULT now()) RETURNS boolean
 LANGUAGE sql STABLE AS $$
@@ -1002,5 +1012,21 @@ GRANT EXECUTE ON FUNCTION cloud_purger_journaux_auto(integer), cloud_purger_lots
 COMMENT ON FUNCTION cloud_purger_journaux_lot(integer) IS 'Conservation des journaux (script 070) : un lot de purge (6 ans civils), verrou purge_journaux_active ; rappeler tant que le statut est « lot ».';
 COMMENT ON FUNCTION cloud_purger_journaux_auto(integer) IS 'Conservation des journaux (script 070) : purge automatique, janvier seulement, appelée par le service PurgeConservation de l''API centrale.';
 COMMENT ON FUNCTION cloud_purger_lots_auto() IS 'Lots bruts (scripts 004 et 070) : purge automatique quotidienne sous le verrou purge_lots_active, appelée par le service PurgeConservation de l''API centrale.';
+
+-- Rejeu après le script 135 (conservation 10 ans) : les libellés « 6 ans civils » redéfinis ci-dessus redeviennent « 10 ans civils »,
+-- comme le 135 les a écrits (même transformation : texte seul, logique inchangée). Marqueur : table cloud_reglage_editeur (135).
+DO $rejeu135$
+DECLARE f regprocedure; d text;
+BEGIN
+    IF to_regclass('public.cloud_reglage_editeur') IS NULL THEN RETURN; END IF;
+    FOR f IN SELECT p.oid::regprocedure FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+             WHERE n.nspname = 'public' AND p.prokind = 'f' AND p.proname LIKE 'cloud\_%' AND p.prosrc LIKE '%6 ans civils%'
+               AND p.prosrc NOT LIKE '%résumé gardé 6 ans civils%'
+    LOOP
+        d := pg_get_functiondef(f);
+        IF d LIKE '%6 ans civils%' THEN EXECUTE replace(d, '6 ans civils', '10 ans civils'); END IF;
+    END LOOP;
+    RAISE NOTICE 'rejeu après le script 135 : libellés « 10 ans civils » gardés';
+END $rejeu135$;
 
 COMMIT;

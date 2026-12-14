@@ -158,6 +158,13 @@ BEGIN
 END $$;
 
 -- ---- 3. Demandes envoyées (titulaire léger) ----
+-- Garde de rejeu (script 139, carnet des opérations) : définition remplacée par le script 139 ; rejouer ce script ensuite
+-- ne la ramène pas en arrière (marqueur : « Script 139 » dans la définition).
+DO $rejeu139$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_titulaire_legere_demandes_envoyees(text,uuid,text,integer,integer)')) LIKE '%Script 139%' THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_legere_demandes_envoyees : définition plus récente (script 139) gardée';
+    ELSE
+        EXECUTE $def139$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_legere_demandes_envoyees(p_empreinte_jeton text, p_officine uuid, p_etat text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, id uuid, numero text, officine text, wilaya_code text, wilaya text, commune text, telephone text,
                patient_attend boolean, lignes jsonb, etat text, raison text, reponse jsonb, remise jsonb, echeance timestamptz,
@@ -179,7 +186,10 @@ BEGIN
     WHERE d.emettrice = p_officine AND (p_etat IS NULL OR d.etat = p_etat)
     ORDER BY (d.etat = 'remise') DESC, d.modifie_le DESC, d.id
     OFFSET (v_page - 1) * v_taille LIMIT v_taille;
-END $$;
+END $$
+$def139$;
+    END IF;
+END $rejeu139$;
 
 -- ---- 4. Annuler ou marquer « reçu » (titulaire léger, sans code) ----
 -- Annuler : demande envoyée ou acceptée, raison de 3 à 200 caractères sans balise. Statuts : ok, refuse, inconnue, service, fige, raison.

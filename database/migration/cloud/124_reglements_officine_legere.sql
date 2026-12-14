@@ -136,6 +136,13 @@ $$;
 
 -- ---- 4. Portail du titulaire léger ----
 -- Confrères reliés (relation acceptée) à qui déclarer un règlement : au plus 200, par nom.
+-- Garde de rejeu (script 139, carnet des opérations) : définition remplacée par le script 139 ; rejouer ce script ensuite
+-- ne la ramène pas en arrière (marqueur : « Script 139 » dans la définition).
+DO $rejeu139$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_titulaire_legere_confreres(text,uuid)')) LIKE '%Script 139%' THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_legere_confreres : définition plus récente (script 139) gardée';
+    ELSE
+        EXECUTE $def139$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_legere_confreres(p_empreinte_jeton text, p_officine uuid)
 RETURNS TABLE (confrere uuid, officine text, wilaya_code text, wilaya text)
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -153,7 +160,10 @@ BEGIN
     WHERE r.legere = p_officine AND r.etat = 'acceptee'
     ORDER BY coalesce(o.nom, f.libelle), r.equipee
     LIMIT 200;
-END $$;
+END $$
+$def139$;
+    END IF;
+END $rejeu139$;
 
 -- Déclaration d'un règlement par le titulaire léger (code « echange »). Statuts : ok, refuse, service, relation, sens, mode, montant,
 -- reference, double (le confrère a déjà annoncé ce règlement : le confirmer), puis ceux du code.
@@ -297,6 +307,13 @@ DROP FUNCTION IF EXISTS cloud_ecran_titulaire_legere_echanges(text, uuid, uuid, 
 
 -- Balance par confrère : échanges donnés, reçus, contestés ; argent reçu, versé ; mouvements à confirmer (tous sens) ; solde à la fin de la
 -- période (mouvements CONFIRMÉS depuis le début : échange donné +, reçu − ; argent versé +, reçu −). Positif : le confrère doit à la légère.
+-- Garde de rejeu (script 139, carnet des opérations) : définition remplacée par le script 139 ; rejouer ce script ensuite
+-- ne la ramène pas en arrière (marqueur : « Script 139 » dans la définition).
+DO $rejeu139$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_titulaire_legere_balance(text,uuid,date,date,integer,integer)')) LIKE '%Script 139%' THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_legere_balance : définition plus récente (script 139) gardée';
+    ELSE
+        EXECUTE $def139$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_legere_balance(p_empreinte_jeton text, p_officine uuid, p_du date, p_au date, p_page int, p_taille int)
 RETURNS TABLE (total bigint, confrere uuid, officine text, wilaya_code text, wilaya text, donne numeric, recu numeric, contestee numeric,
                echanges bigint, solde numeric, argent_recu numeric, argent_verse numeric, a_confirmer bigint)
@@ -336,10 +353,20 @@ BEGIN
     LEFT JOIN ref_wilaya w ON w.code = o.wilaya_code
     ORDER BY abs(b.solde) DESC, coalesce(o.nom, f.libelle), b.confrere
     OFFSET (v_page - 1) * v_taille LIMIT v_taille;
-END $$;
+END $$
+$def139$;
+    END IF;
+END $rejeu139$;
 
 -- Historique : échanges ET règlements (p_sens : donne, recu = échanges de ce sens ; reglement = règlements seulement), du plus récent au
 -- plus ancien ; solde_apres : solde avec ce confrère après la ligne (mouvements confirmés). etat ramené à : annonce, valide, contestee, annule.
+-- Garde de rejeu (script 139, carnet des opérations) : définition remplacée par le script 139 ; rejouer ce script ensuite
+-- ne la ramène pas en arrière (marqueur : « Script 139 » dans la définition).
+DO $rejeu139$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_titulaire_legere_echanges(text,uuid,uuid,text,date,date,integer,integer)')) LIKE '%Script 139%' THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_legere_echanges : définition plus récente (script 139) gardée';
+    ELSE
+        EXECUTE $def139$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_legere_echanges(p_empreinte_jeton text, p_officine uuid, p_confrere uuid, p_sens text,
     p_du date, p_au date, p_page int, p_taille int)
 RETURNS TABLE (total bigint, id uuid, echange_le timestamptz, confrere uuid, officine text, wilaya_code text, wilaya text, sens text,
@@ -380,13 +407,23 @@ BEGIN
       AND (p_au IS NULL OR (s.le AT TIME ZONE 'Africa/Algiers')::date <= p_au)
     ORDER BY s.le DESC, s.id DESC
     OFFSET (v_page - 1) * v_taille LIMIT v_taille;
-END $$;
+END $$
+$def139$;
+    END IF;
+END $rejeu139$;
 
 -- ---- 6. Poste de l'officine équipée (API du central, certificat) ----
 -- Règlement local d'une fiche reliée (p_sens vu du POSTE : recu = reçu de la légère, verse = versé à la légère). Idempotent par
 -- (officine, p_ref) : un renvoi rend le même id. p_annule_ref : règlement local annulé par celui-ci ; s'il est encore « annonce » au
 -- central, il passe « annule » (statut annule) au lieu de créer un mouvement inverse. Règlement de la légère « à confirmer » de même sens
 -- et même montant : confirmé et relié (statut confirme). Statuts : ok, confirme, annule, relation, service, sens, mode, montant, reference.
+-- Garde de rejeu (revue du 2026-12-13) : définition remplacée par le script 136 ; rejouer ce script après 136 ne la ramène pas
+-- en arrière (marqueur : « Script 136 » dans la définition).
+DO $rejeu$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_poste_legere_reglement_annoncer(text,uuid,bigint,text,text,numeric,text,bigint)')) LIKE '%Script 136%' THEN
+        RAISE NOTICE 'cloud_poste_legere_reglement_annoncer : définition plus récente (script 136) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_legere_reglement_annoncer(p_certificat text, p_legere uuid, p_ref bigint, p_sens text, p_mode text,
     p_montant numeric, p_reference text, p_annule_ref bigint)
 RETURNS TABLE (statut text, id uuid)
@@ -436,6 +473,9 @@ BEGIN
     PERFORM cloud_journaliser(v_off, p_certificat, 'legere_reglement_annonce', format('règlement de %s DA annoncé à une officine légère', to_char(p_montant, 'FM999999990.00')));
     RETURN QUERY SELECT 'ok'::text, g.id;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Échange hors demande enregistré au poste avec une fiche reliée (p_sens vu du POSTE : donne, recu). Lignes : [{produit, num_enregistrement,
 -- lot, peremption, quantite, prix}] (1 à 60 ; produit 1 à 200 caractères ; boîtes 1 à 100 000 ; prix 0 à 10 000 000 DA) ; valeur calculée
@@ -482,6 +522,13 @@ END $$;
 -- Réponse du poste : confirmer (p_ref : règlement local qui l'enregistre) ou contester (raison) un règlement déclaré par la légère ;
 -- contester la valeur d'une remise de la légère (échange « remise » valide de moins de 30 jours). Statuts : ok, inconnu, fige, decision,
 -- raison, reference.
+-- Garde de rejeu (revue du 2026-12-14) : définition remplacée par le script 134 (mouvements gelés après le passage au logiciel
+-- complet) ; rejouer ce script après 134 ne la ramène pas en arrière (marqueur : « Script 134 » dans la définition).
+DO $rejeu$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_poste_legere_traiter(text,text,uuid,text,text,bigint)')) LIKE '%Script 134%' THEN
+        RAISE NOTICE 'cloud_poste_legere_traiter : définition plus récente (script 134) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_legere_traiter(p_certificat text, p_nature text, p_id uuid, p_decision text, p_raison text, p_ref bigint)
 RETURNS text
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -520,6 +567,9 @@ BEGIN
     END IF;
     RETURN 'decision';
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- File du poste : règlements et échanges avec ses légères reliées modifiés depuis p_depuis (500 au plus, du plus ancien au plus récent).
 -- Sens vu du POSTE. Remises de la légère : seulement celles de moins de 30 jours (contestables) ou déjà contestées. Aucun produit ici :

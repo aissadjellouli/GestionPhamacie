@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/officine/001 à 237 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/officine/001 à 253 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration/officine depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,7 @@
 --
 -- Puis : database/init/officine/03_seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 233 (233, 234, 235, 236 et 237 ajoutés à la main, en fin de fichier) ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 233 (233 à 253 ajoutés à la main, en fin de fichier) ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -8735,6 +8735,11 @@ CREATE TABLE public.confrere (
     relation_legere uuid,
     relation_etat text,
     relation_maj timestamp with time zone,
+    relation_conflit_id bigint,
+    numero_agrement text,
+    numero_ordre text,
+    CONSTRAINT ck_confrere_numero_agrement CHECK (((numero_agrement IS NULL) OR ((numero_agrement = btrim(numero_agrement)) AND ((char_length(numero_agrement) >= 1) AND (char_length(numero_agrement) <= 60))))),
+    CONSTRAINT ck_confrere_numero_ordre CHECK (((numero_ordre IS NULL) OR ((numero_ordre = btrim(numero_ordre)) AND ((char_length(numero_ordre) >= 1) AND (char_length(numero_ordre) <= 40))))),
     CONSTRAINT ck_confrere_textes CHECK ((((length(btrim(nom)) >= 2) AND (length(btrim(nom)) <= 120)) AND ((pharmacien IS NULL) OR (length(pharmacien) <= 120)) AND ((adresse IS NULL) OR (length(adresse) <= 300)) AND ((telephone IS NULL) OR (length(telephone) <= 30)) AND ((email IS NULL) OR (length(email) <= 200)) AND ((note IS NULL) OR (length(note) <= 500))))
 );
 
@@ -10257,7 +10262,12 @@ CREATE TABLE public.journal_audit (
     cree_le timestamp with time zone DEFAULT now() NOT NULL,
     permission_code text,
     autorise_par bigint,
-    officine_id uuid DEFAULT public.officine_courante() NOT NULL
+    officine_id uuid DEFAULT public.officine_courante() NOT NULL,
+    motif_code text,
+    motif_texte text,
+    poste text,
+    CONSTRAINT ck_journal_audit_motif_texte CHECK (((motif_texte IS NULL) OR ((char_length(motif_texte) >= 1) AND (char_length(motif_texte) <= 500)))),
+    CONSTRAINT ck_journal_audit_poste CHECK (((poste IS NULL) OR ((char_length(poste) >= 1) AND (char_length(poste) <= 100))))
 );
 
 
@@ -11854,12 +11864,12 @@ COMMENT ON COLUMN public.parametre_echange.entree_demande IS 'Script 223 : arriv
 
 CREATE TABLE public.parametre_fiscal (
     id smallint DEFAULT 1 NOT NULL,
-    conservation_annees smallint DEFAULT 6 NOT NULL,
+    conservation_annees smallint DEFAULT 10 NOT NULL,
     format_export_dgi text DEFAULT 'csv-v1'::text NOT NULL,
     separateur_csv text DEFAULT ';'::text NOT NULL,
     fuseau text DEFAULT 'Africa/Algiers'::text NOT NULL,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
-    CONSTRAINT ck_parametre_fiscal_conservation CHECK (((conservation_annees >= 6) AND (conservation_annees <= 30))),
+    CONSTRAINT ck_parametre_fiscal_conservation CHECK (((conservation_annees >= 10) AND (conservation_annees <= 30))),
     CONSTRAINT ck_parametre_fiscal_format CHECK ((format_export_dgi = 'csv-v1'::text)),
     CONSTRAINT ck_parametre_fiscal_separateur CHECK ((separateur_csv = ANY (ARRAY[';'::text, ','::text, '	'::text]))),
     CONSTRAINT parametre_fiscal_id_check CHECK ((id = 1))
@@ -12205,6 +12215,8 @@ CREATE TABLE public.parametre_sauvegarde (
     alerte_sans_disque_jours integer DEFAULT 7 NOT NULL,
     suivi_disque_depuis timestamp with time zone DEFAULT now() NOT NULL,
     derniere_alerte_sans_disque timestamp with time zone,
+    derniere_alerte_non_chiffree timestamp with time zone,
+    derniere_alerte_essai_restauration timestamp with time zone,
     CONSTRAINT ck_sauvegarde_alerte_sans_disque CHECK (((alerte_sans_disque_jours >= 1) AND (alerte_sans_disque_jours <= 90))),
     CONSTRAINT ck_sauvegarde_nettoyage_ged CHECK (((nettoyage_ged_annees IS NULL) OR ((nettoyage_ged_annees >= 1) AND (nettoyage_ged_annees <= 100)))),
     CONSTRAINT ck_sauvegarde_retention_ged CHECK (((retention_ged_jours IS NULL) OR ((retention_ged_jours >= 1) AND (retention_ged_jours <= 365)))),
@@ -13216,7 +13228,9 @@ CREATE TABLE public.produit (
     fabrication_locale boolean,
     contenance integer,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
+    numero_attestation_classification text,
     CONSTRAINT ck_produit_contenance CHECK (((contenance IS NULL) OR ((contenance >= 1) AND (contenance <= 10000)))),
+    CONSTRAINT ck_produit_numero_attestation_classification CHECK (((numero_attestation_classification IS NULL) OR ((numero_attestation_classification = btrim(numero_attestation_classification)) AND ((char_length(numero_attestation_classification) >= 1) AND (char_length(numero_attestation_classification) <= 60))))),
     CONSTRAINT ck_produit_liste_psychotrope CHECK (((liste_psychotrope IS NULL) OR (liste_psychotrope = ANY (ARRAY['liste_i'::text, 'liste_ii'::text])))),
     CONSTRAINT ck_seuils_produit CHECK (((jours_rouge IS NULL) OR (jours_orange IS NULL) OR (jours_rouge < jours_orange))),
     CONSTRAINT produit_classe_check CHECK ((classe = ANY (ARRAY['libre'::text, 'liste_i'::text, 'liste_ii'::text, 'psychotrope'::text, 'stupefiant'::text]))),
@@ -14165,12 +14179,14 @@ CREATE TABLE public.reseau_adhesion (
     modifie_le timestamp with time zone DEFAULT now() NOT NULL,
     modifie_par bigint,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
+    voir_tout_stock boolean DEFAULT false NOT NULL,
     CONSTRAINT ck_reseau_adhesion_cercle CHECK ((cercle = ANY (ARRAY['groupe'::text, 'sous_reseaux'::text, 'zone'::text]))),
     CONSTRAINT ck_reseau_adhesion_hors_groupe CHECK (((cercle = 'groupe'::text) OR ((plafond_boites IS NOT NULL) AND (recherches_jour IS NOT NULL)))),
     CONSTRAINT ck_reseau_adhesion_niveau CHECK (((niveau = ANY (ARRAY['quantite'::text, 'oui_non'::text])) AND ((cercle = 'groupe'::text) OR (niveau = 'oui_non'::text)))),
     CONSTRAINT ck_reseau_adhesion_plafond CHECK (((plafond_boites IS NULL) OR ((plafond_boites >= 1) AND (plafond_boites <= 20)))),
     CONSTRAINT ck_reseau_adhesion_recherches CHECK (((recherches_jour IS NULL) OR ((recherches_jour >= 1) AND (recherches_jour <= 500)))),
-    CONSTRAINT ck_reseau_adhesion_reserve CHECK (((reserve_boites IS NULL) OR ((reserve_boites >= 0) AND (reserve_boites <= 999))))
+    CONSTRAINT ck_reseau_adhesion_reserve CHECK (((reserve_boites IS NULL) OR ((reserve_boites >= 0) AND (reserve_boites <= 999)))),
+    CONSTRAINT ck_reseau_adhesion_voir_tout_stock CHECK (((NOT voir_tout_stock) OR (cercle = 'groupe'::text)))
 );
 
 
@@ -14207,6 +14223,13 @@ COMMENT ON COLUMN public.reseau_adhesion.reserve_boites IS 'Boîtes jamais annon
 --
 
 COMMENT ON COLUMN public.reseau_adhesion.recherches_jour IS 'Recherches au plus par jour et par officine qui cherche (1 à 500) ; vide : sans limite (groupe du titulaire seulement).';
+
+
+--
+-- Name: COLUMN reseau_adhesion.voir_tout_stock; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.reseau_adhesion.voir_tout_stock IS 'Script 239 : les officines du groupe du titulaire peuvent voir la liste du stock de cette officine (cercle groupe seulement ; faux par défaut ; jamais prix, fournisseur, vente, patient ni médecin).';
 
 
 --
@@ -17633,6 +17656,7 @@ CREATE TABLE public.vente_instance_ligne (
     motif_sort text,
     sort_le timestamp with time zone,
     sort_par bigint,
+    raison_lot text,
     CONSTRAINT ck_instance_ligne_perte CHECK (((sort IS DISTINCT FROM 'perdue'::text) OR ((motif_sort IS NOT NULL) AND (mouvement_retour_id IS NULL)))),
     CONSTRAINT ck_instance_ligne_retour CHECK (((mouvement_retour_id IS NULL) OR (sort = ANY (ARRAY['regularisee'::text, 'vendue'::text, 'rendue'::text, 'annulee'::text])))),
     CONSTRAINT ck_instance_ligne_sort CHECK ((((sort IS NULL) = (sort_le IS NULL)) AND ((sort_le IS NULL) = (sort_par IS NULL)))),
@@ -27312,10 +27336,11 @@ BEGIN
     -- (lot FOR SHARE) passe soit avant ce mouvement (heure du mouvement après le compte : déjà hors du stock relu, pas de question),
     -- soit après sa validation (stock relu sans ces boîtes, heure avant le compte : question). Jamais compté deux fois (relecture du 2026-12-11).
     PERFORM 1 FROM lot WHERE id = NEW.lot_id FOR NO KEY UPDATE;
-    -- Ligne du lot en cours de comptage : inventaire en cours, premier compte ou scan déjà fait (un lot n'est que dans un inventaire en cours)
+    -- Ligne du lot en cours de comptage : inventaire en cours, produit ouvert (script 238), premier compte ou scan déjà fait
     SELECT li.id INTO v_ligne
     FROM ligne_inventaire li JOIN inventaire i ON i.id = li.inventaire_id
-    WHERE li.lot_id = NEW.lot_id AND i.statut = 'en_cours' AND li.compte IS NOT NULL
+    WHERE li.lot_id = NEW.lot_id AND i.statut = 'en_cours'
+      AND (li.compte IS NOT NULL OR EXISTS (SELECT 1 FROM ligne_inventaire_ouverture o WHERE o.ligne_id = li.id))
     ORDER BY li.id LIMIT 1;
     IF v_ligne IS NULL THEN
         RETURN NULL;
@@ -27421,7 +27446,8 @@ CREATE TABLE public.legere_reprise (
     verifie_le      timestamptz   NOT NULL DEFAULT now(),
     faite_le        timestamptz,
     faite_par       bigint        REFERENCES public.utilisateur (id),
-    notee_le        timestamptz
+    notee_le        timestamptz,
+    geles           integer
 );
 ALTER TABLE public.legere_reprise ADD CONSTRAINT ck_legere_reprise CHECK (
         id = 1 AND etat IN ('aucune', 'disponible', 'faite')
@@ -27461,6 +27487,1288 @@ BEGIN
     RAISE EXCEPTION 'Historique de la version légère : en lecture, jamais modifié ni supprimé (script 237).';
 END $$;
 CREATE TRIGGER trg_legere_historique_ajout_seul BEFORE UPDATE OR DELETE ON public.legere_historique FOR EACH ROW EXECUTE FUNCTION public.legere_historique_ajout_seul();
+
+--
+-- Script 238 : raison du lot à la prise en instance, lot d'inventaire ouvert, pharmacie fermée dans la transaction des écritures de
+-- stock, fiche en conflit d'une mise en relation, mouvements gelés de la reprise (ajouté à la main, mêmes objets que le script 238 ;
+-- base neuve : aucune donnée, le classement de synchronisation est posé par 03_seed_referentiel.sql). Colonnes vente_instance_ligne.raison_lot,
+-- confrere.relation_conflit_id et legere_reprise.geles : dans leur CREATE TABLE ci-dessus ; fonction noter_mouvement_pendant_comptage :
+-- forme du 238 ci-dessus.
+--
+
+ALTER TABLE public.vente_instance_ligne ADD CONSTRAINT ck_vente_instance_ligne_raison_lot CHECK (raison_lot IS NULL OR raison_lot IN ('peremption', 'introuvable', 'abimee', 'demande_client'));
+COMMENT ON COLUMN public.vente_instance_ligne.raison_lot IS 'Script 238 : lot plus récent pris en instance alors qu''un lot plus ancien est en stock : peremption (vérifiée), introuvable, abimee, demande_client';
+
+CREATE TABLE public.ligne_inventaire_ouverture (
+    ligne_id        bigint      NOT NULL REFERENCES public.ligne_inventaire (id) ON DELETE CASCADE,
+    utilisateur_id  bigint      NOT NULL REFERENCES public.utilisateur (id),
+    ouvert_le       timestamptz NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (ligne_id, utilisateur_id)
+);
+COMMENT ON TABLE public.ligne_inventaire_ouverture IS 'Script 238 : lot d''inventaire ouvert par un employé (saisie touchée) ; les mouvements de stock du lot sont notés dès la première ouverture';
+CREATE INDEX idx_ligne_inventaire_ouverture_utilisateur ON public.ligne_inventaire_ouverture (utilisateur_id);
+
+CREATE FUNCTION public.refuser_mouvement_pharmacie_fermee() RETURNS trigger
+LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE
+    v_campagne bigint;
+BEGIN
+    -- Campagne en cours et fermée relue FOR SHARE (le verrou de table pris par cette lecture attend un lancement en cours ; la ligne de
+    -- la campagne ne peut plus changer d'état avant la fin de cette écriture)
+    SELECT c.id INTO v_campagne FROM campagne_inventaire c WHERE c.statut = 'en_cours' AND c.mode = 'fermee' FOR SHARE;
+    IF v_campagne IS NULL THEN
+        RETURN NEW;
+    END IF;
+    -- Seul le comptage de la campagne ajuste le stock : ajustement d'un lot compté dans un rayon de cette campagne
+    IF NEW.type = 'ajustement_inventaire' AND EXISTS (
+        SELECT 1 FROM ligne_inventaire li JOIN inventaire i ON i.id = li.inventaire_id
+        WHERE li.lot_id = NEW.lot_id AND i.campagne_id = v_campagne) THEN
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'Inventaire complet en cours, pharmacie fermée : les mouvements de stock reprennent à la clôture de l''inventaire.'
+        USING ERRCODE = 'P0001';
+END $$;
+CREATE TRIGGER trg_mouvement_pharmacie_fermee BEFORE INSERT ON public.mouvement_stock
+    FOR EACH ROW EXECUTE FUNCTION public.refuser_mouvement_pharmacie_fermee();
+
+ALTER TABLE public.confrere ADD CONSTRAINT fk_confrere_relation_conflit FOREIGN KEY (relation_conflit_id) REFERENCES public.confrere (id) ON DELETE SET NULL;
+ALTER TABLE public.confrere ADD CONSTRAINT ck_confrere_relation_conflit CHECK (relation_conflit_id IS NULL OR (relation_conflit_id <> id AND relation_legere IS NOT NULL AND NOT officine_legere));
+CREATE INDEX idx_confrere_relation_conflit ON public.confrere (relation_conflit_id) WHERE relation_conflit_id IS NOT NULL;
+COMMENT ON COLUMN public.confrere.relation_conflit_id IS 'Script 238 : mise en relation acceptée par l''officine légère mais non appliquée, cette autre fiche étant déjà reliée à la même officine';
+
+ALTER TABLE public.legere_reprise ADD CONSTRAINT ck_legere_reprise_geles CHECK (geles IS NULL OR geles BETWEEN 0 AND 5000);
+COMMENT ON COLUMN public.legere_reprise.geles IS 'Script 238 : mouvements « à confirmer » ou « contestés » au central, gelés hors du solde d''ouverture (lus au central, script central 129)';
+
+--
+-- Script 240 : début de la période d'essai sans code d'activation lié au serveur (une ligne posée par 03_seed_referentiel.sql, jamais modifiée)
+--
+
+CREATE TABLE public.offre_essai (
+    id smallint DEFAULT 1 NOT NULL,
+    debut_le timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_offre_essai_une_ligne CHECK ((id = 1)),
+    CONSTRAINT offre_essai_pkey PRIMARY KEY (id)
+);
+COMMENT ON TABLE public.offre_essai IS 'Script 240 : début de la période d''essai de 30 jours sans code d''activation lié au serveur (une ligne, posée à l''installation, jamais modifiée)';
+CREATE FUNCTION public.offre_essai_refuser_modification() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+BEGIN
+    RAISE EXCEPTION 'offre_essai : le début de l''essai ne se modifie ni ne s''efface (script 240)';
+END $$;
+CREATE TRIGGER trg_offre_essai_ajout_seul BEFORE UPDATE OR DELETE ON public.offre_essai
+    FOR EACH ROW EXECUTE FUNCTION public.offre_essai_refuser_modification();
+CREATE TRIGGER trg_offre_essai_vidage BEFORE TRUNCATE ON public.offre_essai
+    FOR EACH STATEMENT EXECUTE FUNCTION public.offre_essai_refuser_modification();
+
+--
+-- Script 241 : connexions à la base hors API et interventions d'un tiers (journaux de sécurité, jamais effacés)
+--
+
+-- ---- 1. Interventions d'un tiers sur le PC serveur ----
+CREATE TABLE public.intervention_technique (
+    id                  bigserial   PRIMARY KEY,
+    ouverte_le          timestamptz NOT NULL DEFAULT now(),
+    fin_prevue_le       timestamptz NOT NULL,
+    fermee_le           timestamptz NULL,
+    compte_windows      text        NOT NULL,
+    intervenant         text        NOT NULL,
+    societe             text        NULL,
+    motif               text        NOT NULL,
+    ouverte_par         text        NOT NULL,
+    reference_centrale  bigint      NULL,
+    rapport             text        NULL,
+    rapport_envoye_le   timestamptz NULL,
+    CONSTRAINT ck_intervention_technique_fin CHECK (fin_prevue_le > ouverte_le),
+    CONSTRAINT ck_intervention_technique_fermeture CHECK (fermee_le IS NULL OR fermee_le >= ouverte_le),
+    CONSTRAINT ck_intervention_technique_textes CHECK (btrim(compte_windows) <> '' AND btrim(intervenant) <> '' AND btrim(motif) <> '' AND btrim(ouverte_par) <> '')
+);
+COMMENT ON TABLE public.intervention_technique IS 'Script 241 : compte Windows « intervention » temporaire ouvert pour un tiers (réparateur), fermeture et rapport remis au titulaire ; jamais effacé';
+COMMENT ON COLUMN public.intervention_technique.ouverte_par IS 'Compte Windows (administrateur) qui a ouvert le compte d''intervention';
+COMMENT ON COLUMN public.intervention_technique.reference_centrale IS 'N° de l''intervention du serveur central (script central 106), facultatif';
+CREATE INDEX ix_intervention_technique_ouverte ON public.intervention_technique (ouverte_le DESC);
+
+-- ---- 2. Connexions à la base qui ne viennent pas de l'API ----
+CREATE TABLE public.connexion_base_externe (
+    id               bigserial   PRIMARY KEY,
+    detectee_le      timestamptz NOT NULL DEFAULT now(),
+    pid              integer     NOT NULL,
+    debut_session    timestamptz NOT NULL,
+    compte           text        NULL,
+    application      text        NULL,
+    adresse          inet        NULL,
+    outil_tracodex   boolean     NOT NULL DEFAULT false,
+    intervention_id  bigint      NULL REFERENCES public.intervention_technique (id),
+    alerte_envoyee   boolean     NOT NULL DEFAULT false,
+    vue_le           timestamptz NULL,
+    vue_par          bigint      NULL REFERENCES public.utilisateur (id),
+    CONSTRAINT uq_connexion_base_externe_session UNIQUE (pid, debut_session),
+    CONSTRAINT ck_connexion_base_externe_vue CHECK ((vue_le IS NULL) = (vue_par IS NULL))
+);
+COMMENT ON TABLE public.connexion_base_externe IS 'Script 241 : session PostgreSQL ouverte sur la base par autre chose que l''API, relevée par l''API ; alerte au titulaire ; jamais effacée';
+COMMENT ON COLUMN public.connexion_base_externe.compte IS 'Rôle PostgreSQL de la session (pg_stat_activity.usename)';
+COMMENT ON COLUMN public.connexion_base_externe.adresse IS 'Adresse du client ; PostgreSQL ne la montre au compte de l''API que pour ses propres sessions';
+COMMENT ON COLUMN public.connexion_base_externe.outil_tracodex IS 'Session annoncée par un outil Tracodex (nom d''application) : journalisée sans alerte urgente';
+CREATE INDEX ix_connexion_base_externe_detectee ON public.connexion_base_externe (detectee_le DESC);
+-- Sonde (toutes les 5 s) : lignes à alerter et non vues lues par index partiel, la table gardant aussi les sessions des outils Tracodex
+CREATE INDEX ix_connexion_base_externe_a_alerter ON public.connexion_base_externe (id) WHERE NOT alerte_envoyee AND NOT outil_tracodex;
+CREATE INDEX ix_connexion_base_externe_non_vue ON public.connexion_base_externe (id) WHERE vue_le IS NULL AND NOT outil_tracodex;
+
+-- ---- 3. Journaux : jamais effacés ni vidés ; colonnes de suivi renseignées une seule fois ----
+CREATE FUNCTION public.journal_securite_refuser_effacement() RETURNS trigger
+LANGUAGE plpgsql SET search_path = 'public', 'pg_temp' AS $$
+BEGIN
+    RAISE EXCEPTION '% : journal de sécurité, ni effacé ni vidé (script 241)', TG_TABLE_NAME;
+END $$;
+
+CREATE FUNCTION public.intervention_technique_controler_modification() RETURNS trigger
+LANGUAGE plpgsql SET search_path = 'public', 'pg_temp' AS $$
+BEGIN
+    IF (NEW.id, NEW.ouverte_le, NEW.fin_prevue_le, NEW.compte_windows, NEW.intervenant, NEW.societe, NEW.motif, NEW.ouverte_par,
+        NEW.reference_centrale)
+       IS DISTINCT FROM (OLD.id, OLD.ouverte_le, OLD.fin_prevue_le, OLD.compte_windows, OLD.intervenant, OLD.societe, OLD.motif,
+        OLD.ouverte_par, OLD.reference_centrale)
+       OR (OLD.fermee_le IS NOT NULL AND NEW.fermee_le IS DISTINCT FROM OLD.fermee_le)
+       OR (OLD.rapport IS NOT NULL AND NEW.rapport IS DISTINCT FROM OLD.rapport)
+       OR (OLD.rapport_envoye_le IS NOT NULL AND NEW.rapport_envoye_le IS DISTINCT FROM OLD.rapport_envoye_le) THEN
+        RAISE EXCEPTION 'intervention_technique : seules la fermeture, le rapport et son envoi se renseignent, une seule fois (script 241)';
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE FUNCTION public.connexion_base_externe_controler_modification() RETURNS trigger
+LANGUAGE plpgsql SET search_path = 'public', 'pg_temp' AS $$
+BEGIN
+    IF (NEW.id, NEW.detectee_le, NEW.pid, NEW.debut_session, NEW.compte, NEW.application, NEW.adresse, NEW.outil_tracodex, NEW.intervention_id)
+       IS DISTINCT FROM (OLD.id, OLD.detectee_le, OLD.pid, OLD.debut_session, OLD.compte, OLD.application, OLD.adresse, OLD.outil_tracodex,
+        OLD.intervention_id)
+       OR (OLD.alerte_envoyee AND NOT NEW.alerte_envoyee)
+       OR (OLD.vue_le IS NOT NULL AND (NEW.vue_le, NEW.vue_par) IS DISTINCT FROM (OLD.vue_le, OLD.vue_par)) THEN
+        RAISE EXCEPTION 'connexion_base_externe : seuls l''envoi de l''alerte et la vue du titulaire se renseignent, une seule fois (script 241)';
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER trg_intervention_technique_modification BEFORE UPDATE ON public.intervention_technique
+    FOR EACH ROW EXECUTE FUNCTION public.intervention_technique_controler_modification();
+CREATE TRIGGER trg_intervention_technique_effacement BEFORE DELETE ON public.intervention_technique
+    FOR EACH ROW EXECUTE FUNCTION public.journal_securite_refuser_effacement();
+CREATE TRIGGER trg_intervention_technique_vidage BEFORE TRUNCATE ON public.intervention_technique
+    FOR EACH STATEMENT EXECUTE FUNCTION public.journal_securite_refuser_effacement();
+
+CREATE TRIGGER trg_connexion_base_externe_modification BEFORE UPDATE ON public.connexion_base_externe
+    FOR EACH ROW EXECUTE FUNCTION public.connexion_base_externe_controler_modification();
+CREATE TRIGGER trg_connexion_base_externe_effacement BEFORE DELETE ON public.connexion_base_externe
+    FOR EACH ROW EXECUTE FUNCTION public.journal_securite_refuser_effacement();
+CREATE TRIGGER trg_connexion_base_externe_vidage BEFORE TRUNCATE ON public.connexion_base_externe
+    FOR EACH STATEMENT EXECUTE FUNCTION public.journal_securite_refuser_effacement();
+
+--
+-- Script 242 : n° d'attestation de classification d'un complément alimentaire (décret 26-381) ; colonne et contrainte dans CREATE TABLE public.produit
+--
+
+COMMENT ON COLUMN public.produit.numero_attestation_classification IS 'Script 242 : n° d''attestation de classification d''un complément alimentaire (décret 26-381), facultatif';
+
+--
+-- Script 243 : demandes d'accès et de rectification des patients (loi 18-07, art. 35)
+--
+
+
+CREATE TABLE public.demande_droit_personne (
+    id                bigserial   PRIMARY KEY,
+    patient_id        bigint      NOT NULL REFERENCES public.patient (id),
+    nature            text        NOT NULL,
+    recue_le          date        NOT NULL,
+    echeance_le       date        NOT NULL,
+    identite_verifiee text        NOT NULL,
+    objet             text        NULL,
+    statut            text        NOT NULL DEFAULT 'recue',
+    acces_edite_le    timestamptz NULL,
+    traitee_le        timestamptz NULL,
+    traitee_par       bigint      NULL REFERENCES public.utilisateur (id),
+    rectification     text        NULL,
+    refus_motif       text        NULL,
+    cree_le           timestamptz NOT NULL DEFAULT now(),
+    cree_par          bigint      NOT NULL REFERENCES public.utilisateur (id),
+    CONSTRAINT ck_demande_droit_personne_nature CHECK (nature IN ('acces', 'rectification')),
+    CONSTRAINT ck_demande_droit_personne_statut CHECK (statut IN ('recue', 'traitee', 'refusee')),
+    CONSTRAINT ck_demande_droit_personne_echeance CHECK (echeance_le >= recue_le),
+    CONSTRAINT ck_demande_droit_personne_identite CHECK (btrim(identite_verifiee) <> '' AND char_length(identite_verifiee) <= 300),
+    CONSTRAINT ck_demande_droit_personne_objet CHECK (objet IS NULL OR (btrim(objet) <> '' AND char_length(objet) <= 1000)),
+    CONSTRAINT ck_demande_droit_personne_cloture CHECK ( (statut = 'recue' AND traitee_le IS NULL AND traitee_par IS NULL) OR (statut <> 'recue' AND traitee_le IS NOT NULL AND traitee_par IS NOT NULL)),
+    CONSTRAINT ck_demande_droit_personne_refus CHECK ( (statut = 'refusee') = (refus_motif IS NOT NULL) AND (refus_motif IS NULL OR (btrim(refus_motif) <> '' AND char_length(refus_motif) <= 1000))),
+    CONSTRAINT ck_demande_droit_personne_rectification CHECK ( (rectification IS NULL OR (nature = 'rectification' AND statut = 'traitee' AND btrim(rectification) <> '' AND char_length(rectification) <= 2000)) AND NOT (nature = 'rectification' AND statut = 'traitee' AND rectification IS NULL)),
+    CONSTRAINT ck_demande_droit_personne_acces CHECK (NOT (nature = 'acces' AND statut = 'traitee' AND acces_edite_le IS NULL))
+);
+COMMENT ON TABLE public.demande_droit_personne IS 'Script 243 : demande d''accès ou de rectification d''un patient (loi 18-07, art. 35), gratuite, sous 10 jours ; jamais effacée';
+COMMENT ON COLUMN public.demande_droit_personne.echeance_le IS 'Reçue le + 10 jours calendaires (À CONFIRMER : ouvrables ou calendaires)';
+COMMENT ON COLUMN public.demande_droit_personne.identite_verifiee IS 'Comment l''identité de la personne a été vérifiée (pièce présentée…), sans recopier le numéro de la pièce';
+COMMENT ON COLUMN public.demande_droit_personne.acces_edite_le IS 'Dernière édition du PDF de toutes ses données remis à la personne (nature acces)';
+CREATE INDEX ix_demande_droit_personne_suivi ON public.demande_droit_personne (statut, echeance_le);
+CREATE INDEX ix_demande_droit_personne_patient ON public.demande_droit_personne (patient_id, recue_le DESC);
+
+-- Jamais effacée ni vidée ; départ jamais modifié ; une demande close ne se modifie plus
+CREATE FUNCTION public.demande_droit_personne_refuser_effacement() RETURNS trigger
+LANGUAGE plpgsql SET search_path = 'public', 'pg_temp' AS $$
+BEGIN
+    RAISE EXCEPTION 'demande_droit_personne : trace légale, ni effacée ni vidée (script 243)';
+END $$;
+
+CREATE FUNCTION public.demande_droit_personne_controler_modification() RETURNS trigger
+LANGUAGE plpgsql SET search_path = 'public', 'pg_temp' AS $$
+BEGIN
+    IF (NEW.id, NEW.patient_id, NEW.nature, NEW.recue_le, NEW.echeance_le, NEW.identite_verifiee, NEW.objet, NEW.cree_le, NEW.cree_par)
+       IS DISTINCT FROM (OLD.id, OLD.patient_id, OLD.nature, OLD.recue_le, OLD.echeance_le, OLD.identite_verifiee, OLD.objet, OLD.cree_le, OLD.cree_par) THEN
+        RAISE EXCEPTION 'demande_droit_personne : les données de départ d''une demande ne se modifient pas (script 243)';
+    END IF;
+    IF OLD.statut <> 'recue' THEN
+        RAISE EXCEPTION 'demande_droit_personne : une demande close ne se modifie plus (script 243)';
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER trg_demande_droit_personne_effacement BEFORE DELETE ON public.demande_droit_personne
+    FOR EACH ROW EXECUTE FUNCTION public.demande_droit_personne_refuser_effacement();
+CREATE TRIGGER trg_demande_droit_personne_vidage BEFORE TRUNCATE ON public.demande_droit_personne
+    FOR EACH STATEMENT EXECUTE FUNCTION public.demande_droit_personne_refuser_effacement();
+CREATE TRIGGER trg_demande_droit_personne_modification BEFORE UPDATE ON public.demande_droit_personne
+    FOR EACH ROW EXECUTE FUNCTION public.demande_droit_personne_controler_modification();
+
+--
+-- Script 246 : conservation des pièces fiscales 10 ans (CPF art. 64, LF 2025) ; défaut et contrainte dans CREATE TABLE public.parametre_fiscal ;
+-- facture rejetée remplacée par une nouvelle facture, jamais corrigée sous le même numéro (décret 05-468, art. 10)
+--
+
+CREATE FUNCTION public.facture_version_interdite()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+BEGIN
+    RAISE EXCEPTION 'Factures : une facture rejetée ne se corrige plus sous le même numéro ; remplacez-la (nouvelle facture, décret 05-468 art. 10, script 246).'
+        USING ERRCODE = 'P0001';
+END $function$;
+COMMENT ON FUNCTION public.facture_version_interdite() IS 'Script 246 : refuse toute nouvelle version d''une facture (correction « version + 1 » remplacée par le remplacement) ; les versions existantes restent lisibles';
+
+CREATE TRIGGER trg_facture_version_interdite BEFORE INSERT ON public.facture_client_version FOR EACH ROW EXECUTE FUNCTION public.facture_version_interdite();
+
+--
+-- Scripts 247 (droit de timbre, désactivé par défaut) et 248 (anonymisation des patients inactifs, désactivée par défaut) : fonctions
+--
+
+CREATE FUNCTION public.droit_timbre_bareme_defaut()
+ RETURNS jsonb
+ LANGUAGE sql
+ IMMUTABLE
+AS $function$
+    SELECT '{"seuil": 300, "tranche": 100, "minimum": 5, "paliers": [{"jusqua": 30000, "taux": 1}, {"jusqua": 100000, "taux": 1.5}, {"jusqua": null, "taux": 2}]}'::jsonb
+$function$;
+
+CREATE FUNCTION public.droit_timbre_calculer(p_montant numeric, p_bareme jsonb DEFAULT NULL::jsonb)
+ RETURNS numeric
+ LANGUAGE plpgsql
+ IMMUTABLE
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE b jsonb := coalesce(p_bareme, droit_timbre_bareme_defaut()); v_seuil numeric; v_tranche numeric; v_min numeric; v_taux numeric; p jsonb;
+BEGIN
+    BEGIN
+        v_seuil := (b ->> 'seuil')::numeric; v_tranche := (b ->> 'tranche')::numeric; v_min := (b ->> 'minimum')::numeric;
+        IF v_seuil IS NULL OR v_seuil < 0 OR v_tranche IS NULL OR v_tranche <= 0 OR v_min IS NULL OR v_min < 0
+           OR jsonb_typeof(b -> 'paliers') IS DISTINCT FROM 'array' OR jsonb_array_length(b -> 'paliers') = 0 THEN
+            RAISE EXCEPTION 'barème';
+        END IF;
+    EXCEPTION WHEN OTHERS THEN
+        b := droit_timbre_bareme_defaut();
+        v_seuil := 300; v_tranche := 100; v_min := 5;
+    END;
+    IF p_montant IS NULL OR p_montant <= v_seuil THEN RETURN 0; END IF;
+    FOR p IN SELECT x FROM jsonb_array_elements(b -> 'paliers') x LOOP
+        IF p ->> 'jusqua' IS NULL OR p_montant <= (p ->> 'jusqua')::numeric THEN
+            v_taux := (p ->> 'taux')::numeric;
+            EXIT;
+        END IF;
+    END LOOP;
+    IF v_taux IS NULL THEN RETURN 0; END IF;
+    RETURN round(greatest(v_min, ceil(p_montant / v_tranche) * v_taux), 2);
+END $function$;
+
+CREATE FUNCTION public.droit_timbre_reglage(OUT factures boolean, OUT tickets boolean, OUT bareme jsonb)
+ RETURNS record
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+    SELECT coalesce(p.factures_especes, CASE WHEN jsonb_typeof(e.valeur -> 'droit_timbre' -> 'factures') = 'boolean'
+                                             THEN (e.valeur -> 'droit_timbre' ->> 'factures')::boolean END, false),
+           coalesce(p.tickets_especes, CASE WHEN jsonb_typeof(e.valeur -> 'droit_timbre' -> 'tickets') = 'boolean'
+                                            THEN (e.valeur -> 'droit_timbre' ->> 'tickets')::boolean END, false),
+           CASE WHEN jsonb_typeof(e.valeur -> 'droit_timbre' -> 'bareme') = 'object' THEN e.valeur -> 'droit_timbre' -> 'bareme'
+                ELSE droit_timbre_bareme_defaut() END
+    FROM (SELECT 1) x
+    LEFT JOIN parametre_droit_timbre p ON p.id = 1
+    LEFT JOIN reglage_central e ON e.cle = 'reglage_editeur'
+$function$;
+
+CREATE FUNCTION public.droit_timbre_depuis_vente()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE r record; v_especes numeric; v_droit numeric; v_statut text;
+BEGIN
+    SELECT v.statut INTO v_statut FROM vente v WHERE v.id = NEW.id;
+    IF v_statut IS DISTINCT FROM 'validee' THEN RETURN NULL; END IF;
+    SELECT * INTO r FROM droit_timbre_reglage();
+    IF NOT r.tickets THEN RETURN NULL; END IF;
+    IF EXISTS (SELECT 1 FROM journal_droit_timbre j WHERE j.vente_id = NEW.id) THEN RETURN NULL; END IF;
+    SELECT coalesce(sum(p.montant), 0) INTO v_especes FROM paiement p WHERE p.vente_id = NEW.id AND p.mode = 'especes';
+    v_droit := droit_timbre_calculer(v_especes, r.bareme);
+    IF v_droit > 0 THEN
+        INSERT INTO journal_droit_timbre (nature, vente_id, numero, survenu_le, montant_especes, droit_timbre, bareme)
+        VALUES ('ticket', NEW.id, NEW.numero, NEW.date_vente, v_especes, v_droit, r.bareme::text);
+    END IF;
+    RETURN NULL;
+END $function$;
+
+CREATE FUNCTION public.droit_timbre_facture(p_facture_id bigint)
+ RETURNS numeric
+ LANGUAGE plpgsql
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE r record; f record; v_especes numeric; v_droit numeric;
+BEGIN
+    SELECT x.id, x.type, x.numero, x.date_facture, x.cree_le INTO f FROM facture_client x WHERE x.id = p_facture_id;
+    IF NOT FOUND OR f.type <> 'facture' THEN RETURN 0; END IF;
+    SELECT j.droit_timbre INTO v_droit FROM journal_droit_timbre j WHERE j.facture_id = p_facture_id;
+    IF FOUND THEN RETURN v_droit; END IF;
+    SELECT * INTO r FROM droit_timbre_reglage();
+    IF NOT r.factures THEN RETURN 0; END IF;
+    SELECT coalesce(sum(p.montant), 0) INTO v_especes
+    FROM paiement p
+    WHERE p.mode = 'especes'
+      AND p.vente_id IN (SELECT DISTINCT l.vente_id FROM facture_client_ligne l
+                         WHERE l.facture_id = p_facture_id AND l.part = 'patient' AND l.vente_id IS NOT NULL)
+      AND NOT EXISTS (SELECT 1 FROM journal_droit_timbre j WHERE j.vente_id = p.vente_id);
+    v_droit := droit_timbre_calculer(v_especes, r.bareme);
+    IF v_droit <= 0 THEN RETURN 0; END IF;
+    INSERT INTO journal_droit_timbre (nature, facture_id, numero, survenu_le, montant_especes, droit_timbre, bareme)
+    VALUES ('facture', p_facture_id, f.numero, f.cree_le, v_especes, v_droit, r.bareme::text);
+    RETURN v_droit;
+END $function$;
+
+CREATE FUNCTION public.droit_timbre_total(p_du date, p_au date)
+ RETURNS TABLE(pieces bigint, especes numeric, droit numeric)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+    SELECT count(*), coalesce(sum(j.montant_especes), 0), coalesce(sum(j.droit_timbre), 0)
+    FROM journal_droit_timbre j
+    LEFT JOIN vente v ON v.id = j.vente_id
+    LEFT JOIN facture_client f ON f.id = j.facture_id
+    WHERE (j.survenu_le AT TIME ZONE coalesce((SELECT fuseau FROM parametre_fiscal WHERE id = 1), 'Africa/Algiers'))::date BETWEEN p_du AND p_au
+      AND (j.vente_id IS NULL OR v.statut = 'validee')
+      AND (j.facture_id IS NULL OR f.statut <> 'remplacee')
+$function$;
+
+CREATE FUNCTION public.patient_anonymisation_ajout_seul()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+BEGIN
+    RAISE EXCEPTION 'patient_anonymisation : trace d''anonymisation, ni modifiée ni effacée (script 248)';
+END $function$;
+
+CREATE FUNCTION public.patients_inactifs_candidats(p_annees integer, p_maximum integer DEFAULT 1000)
+ RETURNS TABLE(patient_id bigint, dernier_passage timestamp with time zone)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+    WITH conservation AS (
+        SELECT now() - make_interval(years => greatest(coalesce((SELECT conservation_annees FROM parametre_fiscal WHERE id = 1), 10), 10)) AS limite
+    ), passages AS (
+        SELECT p.id, greatest(p.cree_le,
+            (SELECT max(v.date_vente) FROM vente v WHERE v.patient_id = p.id OR v.pour_patient_id = p.id OR v.remis_a_patient_id = p.id),
+            (SELECT max(o.cree_le) FROM ordonnance o WHERE o.patient_id = p.id),
+            (SELECT max(x.cree_le) FROM paiement x WHERE x.patient_id = p.id),
+            (SELECT max(x.cree_le) FROM credit_mouvement x WHERE x.patient_id = p.id),
+            (SELECT max(x.cree_le) FROM avoir_mouvement x WHERE x.patient_id = p.id),
+            (SELECT max(x.cree_le) FROM facture_client x WHERE x.patient_id = p.id),
+            (SELECT max(x.cree_le) FROM demande_patient x WHERE x.patient_id = p.id),
+            (SELECT max(x.cree_le) FROM demande_droit_personne x WHERE x.patient_id = p.id),
+            (SELECT max(x.cree_le) FROM vente_instance x WHERE x.patient_id = p.id),
+            (SELECT max(x.cree_le) FROM reste_ordonnance x WHERE x.patient_id = p.id),
+            (SELECT max(x.cree_le) FROM boite_evenement x WHERE x.patient_id = p.id),
+            (SELECT max(x.cree_le) FROM mouvement_tiroir x WHERE x.patient_id = p.id)) AS dernier
+        FROM patient p
+        WHERE NOT EXISTS (SELECT 1 FROM patient_anonymisation a WHERE a.patient_id = p.id)
+          AND p.solde_credit = 0
+    )
+    SELECT x.id, x.dernier
+    FROM passages x, conservation c
+    WHERE x.dernier < now() - make_interval(years => greatest(p_annees, 6))
+      -- Registre des psychotropes, forçages d'alerte, ordonnances : jamais
+      AND NOT EXISTS (SELECT 1 FROM registre_psychotrope r WHERE r.patient_id = x.id)
+      AND NOT EXISTS (SELECT 1 FROM forcage_alerte_psychotrope r WHERE r.patient_id = x.id)
+      AND NOT EXISTS (SELECT 1 FROM ordonnance o WHERE o.patient_id = x.id)
+      -- Pièces fiscales encore sous conservation
+      AND NOT EXISTS (SELECT 1 FROM vente v WHERE (v.patient_id = x.id OR v.pour_patient_id = x.id OR v.remis_a_patient_id = x.id) AND v.date_vente >= c.limite)
+      AND NOT EXISTS (SELECT 1 FROM paiement v WHERE v.patient_id = x.id AND v.cree_le >= c.limite)
+      AND NOT EXISTS (SELECT 1 FROM avoir_mouvement v WHERE v.patient_id = x.id AND v.cree_le >= c.limite)
+      AND NOT EXISTS (SELECT 1 FROM facture_client v WHERE v.patient_id = x.id AND v.cree_le >= c.limite)
+      -- Crédit ouvert sans mouvement soldé, dossier Chifa non soldé, demande de droit ouverte, rappel de lot (lot bloqué)
+      AND NOT EXISTS (SELECT 1 FROM vente v WHERE v.patient_id = x.id AND v.statut = 'validee' AND v.part_organisme > 0
+                      AND NOT EXISTS (SELECT 1 FROM bordereau_vente bv JOIN bordereau b ON b.id = bv.bordereau_id
+                                      WHERE bv.vente_id = v.id AND b.statut = 'solde'))
+      AND NOT EXISTS (SELECT 1 FROM demande_droit_personne d WHERE d.patient_id = x.id AND d.statut = 'recue')
+      AND NOT EXISTS (SELECT 1 FROM vente v JOIN ligne_vente l ON l.vente_id = v.id JOIN lot t ON t.id = l.lot_id
+                      WHERE (v.patient_id = x.id OR v.pour_patient_id = x.id OR v.remis_a_patient_id = x.id) AND t.bloque)
+    ORDER BY x.dernier, x.id
+    LIMIT greatest(coalesce(p_maximum, 1000), 0)
+$function$;
+
+CREATE FUNCTION public.patients_inactifs_anonymiser(p_simulation boolean, p_utilisateur bigint, p_maximum integer DEFAULT 1000)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE r parametre_anonymisation; c record; n integer := 0;
+BEGIN
+    SELECT * INTO r FROM parametre_anonymisation WHERE id = 1 FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'parametre_anonymisation absent (script 248)'; END IF;
+    IF NOT p_simulation AND NOT r.active THEN
+        RAISE EXCEPTION 'Anonymisation des patients inactifs désactivée : rien n''est fait (script 248).' USING ERRCODE = 'P0001';
+    END IF;
+    FOR c IN SELECT * FROM patients_inactifs_candidats(r.annees, least(greatest(coalesce(p_maximum, 1000), 0), 1000)) LOOP
+        n := n + 1;
+        IF NOT p_simulation THEN
+            UPDATE patient SET nom = 'Patient anonymisé', prenom = NULL, date_naissance = NULL, telephone = NULL, num_assure = NULL,
+                               email = NULL, lien = NULL, assure_principal_id = NULL, date_fin_droit = NULL, centre_payeur_id = NULL,
+                               consentement_sms = false, consentement_sms_le = NULL, formulaire_sms_recu = false, formulaire_sms_recu_le = NULL
+            WHERE id = c.patient_id;
+            INSERT INTO patient_anonymisation (patient_id, dernier_passage, anonymise_par) VALUES (c.patient_id, c.dernier_passage, p_utilisateur);
+        END IF;
+    END LOOP;
+    IF NOT p_simulation THEN
+        UPDATE parametre_anonymisation SET derniere_execution = now(), dernier_nombre = n WHERE id = 1;
+    END IF;
+    RETURN n;
+END $function$;
+
+--
+-- Scripts 247 et 248 : tables (journal des droits de timbre chaîné : colonnes de chaîne posées par integrite_activer, inscrit par 03_seed_referentiel.sql)
+--
+
+--
+-- Name: journal_droit_timbre; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.journal_droit_timbre (
+    id bigint NOT NULL,
+    nature text NOT NULL,
+    vente_id bigint,
+    facture_id bigint,
+    numero text NOT NULL,
+    survenu_le timestamp with time zone NOT NULL,
+    montant_especes numeric(12,2) NOT NULL,
+    droit_timbre numeric(12,2) NOT NULL,
+    bareme text NOT NULL,
+    cree_le timestamp with time zone DEFAULT now() NOT NULL,
+    cle_chaine text DEFAULT 'officine'::text NOT NULL,
+    rang bigint,
+    hash bytea,
+    hash_precedent bytea,
+    CONSTRAINT ck_journal_droit_timbre_montants CHECK (((montant_especes > (0)::numeric) AND (droit_timbre > (0)::numeric))),
+    CONSTRAINT ck_journal_droit_timbre_nature CHECK ((nature = ANY (ARRAY['ticket'::text, 'facture'::text]))),
+    CONSTRAINT ck_journal_droit_timbre_piece CHECK ((((nature = 'ticket'::text) AND (vente_id IS NOT NULL) AND (facture_id IS NULL)) OR ((nature = 'facture'::text) AND (facture_id IS NOT NULL) AND (vente_id IS NULL))))
+);
+
+
+--
+-- Name: TABLE journal_droit_timbre; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.journal_droit_timbre IS 'Script 247 : droit de timbre de chaque ticket ou facture payé en espèces (réglage activé, droit non nul), journal chaîné en ajout seul ; montant à reverser';
+
+
+--
+-- Name: journal_droit_timbre_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.journal_droit_timbre ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.journal_droit_timbre_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: parametre_anonymisation; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.parametre_anonymisation (
+    id smallint DEFAULT 1 NOT NULL,
+    active boolean DEFAULT false NOT NULL,
+    annees smallint DEFAULT 6 NOT NULL,
+    derniere_execution timestamp with time zone,
+    dernier_nombre integer,
+    modifie_le timestamp with time zone,
+    modifie_par bigint,
+    CONSTRAINT ck_parametre_anonymisation_annees CHECK (((annees >= 6) AND (annees <= 30))),
+    CONSTRAINT ck_parametre_anonymisation_id CHECK ((id = 1))
+);
+
+
+--
+-- Name: TABLE parametre_anonymisation; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.parametre_anonymisation IS 'Script 248 : anonymisation des patients inactifs (désactivée par défaut, à valider par le juriste), N ans après le dernier passage ; titulaire seul';
+
+
+--
+-- Name: parametre_droit_timbre; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.parametre_droit_timbre (
+    id smallint DEFAULT 1 NOT NULL,
+    factures_especes boolean,
+    tickets_especes boolean,
+    modifie_le timestamp with time zone,
+    modifie_par bigint,
+    CONSTRAINT ck_parametre_droit_timbre_id CHECK ((id = 1))
+);
+
+
+--
+-- Name: TABLE parametre_droit_timbre; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.parametre_droit_timbre IS 'Script 247 : droit de timbre choisi par le titulaire pour son officine (NULL = valeur de l''éditeur reçue du central, sinon désactivé) ; changements au journal des actions';
+
+
+--
+-- Name: patient_anonymisation; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.patient_anonymisation (
+    patient_id bigint NOT NULL,
+    dernier_passage timestamp with time zone NOT NULL,
+    anonymise_le timestamp with time zone DEFAULT now() NOT NULL,
+    anonymise_par bigint
+);
+
+
+--
+-- Name: TABLE patient_anonymisation; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.patient_anonymisation IS 'Script 248 : fiche de patient anonymisée (date du dernier passage, date, employé ou NULL = tâche de nuit) ; ajout seul';
+
+
+--
+-- Name: journal_droit_timbre journal_droit_timbre_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.journal_droit_timbre
+    ADD CONSTRAINT journal_droit_timbre_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: parametre_anonymisation parametre_anonymisation_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.parametre_anonymisation
+    ADD CONSTRAINT parametre_anonymisation_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: parametre_droit_timbre parametre_droit_timbre_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.parametre_droit_timbre
+    ADD CONSTRAINT parametre_droit_timbre_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: patient_anonymisation patient_anonymisation_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.patient_anonymisation
+    ADD CONSTRAINT patient_anonymisation_pkey PRIMARY KEY (patient_id);
+
+
+--
+-- Name: ix_journal_droit_timbre_survenu; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_journal_droit_timbre_survenu ON public.journal_droit_timbre USING btree (survenu_le);
+
+
+--
+-- Name: ux_journal_droit_timbre_chaine; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_journal_droit_timbre_chaine ON public.journal_droit_timbre USING btree (cle_chaine, rang);
+
+
+--
+-- Name: ux_journal_droit_timbre_facture; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_journal_droit_timbre_facture ON public.journal_droit_timbre USING btree (facture_id) WHERE (facture_id IS NOT NULL);
+
+
+--
+-- Name: ux_journal_droit_timbre_vente; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_journal_droit_timbre_vente ON public.journal_droit_timbre USING btree (vente_id) WHERE (vente_id IS NOT NULL);
+
+
+--
+-- Name: journal_droit_timbre trg_integrite_immuable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_integrite_immuable BEFORE DELETE OR UPDATE ON public.journal_droit_timbre FOR EACH ROW EXECUTE FUNCTION public.integrite_interdire_modification();
+
+
+--
+-- Name: journal_droit_timbre trg_integrite_non_vidable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_integrite_non_vidable BEFORE TRUNCATE ON public.journal_droit_timbre FOR EACH STATEMENT EXECUTE FUNCTION public.integrite_interdire_modification();
+
+
+--
+-- Name: patient_anonymisation trg_patient_anonymisation_ajout_seul; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_patient_anonymisation_ajout_seul BEFORE DELETE OR UPDATE ON public.patient_anonymisation FOR EACH ROW EXECUTE FUNCTION public.patient_anonymisation_ajout_seul();
+
+
+--
+-- Name: patient_anonymisation trg_patient_anonymisation_non_vidable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_patient_anonymisation_non_vidable BEFORE TRUNCATE ON public.patient_anonymisation FOR EACH STATEMENT EXECUTE FUNCTION public.patient_anonymisation_ajout_seul();
+
+
+--
+-- Name: journal_droit_timbre zz_integrite_chainer; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER zz_integrite_chainer BEFORE INSERT ON public.journal_droit_timbre FOR EACH ROW EXECUTE FUNCTION public.integrite_chainer();
+
+
+--
+-- Name: journal_droit_timbre journal_droit_timbre_facture_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.journal_droit_timbre
+    ADD CONSTRAINT journal_droit_timbre_facture_id_fkey FOREIGN KEY (facture_id) REFERENCES public.facture_client(id);
+
+
+--
+-- Name: journal_droit_timbre journal_droit_timbre_vente_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.journal_droit_timbre
+    ADD CONSTRAINT journal_droit_timbre_vente_id_fkey FOREIGN KEY (vente_id) REFERENCES public.vente(id);
+
+
+--
+-- Name: parametre_anonymisation parametre_anonymisation_modifie_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.parametre_anonymisation
+    ADD CONSTRAINT parametre_anonymisation_modifie_par_fkey FOREIGN KEY (modifie_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: parametre_droit_timbre parametre_droit_timbre_modifie_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.parametre_droit_timbre
+    ADD CONSTRAINT parametre_droit_timbre_modifie_par_fkey FOREIGN KEY (modifie_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: patient_anonymisation patient_anonymisation_anonymise_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.patient_anonymisation
+    ADD CONSTRAINT patient_anonymisation_anonymise_par_fkey FOREIGN KEY (anonymise_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: patient_anonymisation patient_anonymisation_patient_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.patient_anonymisation
+    ADD CONSTRAINT patient_anonymisation_patient_id_fkey FOREIGN KEY (patient_id) REFERENCES public.patient(id);
+
+CREATE CONSTRAINT TRIGGER trg_droit_timbre_vente AFTER INSERT OR UPDATE OF statut ON public.vente DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN ((new.statut = 'validee'::text)) EXECUTE FUNCTION public.droit_timbre_depuis_vente();
+
+COMMENT ON COLUMN public.parametre_fiscal.conservation_annees IS 'Script 246 : durée de conservation des pièces fiscales, 10 à 30 ans (CPF art. 64, LF 2025) ; ventes, paiements, annulations et retours plus récents : suppression refusée';
+
+--
+-- Script 250 : registre des psychotropes conforme au décret 19-379 (annexes 12 et 13, art. 9, 11, 27, 29, 32, 34, 35, 36), liste de l'arrêté
+-- du 11/08/2021, signalement à la DSP (loi 23-05) (ajouté à la main, mêmes objets que le script 250 ; colonnes de confrere dans
+-- CREATE TABLE public.confrere ; base neuve : référentiel et lignes de réglage dans 03_seed_referentiel.sql)
+-- Noms non qualifiés dans cette section : chemin de recherche « public » le temps de la section, puis vide comme dans le reste du fichier
+--
+
+SELECT pg_catalog.set_config('search_path', 'public', false);
+
+-- ---- 1. Identité réglementaire de l'officine (art. 9 du décret 21-196) -----------------------------------------------------------
+CREATE TABLE public.identite_reglementaire (
+    id               smallint    NOT NULL DEFAULT 1 PRIMARY KEY CONSTRAINT ck_identite_reglementaire_id CHECK (id = 1),
+    numero_agrement  text        NULL CONSTRAINT ck_identite_reglementaire_agrement CHECK (numero_agrement IS NULL OR (numero_agrement = btrim(numero_agrement) AND char_length(numero_agrement) BETWEEN 1 AND 60)),
+    numero_ordre     text        NULL CONSTRAINT ck_identite_reglementaire_ordre CHECK (numero_ordre IS NULL OR (numero_ordre = btrim(numero_ordre) AND char_length(numero_ordre) BETWEEN 1 AND 40)),
+    modifie_le       timestamptz NULL,
+    modifie_par      bigint      NULL REFERENCES utilisateur (id)
+);
+COMMENT ON TABLE identite_reglementaire IS 'Script 250 : n° d''agrément de l''officine et n° d''inscription à l''Ordre du pharmacien (décret 19-379 art. 9, rédaction du 21-196) ; vide = « à compléter » sur les éditions ; titulaire seul, journalisé';
+
+COMMENT ON COLUMN confrere.numero_agrement IS 'Script 250 : n° d''agrément de l''officine du confrère, imprimé sur la décharge d''un échange de psychotropes (vide : « à compléter »)';
+COMMENT ON COLUMN confrere.numero_ordre IS 'Script 250 : n° d''inscription à l''Ordre du pharmacien du confrère, imprimé sur la décharge (vide : « à compléter »)';
+
+-- ---- 2. Psychotropes à risque avéré (arrêté interministériel du 11/08/2021, JO n° 61) ----------------------------------------
+CREATE TABLE public.psychotrope_risque_avere (
+    code    text NOT NULL PRIMARY KEY CONSTRAINT ck_psychotrope_risque_avere_code CHECK (code ~ '^[0-9]{2} [A-Z] [0-9]{3}$'),
+    dci     text NOT NULL,
+    dosage  text NOT NULL,
+    forme   text NOT NULL,
+    source  text NOT NULL
+);
+COMMENT ON TABLE psychotrope_risque_avere IS 'Script 250 : liste de l''arrêté interministériel du 11/08/2021 (JO n° 61) : code DCI, DCI, dosage et forme recopiés de l''annexe ; référentiel';
+
+CREATE TABLE public.produit_risque_avere_marque (
+    produit_id      bigint      NOT NULL PRIMARY KEY REFERENCES produit (id),
+    risque_avere    boolean     NOT NULL,
+    motif           text        NOT NULL CONSTRAINT ck_produit_risque_avere_motif CHECK (char_length(btrim(motif)) BETWEEN 5 AND 300),
+    utilisateur_id  bigint      NOT NULL REFERENCES utilisateur (id),
+    modifie_le      timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE produit_risque_avere_marque IS 'Script 250 : choix du titulaire qui l''emporte sur la reconnaissance par le code DCI (marqué ou non « à risque avéré ») ; chaque changement au journal des actions';
+
+-- Code DCI sans espaces, en majuscules (« 03 F 047 » → « 03F047 »)
+CREATE FUNCTION public.psychotrope_code_normalise(t text) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$
+    SELECT upper(regexp_replace(coalesce(t, ''), '\s', '', 'g'))
+$$;
+
+-- Code de l'arrêté reconnu dans le n° d'enregistrement du produit (« 268/03 F 047/12/22 » contient « /03F047/ »), sinon NULL
+CREATE FUNCTION public.produit_risque_avere_code(p_produit_id bigint) RETURNS text
+LANGUAGE sql STABLE SET search_path = 'public', 'pg_temp' AS $$
+    SELECT r.code
+    FROM produit p
+    JOIN psychotrope_risque_avere r
+      ON position('/' || psychotrope_code_normalise(r.code) || '/' IN '/' || psychotrope_code_normalise(p.num_enregistrement) || '/') > 0
+    WHERE p.id = p_produit_id
+    ORDER BY r.code
+    LIMIT 1
+$$;
+
+-- À risque avéré : choix du titulaire, sinon code reconnu
+CREATE FUNCTION public.produit_risque_avere(p_produit_id bigint) RETURNS boolean
+LANGUAGE sql STABLE SET search_path = 'public', 'pg_temp' AS $$
+    SELECT coalesce((SELECT m.risque_avere FROM produit_risque_avere_marque m WHERE m.produit_id = p_produit_id),
+                    produit_risque_avere_code(p_produit_id) IS NOT NULL)
+$$;
+
+-- ---- 3. Éditions légales tracées (art. 32) ---------------------------------------------------------------------------------------
+CREATE TABLE public.edition_registre_legal (
+    id              bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    nature          text        NOT NULL CONSTRAINT ck_edition_registre_legal_nature CHECK (nature IN ('quotidienne', 'inspection', 'entrees', 'ordonnancier', 'inventaire_trimestriel', 'decharge', 'notification', 'recapitulatif_echanges', 'signalement_dsp', 'bon_commande_psychotropes')),
+    jour            date        NULL,
+    du              date        NULL,
+    au              date        NULL,
+    objet_id        bigint      NULL,
+    lignes          integer     NOT NULL DEFAULT 0 CONSTRAINT ck_edition_registre_legal_lignes CHECK (lignes >= 0),
+    empreinte       text        NOT NULL CONSTRAINT ck_edition_registre_legal_empreinte CHECK (empreinte ~ '^[0-9a-f]{64}$'),
+    noms_abreges    boolean     NOT NULL DEFAULT false,
+    utilisateur_id  bigint      NOT NULL REFERENCES utilisateur (id),
+    poste           text        NULL CONSTRAINT ck_edition_registre_legal_poste CHECK (poste IS NULL OR char_length(poste) <= 100),
+    cree_le         timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_edition_registre_legal_jour CHECK (nature <> 'quotidienne' OR jour IS NOT NULL),
+    CONSTRAINT ck_edition_registre_legal_periode CHECK (du IS NULL OR au IS NULL OR du <= au)
+);
+CREATE INDEX ix_edition_registre_legal_nature_jour ON edition_registre_legal (nature, jour);
+CREATE INDEX ix_edition_registre_legal_date ON edition_registre_legal (cree_le);
+COMMENT ON TABLE edition_registre_legal IS 'Script 250 : chaque édition légale des psychotropes (impression quotidienne, inspection, annexes 12 et 13, inventaire trimestriel, décharge, notification, signalement DSP, bon de commande) : qui, quand, poste, empreinte SHA-256 du PDF ; ajout seul';
+CREATE TRIGGER trg_edition_registre_legal_immuable BEFORE UPDATE OR DELETE ON edition_registre_legal FOR EACH ROW EXECUTE FUNCTION ajout_seul_refuser();
+CREATE TRIGGER trg_edition_registre_legal_non_vidable BEFORE TRUNCATE ON edition_registre_legal FOR EACH STATEMENT EXECUTE FUNCTION ajout_seul_refuser();
+
+CREATE TABLE public.parametre_registre_legal (
+    id                     smallint    NOT NULL DEFAULT 1 PRIMARY KEY CONSTRAINT ck_parametre_registre_legal_id CHECK (id = 1),
+    rappels_depuis         date        NOT NULL DEFAULT current_date,
+    recapitulatif_mensuel  boolean     NOT NULL DEFAULT false,
+    modifie_le             timestamptz NULL,
+    modifie_par            bigint      NULL REFERENCES utilisateur (id)
+);
+COMMENT ON TABLE parametre_registre_legal IS 'Script 250 : rappels des obligations des psychotropes comptés à partir de rappels_depuis (jour du passage du script) ; récapitulatif mensuel des échanges en plus des notifications par échange (D1, désactivé par défaut)';
+
+-- ---- 4. Inventaire trimestriel et écarts (art. 35 et 36) -------------------------------------------------------------------------
+CREATE TABLE public.justification_ecart_psychotrope (
+    ligne_inventaire_id  bigint      NOT NULL PRIMARY KEY REFERENCES ligne_inventaire (id),
+    justification        text        NOT NULL CONSTRAINT ck_justification_ecart_psychotrope_texte CHECK (char_length(btrim(justification)) BETWEEN 10 AND 1000),
+    utilisateur_id       bigint      NOT NULL REFERENCES utilisateur (id),
+    cree_le              timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE justification_ecart_psychotrope IS 'Script 250 : justification d''un écart d''inventaire sur un psychotrope (décret 19-379 art. 36, rédaction du 21-196), par le pharmacien titulaire ; ajout seul';
+CREATE TRIGGER trg_justification_ecart_psy_immuable BEFORE UPDATE OR DELETE ON justification_ecart_psychotrope FOR EACH ROW EXECUTE FUNCTION ajout_seul_refuser();
+CREATE TRIGGER trg_justification_ecart_psy_non_vidable BEFORE TRUNCATE ON justification_ecart_psychotrope FOR EACH STATEMENT EXECUTE FUNCTION ajout_seul_refuser();
+
+CREATE TABLE public.depot_inventaire_psychotrope (
+    annee           smallint    NOT NULL CONSTRAINT ck_depot_inventaire_psy_annee CHECK (annee BETWEEN 2020 AND 2100),
+    trimestre       smallint    NOT NULL CONSTRAINT ck_depot_inventaire_psy_trimestre CHECK (trimestre BETWEEN 1 AND 4),
+    depose_le       date        NOT NULL,
+    utilisateur_id  bigint      NOT NULL REFERENCES utilisateur (id),
+    cree_le         timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (annee, trimestre)
+);
+COMMENT ON TABLE depot_inventaire_psychotrope IS 'Script 250 : copie de l''inventaire trimestriel des psychotropes (et du signalement de ses écarts) déposée à la commission de wilaya (art. 35 et 36) ; ajout seul';
+CREATE TRIGGER trg_depot_inventaire_psy_immuable BEFORE UPDATE OR DELETE ON depot_inventaire_psychotrope FOR EACH ROW EXECUTE FUNCTION ajout_seul_refuser();
+CREATE TRIGGER trg_depot_inventaire_psy_non_vidable BEFORE TRUNCATE ON depot_inventaire_psychotrope FOR EACH STATEMENT EXECUTE FUNCTION ajout_seul_refuser();
+
+-- ---- 5. Décharge d'un échange de psychotropes (art. 29) --------------------------------------------------------------------------
+CREATE TABLE public.decharge_psychotrope (
+    echange_id   bigint      NOT NULL PRIMARY KEY REFERENCES echange_officine (id),
+    numero       text        NOT NULL CONSTRAINT ck_decharge_psychotrope_numero CHECK (numero ~ '^DEC-[0-9]{4}-[0-9]{4,}$'),
+    signee_le    date        NULL,
+    signee_par   bigint      NULL REFERENCES utilisateur (id),
+    cree_le      timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_decharge_psychotrope_signature CHECK ((signee_le IS NULL) = (signee_par IS NULL))
+);
+CREATE UNIQUE INDEX ux_decharge_psychotrope_numero ON decharge_psychotrope (numero);
+COMMENT ON TABLE decharge_psychotrope IS 'Script 250 : décharge d''un échange de psychotropes (décret 19-379 art. 29), n° DEC-AAAA-NNNN sans trou par année, repris au registre ; seule la signature se note, une fois';
+
+-- N° sans trou par année (sous verrou : la ligne disparaît avec la transaction de l'échange si elle échoue)
+CREATE FUNCTION public.numeroter_decharge_psychotrope() RETURNS trigger
+LANGUAGE plpgsql SET search_path = 'public', 'pg_temp' AS $$
+DECLARE v_annee text := to_char(coalesce(NEW.cree_le, now()), 'YYYY');
+BEGIN
+    PERFORM pg_advisory_xact_lock(hashtext('decharge_psychotrope_numero'));
+    SELECT 'DEC-' || v_annee || '-' || lpad((coalesce(max(substr(d.numero, 10)::int), 0) + 1)::text, 4, '0')
+      INTO NEW.numero FROM decharge_psychotrope d WHERE d.numero LIKE 'DEC-' || v_annee || '-%';
+    RETURN NEW;
+END $$;
+CREATE TRIGGER trg_decharge_psychotrope_numero BEFORE INSERT ON decharge_psychotrope FOR EACH ROW EXECUTE FUNCTION numeroter_decharge_psychotrope();
+
+-- Ajout seul : seule la signature (date et employé) se renseigne, une fois ; jamais de suppression
+CREATE FUNCTION public.proteger_decharge_psychotrope() RETURNS trigger
+LANGUAGE plpgsql SET search_path = 'public', 'pg_temp' AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' AND OLD.signee_le IS NULL AND NEW.signee_le IS NOT NULL
+       AND NEW.echange_id = OLD.echange_id AND NEW.numero = OLD.numero AND NEW.cree_le = OLD.cree_le THEN
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'Décharge d''échange de psychotropes : ni modification (hors signature, une fois) ni suppression';
+END $$;
+CREATE TRIGGER trg_decharge_psychotrope_protegee BEFORE UPDATE OR DELETE ON decharge_psychotrope FOR EACH ROW EXECUTE FUNCTION proteger_decharge_psychotrope();
+CREATE TRIGGER trg_decharge_psychotrope_non_vidable BEFORE TRUNCATE ON decharge_psychotrope FOR EACH STATEMENT EXECUTE FUNCTION ajout_seul_refuser();
+
+-- ---- 6. Réception : contrôle et « service fait » (art. 11) -----------------------------------------------------------------------
+CREATE TABLE public.service_fait_reception (
+    reception_id           bigint      NOT NULL PRIMARY KEY REFERENCES reception (id),
+    facture_conforme       boolean     NOT NULL,
+    lots_conformes         boolean     NOT NULL,
+    quantites_conformes    boolean     NOT NULL,
+    peremptions_conformes  boolean     NOT NULL,
+    observation            text        NULL CONSTRAINT ck_service_fait_observation_longueur CHECK (observation IS NULL OR char_length(btrim(observation)) BETWEEN 1 AND 500),
+    utilisateur_id         bigint      NOT NULL REFERENCES utilisateur (id),
+    cree_le                timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_service_fait_reserves CHECK ((facture_conforme AND lots_conformes AND quantites_conformes AND peremptions_conformes) OR observation IS NOT NULL)
+);
+COMMENT ON TABLE service_fait_reception IS 'Script 250 : contrôle d''une réception de psychotropes (décret 19-379 art. 11) : facture conforme au bon de commande, lots, quantités, péremptions ; tout conforme = « service fait », sinon réserves écrites ; ajout seul';
+CREATE TRIGGER trg_service_fait_reception_immuable BEFORE UPDATE OR DELETE ON service_fait_reception FOR EACH ROW EXECUTE FUNCTION ajout_seul_refuser();
+CREATE TRIGGER trg_service_fait_reception_non_vidable BEFORE TRUNCATE ON service_fait_reception FOR EACH STATEMENT EXECUTE FUNCTION ajout_seul_refuser();
+
+-- ---- 7. Signalement à la DSP d'une ordonnance non conforme (loi 23-05, art. 5 bis 7) ---------------------------------------------
+CREATE TABLE public.signalement_dsp (
+    id                  bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    motif               text        NOT NULL CONSTRAINT ck_signalement_dsp_motif CHECK (motif IN ('falsification', 'mentions_manquantes', 'prescripteur_non_habilite', 'duree_depassee', 'quantite_excessive', 'ordonnance_expiree', 'exemplaires_manquants', 'autre')),
+    description         text        NOT NULL CONSTRAINT ck_signalement_dsp_description CHECK (char_length(btrim(description)) BETWEEN 10 AND 2000),
+    numero_ordonnance   text        NULL CONSTRAINT ck_signalement_dsp_numero CHECK (numero_ordonnance IS NULL OR char_length(btrim(numero_ordonnance)) BETWEEN 1 AND 60),
+    date_prescription   date        NULL,
+    medecin_id          bigint      NULL REFERENCES medecin (id),
+    prescripteur_texte  text        NULL CONSTRAINT ck_signalement_dsp_prescripteur CHECK (prescripteur_texte IS NULL OR char_length(btrim(prescripteur_texte)) BETWEEN 1 AND 200),
+    patient_id          bigint      NULL REFERENCES patient (id),
+    constate_le         timestamptz NOT NULL,
+    utilisateur_id      bigint      NOT NULL REFERENCES utilisateur (id),
+    transmis_le         date        NULL,
+    transmis_par        bigint      NULL REFERENCES utilisateur (id),
+    mode_transmission   text        NULL CONSTRAINT ck_signalement_dsp_mode CHECK (mode_transmission IS NULL OR mode_transmission IN ('depot', 'courrier', 'courriel', 'telephone')),
+    cree_le             timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_signalement_dsp_transmission CHECK ((transmis_le IS NULL) = (transmis_par IS NULL) AND (transmis_le IS NULL) = (mode_transmission IS NULL))
+);
+CREATE INDEX ix_signalement_dsp_date ON signalement_dsp (cree_le);
+COMMENT ON TABLE signalement_dsp IS 'Script 250 : ordonnance non conforme signalée aux services de santé (DSP) territorialement compétents (loi 23-05, art. 5 bis 7) ; ajout seul, seule la transmission se note, une fois';
+
+CREATE FUNCTION public.proteger_signalement_dsp() RETURNS trigger
+LANGUAGE plpgsql SET search_path = 'public', 'pg_temp' AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' AND OLD.transmis_le IS NULL AND NEW.transmis_le IS NOT NULL
+       AND (to_jsonb(NEW) - ARRAY['transmis_le', 'transmis_par', 'mode_transmission']) = (to_jsonb(OLD) - ARRAY['transmis_le', 'transmis_par', 'mode_transmission']) THEN
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'Signalement à la DSP : ni modification (hors transmission, une fois) ni suppression';
+END $$;
+CREATE TRIGGER trg_signalement_dsp_protege BEFORE UPDATE OR DELETE ON signalement_dsp FOR EACH ROW EXECUTE FUNCTION proteger_signalement_dsp();
+CREATE TRIGGER trg_signalement_dsp_non_vidable BEFORE TRUNCATE ON signalement_dsp FOR EACH STATEMENT EXECUTE FUNCTION ajout_seul_refuser();
+
+-- ---- 8. Conservation de l'ordonnance d'une délivrance de psychotrope : 2 ans au moins (art. 34) ----------------------------------
+CREATE FUNCTION public.ordonnance_psychotrope_conservee() RETURNS trigger
+LANGUAGE plpgsql SET search_path = 'public', 'pg_temp' AS $$
+BEGIN
+    IF OLD.cree_le > now() - interval '2 years'
+       AND EXISTS (SELECT 1 FROM registre_psychotrope r WHERE r.ordonnance_id = OLD.id)
+       AND (TG_OP = 'DELETE' OR (OLD.chemin_scan IS NOT NULL AND NEW.chemin_scan IS NULL)) THEN
+        RAISE EXCEPTION 'Ordonnance d''un psychotrope : conservée deux ans au moins (décret 19-379, art. 34) ; ni suppression ni retrait de sa copie avant le %',
+            to_char((OLD.cree_le + interval '2 years')::date, 'DD/MM/YYYY');
+    END IF;
+    RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END $$;
+CREATE TRIGGER trg_ordonnance_psychotrope_conservee BEFORE UPDATE OF chemin_scan OR DELETE ON ordonnance FOR EACH ROW EXECUTE FUNCTION ordonnance_psychotrope_conservee();
+
+--
+-- Script 251 : chiffrement des sauvegardes (clé PUBLIQUE de restauration, essais de restauration ; colonnes des alertes dans
+-- CREATE TABLE public.parametre_sauvegarde) (ajouté à la main, mêmes objets que le script 251 ; base neuve : aucune clé, aucun essai)
+--
+
+SELECT pg_catalog.set_config('search_path', 'public', false);
+
+COMMENT ON COLUMN public.parametre_sauvegarde.derniere_alerte_non_chiffree IS 'Script 251 : dernière alerte « sauvegardes non chiffrées » (clé de restauration pas encore créée), une par semaine au plus';
+COMMENT ON COLUMN public.parametre_sauvegarde.derniere_alerte_essai_restauration IS 'Script 251 : dernière alerte « essai de restauration en retard » (aucun essai réussi depuis 90 jours), une par semaine au plus';
+
+CREATE TABLE public.cle_sauvegarde (
+    id                   bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    empreinte            text        NOT NULL CONSTRAINT uq_cle_sauvegarde_empreinte UNIQUE CONSTRAINT ck_cle_sauvegarde_empreinte CHECK (empreinte ~ '^[0-9a-f]{64}$'),
+    cle_publique         bytea       NOT NULL CONSTRAINT ck_cle_sauvegarde_cle CHECK (octet_length(cle_publique) BETWEEN 256 AND 2048),
+    algorithme           text        NOT NULL DEFAULT 'rsa3072-oaep-sha256+aes256gcm',
+    creee_le             timestamptz NOT NULL DEFAULT now(),
+    creee_par            bigint      NOT NULL REFERENCES utilisateur (id),
+    copie_centrale_le    timestamptz NULL,
+    copies_confirmees_le timestamptz NULL,
+    retiree_le           timestamptz NULL,
+    retiree_par          bigint      NULL REFERENCES utilisateur (id)
+);
+COMMENT ON TABLE cle_sauvegarde IS 'Script 251 : clé PUBLIQUE de restauration des sauvegardes (la clé privée reste au titulaire, jamais sur le serveur) ; une seule en service ; ni suppression ni vidage';
+CREATE UNIQUE INDEX ux_cle_sauvegarde_en_service ON cle_sauvegarde ((true)) WHERE retiree_le IS NULL;
+CREATE INDEX ix_cle_sauvegarde_creee_par ON cle_sauvegarde (creee_par);
+CREATE INDEX ix_cle_sauvegarde_retiree_par ON cle_sauvegarde (retiree_par);
+
+-- Seules les dates de la copie au central, de la confirmation des copies et du retrait se posent, une fois (jamais remises à vide)
+CREATE FUNCTION public.cle_sauvegarde_protegee() RETURNS trigger
+LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+BEGIN
+    IF TG_OP = 'UPDATE'
+       AND NEW.id = OLD.id AND NEW.empreinte = OLD.empreinte AND NEW.cle_publique = OLD.cle_publique AND NEW.algorithme = OLD.algorithme
+       AND NEW.creee_le = OLD.creee_le AND NEW.creee_par = OLD.creee_par
+       AND (OLD.copie_centrale_le IS NULL OR NEW.copie_centrale_le IS NOT DISTINCT FROM OLD.copie_centrale_le)
+       AND (OLD.copies_confirmees_le IS NULL OR NEW.copies_confirmees_le IS NOT DISTINCT FROM OLD.copies_confirmees_le)
+       AND (OLD.retiree_le IS NULL OR (NEW.retiree_le IS NOT DISTINCT FROM OLD.retiree_le AND NEW.retiree_par IS NOT DISTINCT FROM OLD.retiree_par)) THEN
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'Clé de restauration des sauvegardes : ni suppression ni modification (seules les dates de copie, de confirmation et de retrait se posent, une fois)';
+END $$;
+CREATE TRIGGER trg_cle_sauvegarde_protegee BEFORE UPDATE OR DELETE ON cle_sauvegarde FOR EACH ROW EXECUTE FUNCTION cle_sauvegarde_protegee();
+CREATE TRIGGER trg_cle_sauvegarde_non_vidable BEFORE TRUNCATE ON cle_sauvegarde FOR EACH STATEMENT EXECUTE FUNCTION ajout_seul_refuser();
+
+CREATE TABLE public.essai_restauration (
+    id             bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    fait_le        timestamptz NOT NULL DEFAULT now(),
+    fait_par       bigint      NOT NULL REFERENCES utilisateur (id),
+    emplacement    text        NOT NULL CONSTRAINT ck_essai_restauration_emplacement CHECK (emplacement IN ('disque', 'secours')),
+    fichier        text        NOT NULL CONSTRAINT ck_essai_restauration_fichier CHECK (char_length(fichier) BETWEEN 1 AND 260),
+    chiffree       boolean     NOT NULL,
+    empreinte_cle  text        NULL CONSTRAINT ck_essai_restauration_empreinte CHECK (empreinte_cle IS NULL OR empreinte_cle ~ '^[0-9a-f]{64}$'),
+    secret_utilise text        NULL CONSTRAINT ck_essai_restauration_secret CHECK (secret_utilise IS NULL OR secret_utilise IN ('mot_de_passe', 'code_secours')),
+    reussi         boolean     NOT NULL,
+    message        text        NOT NULL CONSTRAINT ck_essai_restauration_message CHECK (char_length(message) BETWEEN 1 AND 2000)
+);
+COMMENT ON TABLE essai_restauration IS 'Script 251 : essais de restauration des sauvegardes (qui, quand, fichier, chiffré, secret utilisé, résultat) ; rappel trimestriel ; ajout seul';
+CREATE INDEX ix_essai_restauration_fait_le ON essai_restauration (fait_le DESC);
+CREATE INDEX ix_essai_restauration_fait_par ON essai_restauration (fait_par);
+CREATE TRIGGER trg_essai_restauration_ajout_seul BEFORE UPDATE OR DELETE ON essai_restauration FOR EACH ROW EXECUTE FUNCTION ajout_seul_refuser();
+CREATE TRIGGER trg_essai_restauration_non_vidable BEFORE TRUNCATE ON essai_restauration FOR EACH STATEMENT EXECUTE FUNCTION ajout_seul_refuser();
+
+--
+-- Script 252 : carnet des opérations (loi 18-07 art. 41 bis 3) : motif et poste du journal des actions, chaînage différé
+-- (ajouté à la main, mêmes objets que le script 252 ; référentiel des motifs, règles et ligne de parametre_carnet dans 03_seed_referentiel.sql)
+--
+
+SELECT pg_catalog.set_config('search_path', 'public', false);
+
+CREATE TABLE public.journal_motif (
+    code     text     PRIMARY KEY CONSTRAINT ck_journal_motif_code CHECK (code ~ '^[a-z_]{3,40}$'),
+    libelle  text     NOT NULL CONSTRAINT ck_journal_motif_libelle CHECK (char_length(libelle) BETWEEN 3 AND 120),
+    ordre    smallint NOT NULL DEFAULT 100
+);
+COMMENT ON TABLE journal_motif IS 'Script 252 : motifs du carnet des opérations (loi 18-07 art. 41 bis 3), alignés sur les finalités du registre des traitements';
+
+CREATE TABLE public.journal_motif_regle (
+    cle          text PRIMARY KEY CONSTRAINT ck_journal_motif_regle_cle CHECK (cle ~ '^[a-z_0-9]+(:[a-z_0-9]+)?%?$'),
+    motif_code   text NOT NULL REFERENCES journal_motif (code)
+);
+COMMENT ON TABLE journal_motif_regle IS 'Script 252 : déduction du motif d''une action du journal (exacte, action:objet ou préfixe xxx%) ; la règle la plus longue l''emporte';
+CREATE INDEX ix_journal_motif_regle_motif ON journal_motif_regle (motif_code);
+
+-- Motif d'une action (règle la plus longue : exacte, puis action:objet, puis préfixe) ; « non_classe » à défaut
+CREATE FUNCTION public.journal_motif_deduit(p_action text, p_details jsonb) RETURNS text
+LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
+    SELECT coalesce(
+        (SELECT r.motif_code FROM journal_motif_regle r
+         WHERE r.cle = p_action || ':' || coalesce(p_details ->> 'objet', p_details ->> 'type', '')),
+        (SELECT r.motif_code FROM journal_motif_regle r WHERE r.cle = p_action),
+        (SELECT r.motif_code FROM journal_motif_regle r
+         WHERE right(r.cle, 1) = '%' AND p_action LIKE replace(r.cle, '_', '\_')
+         ORDER BY char_length(r.cle) DESC, r.cle LIMIT 1),
+        'non_classe');
+$$;
+
+
+-- Colonnes motif_code, motif_texte, poste : dans CREATE TABLE public.journal_audit ci-dessus.
+ALTER TABLE ONLY public.journal_audit ADD CONSTRAINT journal_audit_motif_code_fkey FOREIGN KEY (motif_code) REFERENCES public.journal_motif(code);
+COMMENT ON COLUMN journal_audit.motif_code IS 'Script 252 : motif de l''opération (journal_motif), déduit de l''action ou donné par l''écran ; jamais saisi à chaque opération';
+COMMENT ON COLUMN journal_audit.motif_texte IS 'Script 252 : motif saisi quand le logiciel l''exige déjà (copié de details.motif), sinon vide';
+COMMENT ON COLUMN journal_audit.poste IS 'Script 252 : nom du poste de l''employé (jeton de connexion), quand l''API le connaît';
+CREATE INDEX ix_journal_audit_motif ON journal_audit (motif_code);
+
+-- Avant chaque ajout : motif déduit (si l'écran ne l'a pas donné) et motif saisi copié. Aucun verrou : l'écriture reste légère.
+CREATE FUNCTION public.journal_audit_completer() RETURNS trigger
+LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+BEGIN
+    IF NEW.motif_code IS NULL THEN
+        NEW.motif_code := journal_motif_deduit(NEW.action, NEW.details);
+    END IF;
+    IF NEW.motif_texte IS NULL AND jsonb_typeof(NEW.details -> 'motif') = 'string' AND btrim(NEW.details ->> 'motif') <> '' THEN
+        NEW.motif_texte := left(btrim(NEW.details ->> 'motif'), 500);
+    END IF;
+    IF NEW.poste IS NOT NULL THEN
+        NEW.poste := nullif(left(btrim(NEW.poste), 100), '');
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER zz_journal_audit_completer BEFORE INSERT ON journal_audit FOR EACH ROW EXECUTE FUNCTION journal_audit_completer();
+
+
+CREATE TABLE public.parametre_carnet (
+    id                  smallint    PRIMARY KEY DEFAULT 1 CONSTRAINT ck_parametre_carnet_id CHECK (id = 1),
+    chainage_depuis_id  bigint      NOT NULL DEFAULT 0,
+    chainage_depuis_le  timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE parametre_carnet IS 'Script 252 : carnet des opérations ; chaînage du journal des actions à partir de la ligne suivant chainage_depuis_id';
+CREATE TRIGGER trg_parametre_carnet_fige BEFORE UPDATE OR DELETE ON parametre_carnet FOR EACH ROW EXECUTE FUNCTION ajout_seul_refuser();
+CREATE TRIGGER trg_parametre_carnet_non_vidable BEFORE TRUNCATE ON parametre_carnet FOR EACH STATEMENT EXECUTE FUNCTION ajout_seul_refuser();
+
+CREATE TABLE public.journal_audit_chaine (
+    rang                  bigint      PRIMARY KEY CONSTRAINT ck_journal_audit_chaine_rang CHECK (rang >= 1),
+    journal_id            bigint      NOT NULL CONSTRAINT uq_journal_audit_chaine_journal UNIQUE REFERENCES journal_audit (id),
+    empreinte_precedente  bytea       NOT NULL CONSTRAINT ck_journal_audit_chaine_precedente CHECK (octet_length(empreinte_precedente) = 32),
+    empreinte             bytea       NOT NULL CONSTRAINT ck_journal_audit_chaine_empreinte CHECK (octet_length(empreinte) = 32),
+    chaine_le             timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE journal_audit_chaine IS 'Script 252 : chaînage SHA-256 du journal des actions (carnet des opérations), ajout seul';
+CREATE TRIGGER trg_journal_audit_chaine_ajout_seul BEFORE UPDATE OR DELETE ON journal_audit_chaine FOR EACH ROW EXECUTE FUNCTION ajout_seul_refuser();
+CREATE TRIGGER trg_journal_audit_chaine_non_vidable BEFORE TRUNCATE ON journal_audit_chaine FOR EACH STATEMENT EXECUTE FUNCTION ajout_seul_refuser();
+
+-- Champ de la représentation canonique : longueur:valeur, ou ~ si vide
+CREATE FUNCTION public.journal_audit_champ(p text) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$ SELECT CASE WHEN p IS NULL THEN '~' ELSE char_length(p) || ':' || p END $$;
+
+-- Représentation canonique v1 d'une ligne et de son rang (ordre fixe des champs, horodatage en UTC)
+CREATE FUNCTION public.journal_audit_canonique(j journal_audit, p_rang bigint) RETURNS text
+LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
+    SELECT concat_ws('|', 'v1', p_rang::text, j.id::text, journal_audit_champ(j.utilisateur_id::text), journal_audit_champ(j.action),
+        journal_audit_champ(j.table_cible), journal_audit_champ(j.enregistrement_id::text), journal_audit_champ(j.details::text),
+        to_char(j.cree_le AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), journal_audit_champ(j.permission_code),
+        journal_audit_champ(j.autorise_par::text), journal_audit_champ(j.motif_code), journal_audit_champ(j.motif_texte),
+        journal_audit_champ(j.poste));
+$$;
+
+-- Chaîne les lignes validées pas encore chaînées, dans l'ordre des id (au plus p_max) ; p_complet : toutes les lignes depuis le
+-- départ (passage de nuit), sinon seulement les 10 000 id qui suivent la dernière ligne chaînée. Renvoie le nombre chaîné.
+CREATE FUNCTION public.journal_audit_chainer(p_max integer DEFAULT 5000, p_complet boolean DEFAULT false) RETURNS integer
+LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE
+    v_depuis bigint;
+    v_bas    bigint;
+    v_rang   bigint;
+    v_prec   bytea;
+    v_ligne  journal_audit;
+    v_hash   bytea;
+    n        integer := 0;
+BEGIN
+    PERFORM pg_advisory_xact_lock(hashtextextended('journal_audit_chainer', 0));
+    SELECT chainage_depuis_id INTO v_depuis FROM parametre_carnet WHERE id = 1;
+    v_depuis := coalesce(v_depuis, 0);
+    SELECT c.rang, c.empreinte INTO v_rang, v_prec FROM journal_audit_chaine c ORDER BY c.rang DESC LIMIT 1;
+    v_rang := coalesce(v_rang, 0);
+    v_prec := coalesce(v_prec, decode(repeat('00', 32), 'hex'));
+    v_bas := CASE WHEN p_complet THEN v_depuis
+                  ELSE greatest(v_depuis, coalesce((SELECT max(c.journal_id) FROM journal_audit_chaine c), v_depuis) - 10000) END;
+    FOR v_ligne IN SELECT a.* FROM journal_audit a
+                   WHERE a.id > v_bas AND NOT EXISTS (SELECT 1 FROM journal_audit_chaine c WHERE c.journal_id = a.id)
+                   ORDER BY a.id LIMIT greatest(p_max, 1) LOOP
+        v_rang := v_rang + 1;
+        v_hash := sha256(convert_to(journal_audit_canonique(v_ligne, v_rang), 'UTF8') || v_prec);
+        INSERT INTO journal_audit_chaine (rang, journal_id, empreinte_precedente, empreinte) VALUES (v_rang, v_ligne.id, v_prec, v_hash);
+        v_prec := v_hash;
+        n := n + 1;
+    END LOOP;
+    RETURN n;
+END $$;
+
+-- Recalcule la chaîne : lignes chaînées, dernier rang, première rupture (rang, id du journal, motif), lignes de plus d'un jour
+-- toujours hors chaîne (normalement 0 : le passage de nuit les chaîne avant la vérification)
+CREATE FUNCTION public.journal_audit_verifier()
+RETURNS TABLE (lignes bigint, dernier_rang bigint, rang_rupture bigint, id_rupture bigint, motif text, non_chainees bigint)
+LANGUAGE plpgsql STABLE SET search_path = public, pg_temp AS $$
+DECLARE
+    v_c     record;
+    v_prec  bytea := decode(repeat('00', 32), 'hex');
+    v_rang  bigint := 0;
+    v_depuis bigint;
+BEGIN
+    lignes := 0; dernier_rang := 0; rang_rupture := NULL; id_rupture := NULL; motif := NULL;
+    SELECT chainage_depuis_id INTO v_depuis FROM parametre_carnet WHERE id = 1;
+    SELECT count(*) INTO non_chainees FROM journal_audit a
+    WHERE a.id > coalesce(v_depuis, 0) AND a.cree_le < now() - interval '1 day'
+      AND NOT EXISTS (SELECT 1 FROM journal_audit_chaine c WHERE c.journal_id = a.id);
+    FOR v_c IN SELECT c.rang, c.journal_id, c.empreinte, c.empreinte_precedente, a AS ligne
+               FROM journal_audit_chaine c LEFT JOIN journal_audit a ON a.id = c.journal_id ORDER BY c.rang LOOP
+        lignes := lignes + 1;
+        IF v_c.rang <> v_rang + 1 THEN
+            rang_rupture := v_rang + 1; id_rupture := v_c.journal_id; motif := 'ligne de chaîne manquante'; RETURN NEXT; RETURN;
+        END IF;
+        IF (v_c.ligne).id IS NULL THEN
+            rang_rupture := v_c.rang; id_rupture := v_c.journal_id; motif := 'ligne du journal supprimée'; RETURN NEXT; RETURN;
+        END IF;
+        IF v_c.empreinte_precedente IS DISTINCT FROM v_prec THEN
+            rang_rupture := v_c.rang; id_rupture := v_c.journal_id; motif := 'chaînage rompu (empreinte précédente)'; RETURN NEXT; RETURN;
+        END IF;
+        IF v_c.empreinte IS DISTINCT FROM sha256(convert_to(journal_audit_canonique(v_c.ligne, v_c.rang), 'UTF8') || v_prec) THEN
+            rang_rupture := v_c.rang; id_rupture := v_c.journal_id; motif := 'ligne modifiée (empreinte recalculée différente)'; RETURN NEXT; RETURN;
+        END IF;
+        v_prec := v_c.empreinte;
+        v_rang := v_c.rang;
+        dernier_rang := v_rang;
+    END LOOP;
+    RETURN NEXT;
+END $$;
+
+--
+-- Script 253 : carnet des opérations, second volet au poste : destinataires (déduits), transmissions au central lues dans sync_lot,
+-- inventaire des violations de données (ajout seul), purge Qarib détaillée (ajouté à la main, mêmes objets que le script 253 ;
+-- destinataires, règles, motifs ajoutés, droit protection.donnees et classement sync_table dans 03_seed_referentiel.sql)
+--
+
+CREATE TABLE public.journal_destinataire (
+    code     text     PRIMARY KEY CONSTRAINT ck_journal_destinataire_code CHECK (code ~ '^[a-z_]{3,20}$'),
+    libelle  text     NOT NULL CONSTRAINT ck_journal_destinataire_libelle CHECK (char_length(libelle) BETWEEN 3 AND 120),
+    ordre    smallint NOT NULL DEFAULT 100
+);
+COMMENT ON TABLE journal_destinataire IS 'Script 253 : destinataires des opérations du carnet (loi 18-07 art. 41 bis 3) : interne, sous-traitant, organisme, confrère, patient, ANPDP';
+
+CREATE TABLE public.journal_destinataire_regle (
+    cle               text PRIMARY KEY CONSTRAINT ck_journal_destinataire_regle_cle CHECK (cle ~ '^[a-z_0-9]+(:[a-z_0-9]+)?%?$'),
+    destinataire_code text NOT NULL REFERENCES journal_destinataire (code)
+);
+COMMENT ON TABLE journal_destinataire_regle IS 'Script 253 : déduction du destinataire d''une action du journal (exacte, action:objet ou préfixe xxx%) ; la règle la plus longue l''emporte ; à défaut « interne »';
+CREATE INDEX ix_journal_destinataire_regle_code ON journal_destinataire_regle (destinataire_code);
+
+-- Destinataire d'une action : déclaré dans les détails s'il est connu, sinon règle la plus longue (exacte, action:objet, préfixe), sinon « interne »
+CREATE FUNCTION public.journal_destinataire_deduit(p_action text, p_details jsonb) RETURNS text
+LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
+    SELECT coalesce(
+        (SELECT d.code FROM journal_destinataire d WHERE jsonb_typeof(p_details -> 'destinataire') = 'string' AND d.code = p_details ->> 'destinataire'),
+        (SELECT r.destinataire_code FROM journal_destinataire_regle r
+         WHERE r.cle = p_action || ':' || coalesce(p_details ->> 'objet', p_details ->> 'type', '')),
+        (SELECT r.destinataire_code FROM journal_destinataire_regle r WHERE r.cle = p_action),
+        (SELECT r.destinataire_code FROM journal_destinataire_regle r
+         WHERE right(r.cle, 1) = '%' AND p_action LIKE replace(r.cle, '_', '\_')
+         ORDER BY char_length(r.cle) DESC, r.cle LIMIT 1),
+        'interne');
+$$;
+
+CREATE INDEX ix_sync_lot_constitue ON sync_lot (constitue_le);
+
+CREATE TABLE public.violation_donnees (
+    id                  bigserial   PRIMARY KEY,
+    decouverte_le       timestamptz NOT NULL,
+    survenue_le         date        NULL,
+    origine             text        NOT NULL,
+    nature              text        NOT NULL,
+    description         text        NOT NULL,
+    donnees_touchees    text        NOT NULL,
+    personnes_touchees  text        NOT NULL,
+    nombre_personnes    integer     NULL,
+    consequences        text        NULL,
+    mesures             text        NOT NULL,
+    cree_le             timestamptz NOT NULL DEFAULT now(),
+    cree_par            bigint      NOT NULL REFERENCES utilisateur (id),
+    CONSTRAINT ck_violation_donnees_origine CHECK (origine IN ('officine', 'editeur', 'tiers')),
+    CONSTRAINT ck_violation_donnees_nature CHECK (nature IN ('confidentialite', 'integrite', 'disponibilite')),
+    CONSTRAINT ck_violation_donnees_description CHECK (btrim(description) <> '' AND char_length(description) <= 2000),
+    CONSTRAINT ck_violation_donnees_donnees CHECK (btrim(donnees_touchees) <> '' AND char_length(donnees_touchees) <= 1000),
+    CONSTRAINT ck_violation_donnees_personnes CHECK (btrim(personnes_touchees) <> '' AND char_length(personnes_touchees) <= 1000),
+    CONSTRAINT ck_violation_donnees_nombre CHECK (nombre_personnes IS NULL OR nombre_personnes BETWEEN 0 AND 10000000),
+    CONSTRAINT ck_violation_donnees_consequences CHECK (consequences IS NULL OR (btrim(consequences) <> '' AND char_length(consequences) <= 2000)),
+    CONSTRAINT ck_violation_donnees_mesures CHECK (btrim(mesures) <> '' AND char_length(mesures) <= 2000),
+    CONSTRAINT ck_violation_donnees_survenue CHECK (survenue_le IS NULL OR survenue_le <= (decouverte_le AT TIME ZONE 'UTC')::date + 1)
+);
+COMMENT ON TABLE violation_donnees IS 'Script 253 : inventaire des violations de données (loi 18-07, rédaction de la loi 25-11), en ajout seul ; ANPDP prévenue sous 5 jours après la découverte';
+COMMENT ON COLUMN violation_donnees.origine IS 'Qui l''a découverte : officine, editeur (sous-traitant, prévient sous 24 heures), tiers';
+COMMENT ON COLUMN violation_donnees.nature IS 'confidentialite (accès ou divulgation non autorisés), integrite (altération), disponibilite (perte, destruction)';
+CREATE INDEX ix_violation_donnees_decouverte ON violation_donnees (decouverte_le DESC);
+
+CREATE TABLE public.violation_donnees_suivi (
+    id            bigserial   PRIMARY KEY,
+    violation_id  bigint      NOT NULL REFERENCES violation_donnees (id),
+    type          text        NOT NULL,
+    le            date        NOT NULL,
+    texte         text        NULL,
+    reference     text        NULL,
+    cree_le       timestamptz NOT NULL DEFAULT now(),
+    cree_par      bigint      NOT NULL REFERENCES utilisateur (id),
+    CONSTRAINT ck_violation_donnees_suivi_type CHECK (type IN ('notification_anpdp', 'information_personnes', 'mesure', 'cloture')),
+    CONSTRAINT ck_violation_donnees_suivi_texte CHECK (texte IS NULL OR (btrim(texte) <> '' AND char_length(texte) <= 2000)),
+    CONSTRAINT ck_violation_donnees_suivi_mesure CHECK (type <> 'mesure' OR texte IS NOT NULL),
+    CONSTRAINT ck_violation_donnees_suivi_reference CHECK (reference IS NULL OR (btrim(reference) <> '' AND char_length(reference) <= 200))
+);
+COMMENT ON TABLE violation_donnees_suivi IS 'Script 253 : suite d''une violation de données (notification à l''ANPDP, information des personnes, mesure, clôture), en ajout seul';
+CREATE INDEX ix_violation_donnees_suivi_violation ON violation_donnees_suivi (violation_id, le);
+
+CREATE TRIGGER trg_violation_donnees_ajout_seul BEFORE UPDATE OR DELETE ON violation_donnees FOR EACH ROW EXECUTE FUNCTION ajout_seul_refuser();
+CREATE TRIGGER trg_violation_donnees_non_vidable BEFORE TRUNCATE ON violation_donnees FOR EACH STATEMENT EXECUTE FUNCTION ajout_seul_refuser();
+CREATE TRIGGER trg_violation_donnees_suivi_ajout_seul BEFORE UPDATE OR DELETE ON violation_donnees_suivi FOR EACH ROW EXECUTE FUNCTION ajout_seul_refuser();
+CREATE TRIGGER trg_violation_donnees_suivi_non_vidable BEFORE TRUNCATE ON violation_donnees_suivi FOR EACH STATEMENT EXECUTE FUNCTION ajout_seul_refuser();
+
+-- Même travail que patient_ordonnance_purger (script 212) : rend le nombre d'enveloppes effacées et de lignes supprimées
+CREATE FUNCTION public.patient_ordonnance_purger_detail(p_maintenant timestamptz DEFAULT now())
+RETURNS TABLE (enveloppes integer, lignes integer)
+LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+BEGIN
+    UPDATE patient_ordonnance_locale SET enveloppe = NULL, etat = 'effacee', efface_le = p_maintenant, pris_par = NULL, pris_le = NULL, prise_jusqua = NULL
+    WHERE enveloppe IS NOT NULL AND efface_avant <= p_maintenant;
+    GET DIAGNOSTICS enveloppes = ROW_COUNT;
+    DELETE FROM patient_ordonnance_locale WHERE etat = 'effacee' AND efface_le < p_maintenant - interval '30 days';
+    GET DIAGNOSTICS lignes = ROW_COUNT;
+    RETURN NEXT;
+END $$;
+COMMENT ON FUNCTION patient_ordonnance_purger_detail(timestamptz) IS 'Script 253 : purge Qarib (script 212) qui rend le nombre d''enveloppes effacées et de lignes supprimées, inscrits au carnet (purge_conservation)';
+
+SELECT pg_catalog.set_config('search_path', '', false);
 
 --
 -- Script 226 : exécution des deux fonctions de synchronisation à droits du propriétaire réservée au compte de l'API

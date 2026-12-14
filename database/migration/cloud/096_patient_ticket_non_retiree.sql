@@ -159,7 +159,14 @@ COMMENT ON FUNCTION cloud_patient_non_retiree_enregistrer(text, uuid) IS 'Tracod
 -- Un dossier précis (p_dossier) ou, sans dossier, toutes les réservations actives de l'officine (200 au plus, les plus anciennes d'abord : écran des réservations à
 -- retirer). Statuts : ok (une ligne par produit mis de côté), aucune (rien d'actif). Jamais la photo, jamais le nom ni le téléphone du patient : son prénom, la fin du code
 -- (4 caractères), la limite de retrait et les lignes avec leur prix annoncé.
-DROP FUNCTION IF EXISTS cloud_poste_patient_reservations(text, uuid);
+-- Garde de rejeu (revue du 2026-12-14) : définition remplacée par le script central 137 (Qarib sans prix, psychotrope reconnu par sa
+-- classe) ; rejouer ce script après 137 ne la ramène pas en arrière (marqueur : « Script 137 » dans la définition).
+DO $rejeu137$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_poste_patient_reservations(text,uuid)')) LIKE '%Script 137%' THEN
+        RAISE NOTICE 'cloud_poste_patient_reservations : définition plus récente (script 137) gardée';
+    ELSE
+        EXECUTE $def$DROP FUNCTION IF EXISTS cloud_poste_patient_reservations(text, uuid);$def$;
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_patient_reservations(p_certificat text, p_dossier uuid DEFAULT NULL)
 RETURNS TABLE (statut text, reservation_id uuid, dossier_id uuid, role text, prenom text, code_fin text, expire_le timestamptz, ligne smallint, produit_id bigint, quantite integer, prix numeric)
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -176,6 +183,9 @@ BEGIN
         JOIN patient_dossier d ON d.id = r.dossier_id LEFT JOIN patient_reservation_ligne l ON l.reservation_id = r.id
         ORDER BY r.cree_le, r.id, l.ligne;
 END $$;
+$def$;
+    END IF;
+END $rejeu137$;
 COMMENT ON FUNCTION cloud_poste_patient_reservations(text, uuid) IS 'Tracodex Qarib (script 096) : réservations actives de l''officine, pour un dossier ou toutes (200 au plus) : prénom, fin du code, limite, lignes et prix annoncés ; ticket de préparation et annulation ; jamais la photo, jamais le nom ni le téléphone.';
 
 -- ---- 7. Poste : annuler une réservation sans encaissement (le patient n'est pas venu) ----
@@ -379,6 +389,13 @@ BEGIN
         UNION ALL SELECT 'essais_codes', n5 UNION ALL SELECT 'activations', n6 UNION ALL SELECT 'signalements', n7 UNION ALL SELECT 'non_retirees', n8;
 END $$;
 
+-- Garde de rejeu (revue du 2026-12-14) : définition remplacée par le script central 137 (Qarib sans prix, psychotrope reconnu par sa
+-- classe) ; rejouer ce script après 137 ne la ramène pas en arrière (marqueur : « Script 137 » dans la définition).
+DO $rejeu137$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_patient_relais_vue(uuid)')) LIKE '%Script 137%' THEN
+        RAISE NOTICE 'cloud_patient_relais_vue : définition plus récente (script 137) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_patient_relais_vue(p_dossier uuid) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     SELECT jsonb_build_object(
@@ -402,6 +419,9 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
             FROM patient_complement k WHERE k.dossier_id = d.id AND k.etat = 'attente_patient' ORDER BY k.id DESC LIMIT 1))
     FROM patient_dossier d WHERE d.id = p_dossier
 $$;
+$def$;
+    END IF;
+END $rejeu137$;
 
 CREATE OR REPLACE FUNCTION cloud_ecran_patient_delais(p_empreinte_jeton text, p_valeurs jsonb, p_empreinte_code text)
 RETURNS TABLE (statut text)
@@ -489,6 +509,13 @@ BEGIN
     RETURN QUERY SELECT 'ok'::text;
 END $$;
 
+-- Garde de rejeu (script 139, carnet des opérations) : définition remplacée par le script 139 ; rejouer ce script ensuite
+-- ne la ramène pas en arrière (marqueur : « Script 139 » dans la définition).
+DO $rejeu139$ BEGIN
+    IF pg_get_functiondef(to_regprocedure('public.cloud_ecran_patient_sanctions(text,text,integer,integer)')) LIKE '%Script 139%' THEN
+        RAISE NOTICE 'cloud_ecran_patient_sanctions : définition plus récente (script 139) gardée';
+    ELSE
+        EXECUTE $def139$
 CREATE OR REPLACE FUNCTION cloud_ecran_patient_sanctions(p_empreinte_jeton text, p_type text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, sanction_id bigint, type_sanction text, debut timestamptz, fin timestamptz, levee_le timestamptz, recours_etat text)
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -501,7 +528,10 @@ BEGIN
         FROM patient_sanction s LEFT JOIN patient_recours r ON r.sanction_id = s.id
         WHERE (nullif(p_type, '') IS NULL AND s.type IN ('cloture', 'suspension_signalement', 'blocage_signalement', 'suspension_reservations')) OR s.type = p_type
         ORDER BY (s.levee_le IS NULL AND (s.fin IS NULL OR s.fin > now())) DESC, s.debut DESC, s.id DESC OFFSET (v_page - 1) * v_taille LIMIT v_taille;
-END $$;
+END $$
+$def139$;
+    END IF;
+END $rejeu139$;
 
 -- cloud_ecran_patient_etat : quatre colonnes de plus (le type de retour change : recréée, droits redonnés)
 DROP FUNCTION IF EXISTS cloud_ecran_patient_etat(text);

@@ -29,7 +29,8 @@ BEGIN
     ASSERT NOT EXISTS (SELECT 1 FROM wilaya WHERE nom_ar ~ '[A-Za-z]'), 'aucune lettre latine dans un nom arabe';
     ASSERT (SELECT nom_ar FROM wilaya WHERE code = '16') = 'الجزائر' AND (SELECT nom_ar FROM wilaya WHERE code = '43') = 'ميلة', 'Alger et Mila';
     -- 59 à 69 : nom de la commune chef-lieu du référentiel (même nom que la wilaya, dans la même wilaya)
-    SELECT count(*) INTO n FROM wilaya w JOIN commune c ON c.wilaya_code = w.code AND c.nom = w.nom AND c.nom_ar = w.nom_ar WHERE w.code >= '59';
+    -- Script 249 : la wilaya 68 s'écrit « Bou Saâda » (décret 26-206), sa commune chef-lieu reste « Bou Saada » au référentiel des communes
+    SELECT count(*) INTO n FROM wilaya w JOIN commune c ON c.wilaya_code = w.code AND c.nom = replace(w.nom, 'Bou Saâda', 'Bou Saada') AND c.nom_ar = w.nom_ar WHERE w.code >= '59';
     ASSERT n = 11, format('59 à 69 : nom arabe de la commune chef-lieu (%s sur 11)', n);
     -- 01 à 58 : sauf 16 Alger (commune « Alger Centre »), 33 Illizi (إليزي ≠ إيليزي) et 34 Bordj Bou Arréridj (écriture de la commune), la commune chef-lieu a le même nom
     SELECT count(*) INTO n FROM wilaya w WHERE w.code < '59' AND NOT EXISTS (SELECT 1 FROM commune c WHERE c.wilaya_code = w.code AND c.nom_ar = w.nom_ar);
