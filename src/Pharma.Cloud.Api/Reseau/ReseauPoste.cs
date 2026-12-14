@@ -58,7 +58,7 @@ public static class ReseauPoste
         var lignes = new List<OfficineZoneDto>();
         var statut = "ok";
         await using (var cmd = new NpgsqlCommand("""
-            SELECT statut, nom, telephone, adresse, wilaya_code, commune, zone, distance_km, maj_le
+            SELECT statut, nom, telephone, adresse, wilaya_code, commune, zone, distance_km, maj_le, resultat
             FROM cloud_poste_reseau_zone($1, $2, $3, $4, $5)
             """, cnx, tx))
         {
@@ -74,11 +74,96 @@ public static class ReseauPoste
                 if (statut != "ok") break;
                 lignes.Add(new OfficineZoneDto(r.IsDBNull(1) ? "Officine" : r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3),
                     r.IsDBNull(4) ? null : r.GetString(4), r.IsDBNull(5) ? null : r.GetString(5), r.GetString(6),
-                    r.IsDBNull(7) ? null : r.GetDecimal(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8)));
+                    r.IsDBNull(7) ? null : r.GetDecimal(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8),
+                    r.IsDBNull(9) ? "disponible" : r.GetString(9)));
             }
         }
         await tx.CommitAsync(ct);
         return new ReponseReseauZoneDto(statut, lignes);
+    }
+
+    /// <summary>« Go stock réseau » (script central 130) : officines du groupe du titulaire qui ont ouvert la liste de leur stock.</summary>
+    public static async Task<List<OfficineStockGroupeDto>> OfficinesStockGroupeAsync(NpgsqlDataSource db, Guid officine, string certificat, CancellationToken ct)
+    {
+        await using var cnx = await db.OpenConnectionAsync(ct);
+        await using var tx = await cnx.BeginTransactionAsync(ct);
+        await PoserOfficineAsync(cnx, tx, officine, ct);
+        var lignes = new List<OfficineStockGroupeDto>();
+        await using (var cmd = new NpgsqlCommand("SELECT officine_id, nom, wilaya_code, commune, maj_le FROM cloud_poste_reseau_groupe_stock_officines($1)", cnx, tx))
+        {
+            cmd.Parameters.AddWithValue(certificat);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+                lignes.Add(new OfficineStockGroupeDto(r.GetGuid(0), r.IsDBNull(1) ? "Officine" : r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2),
+                    r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? null : r.GetFieldValue<DateTimeOffset>(4)));
+        }
+        await tx.CommitAsync(ct);
+        return lignes;
+    }
+
+    /// <summary>
+    /// Script central 130 : une page de la liste du stock d'une officine du groupe qui l'a ouverte. Toutes les règles (groupe confirmé, réglage,
+    /// réserve, exclusions, niveau de détail, journal des pages vues) sont dans la base ; refus identique dans tous les cas (non_autorise).
+    /// </summary>
+    public static async Task<ReponseStockGroupeDto> StockGroupeAsync(NpgsqlDataSource db, Guid officine, string certificat, DemandeStockGroupeDto d,
+        CancellationToken ct)
+    {
+        await using var cnx = await db.OpenConnectionAsync(ct);
+        await using var tx = await cnx.BeginTransactionAsync(ct);
+        await PoserOfficineAsync(cnx, tx, officine, ct);
+        var lignes = new List<LigneStockGroupeDto>();
+        var statut = "non_autorise";
+        long total = 0;
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT statut, total, nom, dosage, forme, quantite, peremption_proche, maj_le
+            FROM cloud_poste_reseau_groupe_stock($1, $2, $3, $4, $5)
+            """, cnx, tx))
+        {
+            cmd.Parameters.AddWithValue(certificat);
+            cmd.Parameters.AddWithValue(d.Officine);
+            cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)Borne(d.Filtre) ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+            cmd.Parameters.AddWithValue(Math.Clamp(d.Page, 1, 10_000));
+            cmd.Parameters.AddWithValue(Math.Clamp(d.Taille, 5, 50));
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+            {
+                statut = r.GetString(0);
+                // « vide » au-delà de la dernière page (script central 136) : le vrai total est gardé, le poste revient à la dernière page
+                if (statut == "vide" && !r.IsDBNull(1)) total = r.GetInt64(1);
+                if (statut != "ok") break;
+                total = r.GetInt64(1);
+                lignes.Add(new LigneStockGroupeDto(r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4),
+                    r.IsDBNull(5) ? null : r.GetInt32(5), r.IsDBNull(6) ? null : r.GetFieldValue<DateOnly>(6),
+                    r.IsDBNull(7) ? null : r.GetFieldValue<DateTimeOffset>(7)));
+            }
+        }
+        await tx.CommitAsync(ct);
+        return new ReponseStockGroupeDto(statut, total, statut == "ok" ? lignes : []);
+    }
+
+    /// <summary>Script central 130 : pages de la liste du stock de l'officine du certificat vues par les autres officines du groupe.</summary>
+    public static async Task<PageVuesStockGroupeDto> VuesStockGroupeAsync(NpgsqlDataSource db, Guid officine, string certificat, int page, int taille,
+        CancellationToken ct)
+    {
+        await using var cnx = await db.OpenConnectionAsync(ct);
+        await using var tx = await cnx.BeginTransactionAsync(ct);
+        await PoserOfficineAsync(cnx, tx, officine, ct);
+        var lignes = new List<VueStockGroupeDto>();
+        long total = 0;
+        await using (var cmd = new NpgsqlCommand("SELECT total, le, officine, page, filtre FROM cloud_poste_reseau_groupe_stock_vues($1, $2, $3)", cnx, tx))
+        {
+            cmd.Parameters.AddWithValue(certificat);
+            cmd.Parameters.AddWithValue(page);
+            cmd.Parameters.AddWithValue(taille);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+            {
+                total = r.GetInt64(0);
+                lignes.Add(new VueStockGroupeDto(r.GetFieldValue<DateTimeOffset>(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetInt32(3), r.GetBoolean(4)));
+            }
+        }
+        await tx.CommitAsync(ct);
+        return new PageVuesStockGroupeDto(total, lignes);
     }
 
     /// <summary>

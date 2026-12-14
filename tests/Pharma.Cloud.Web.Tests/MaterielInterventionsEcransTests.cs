@@ -241,6 +241,27 @@ public class MaterielInterventionsEcransTests
         return (depot, Jetons.Empreinte(j2), codes);
     }
 
+    /// <summary>Script 132 : le technicien affiche le texte exact (société saisie), l'accepte avec l'empreinte affichée ; une autre empreinte est refusée ; un rejeu aussi.</summary>
+    private static async Task AccepterEngagementAsync(DepotEcrans depot, string jeton, string societe)
+    {
+        var ct = CancellationToken.None;
+        var etat = await depot.TechEngagementEtatAsync(jeton, ct);
+        Assert.Equal(false, etat.Valeur(etat.Lignes[0], "a_jour"));
+        Assert.Equal("societe", (await depot.TechEngagementTexteAsync(jeton, "X", ct)).Statut);
+        var (statut, version, texte, empreinte) = await depot.TechEngagementTexteAsync(jeton, societe, ct);
+        Assert.Equal("ok", statut);
+        Assert.Contains(societe, texte);
+        Assert.Equal(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(texte!))), empreinte);
+        Assert.Equal("texte_change", await depot.TechEngagementAccepterAsync(jeton, version, societe, new string('0', 64), "::1", ct));
+        Assert.Equal("version", await depot.TechEngagementAccepterAsync(jeton, 99, societe, empreinte, "::1", ct));
+        Assert.Equal("ok", await depot.TechEngagementAccepterAsync(jeton, version, societe, empreinte, "::1", ct));
+        Assert.Equal("deja", await depot.TechEngagementAccepterAsync(jeton, version, societe, empreinte, "::1", ct));
+        etat = await depot.TechEngagementEtatAsync(jeton, ct);
+        Assert.Equal(true, etat.Valeur(etat.Lignes[0], "a_jour"));
+        Assert.Equal(empreinte, etat.Valeur(etat.Lignes[0], "acceptee_empreinte"));
+        Assert.Equal(texte, etat.Valeur(etat.Lignes[0], "acceptee_texte"));
+    }
+
     [FactBaseCentrale]
     public async Task Base_remplacement_d_un_ordinateur_de_l_ouverture_a_la_fin_par_le_depot()
     {
@@ -287,6 +308,16 @@ public class MaterielInterventionsEcransTests
         var (renvoi, hors) = await depot.MatInterRenvoyerAsync(jeton, i, "Transporteur", await Code(), ct);
         Assert.Equal(("ok", true), (renvoi, hors));
         Assert.Equal("ok", await depot.MatInterRetourAsync(jeton, i, null, await Code(), ct));
+
+        // Script 132 : sans l'engagement de confidentialité accepté, ni affectation (refusée avant le code) ni écran du technicien (42501)
+        Assert.Equal("engagement", await depot.MatInterAffecterAsync(jeton, i, technicien, "faux", ct));
+        var sansEngagement = await Assert.ThrowsAsync<PostgresException>(() => depotT.TechInterAsync(jetonT, null, 1, 20, ct));
+        Assert.Equal("42501", sansEngagement.SqlState);
+        var listeTechniciens = await depot.MatInterTechniciensAsync(jeton, ct);
+        Assert.All(listeTechniciens.Lignes, l => Assert.False(listeTechniciens.Valeur(l, "a_jour") is true));
+        await AccepterEngagementAsync(depotT, jetonT, "Maintenance Essai");
+        await AccepterEngagementAsync(depotB, jetonB, "Autre Société");
+        Assert.All((await depot.MatInterTechniciensAsync(jeton, ct)).Lignes, l => Assert.True(l[5] is true && l[3] is 1));
 
         // Affectation, rapport du technicien sans code ; l'autre technicien ne voit rien
         Assert.Equal("ok", await depot.MatInterAffecterAsync(jeton, i, technicien, await Code(), ct));

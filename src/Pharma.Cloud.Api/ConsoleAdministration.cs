@@ -20,7 +20,7 @@ public static class ConsoleAdministration
         ["--initialiser-autorite", "--certificat-serveur", "--creer-officine", "--code-activation", "--revoquer", "--revoquer-serveur", "--lister", "--partitions", "--generer-miroir",
          "--reglages", "--regler-famille", "--effacer-famille", "--conservation", "--purge-lots", "--purger-lots",
          "--reglages-mutualises", "--publier-reglage", "--mode-reglage", "--modele-depuis-officine", "--liberer-reglages", "--retablir-reglages", "--journal-reglages",
-         "--verifier-integrite", "--anomalies-integrite", "--restaurations-integrite", "--conservation-depart", "--depart-officine", "--effacer-officine", "--envoi-codes",
+         "--verifier-integrite", "--anomalies-integrite", "--restaurations-integrite", "--conservation-depart", "--depart-officine", "--effacer-officine", "--envoi-codes", Reglages.ReglageEditeurAdministration.Commande,
          .. Ordres.OrdresAdministration.Commandes, .. Comptes.ComptesDistantsAdministration.Commandes, .. Conservation.ConservationAdministration.Commandes, .. Vitrine.VitrineAdministration.Commandes, .. Patients.PatientAdministration.Commandes, .. Patients.DemandeAdministration.Commandes];
 
     public static bool Concerne(string[] args) => args.Length > 0 && Commandes.Contains(args[0]);
@@ -234,7 +234,7 @@ public static class ConsoleAdministration
                     }
                 case "--conservation":
                     {
-                        // --conservation <ans>|global [--officine <code>] : 6 ans minimum, pas de maximum
+                        // --conservation <ans>|global [--officine <code>] : 6 ans minimum, pas de maximum (10 ans par défaut depuis le script central 135)
                         var valeur = args.Length > 1 ? args[1] : throw new ArgumentException("Attendu : --conservation <ans>|global [--officine <code>].");
                         int? ans = valeur == "global" ? null : int.TryParse(valeur, out var a) ? a : throw new ArgumentException("Nombre d'années attendu (6 minimum).");
                         var officine = OfficineOption(args);
@@ -246,9 +246,15 @@ public static class ConsoleAdministration
                         Console.WriteLine($"Conservation des lots bruts : {(ans is null ? "valeur globale" : $"{ans} ans")}{(officine is null ? " (globale)" : $" (officine {officine})")}.");
                         return 0;
                     }
+                case Reglages.ReglageEditeurAdministration.Commande:
+                    {
+                        // Script central 135 : langue du ticket et droit de timbre des officines (réglage de l'éditeur, descendant)
+                        await using var db = Admin();
+                        return await Reglages.ReglageEditeurAdministration.ExecuterAsync(db, args, OfficineOption(args));
+                    }
                 case "--conservation-depart":
                     {
-                        // Lot S6.3 : --conservation-depart <ans>|global [--officine <code>] : 6 ans minimum, pas de maximum
+                        // Lot S6.3 : --conservation-depart <ans>|global [--officine <code>] : 6 ans minimum, pas de maximum (10 ans par défaut depuis le script central 135)
                         var valeur = args.Length > 1 ? args[1] : throw new ArgumentException("Attendu : --conservation-depart <ans>|global [--officine <code>].");
                         int? ans = valeur == "global" ? null : int.TryParse(valeur, out var a) ? a : throw new ArgumentException("Nombre d'années attendu (6 minimum).");
                         var officine = OfficineOption(args);

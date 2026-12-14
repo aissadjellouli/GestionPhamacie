@@ -403,7 +403,7 @@ public sealed class RelaisPatientTests
         var ordonnance = Guid.NewGuid();
         var reservation = Guid.NewGuid();
         depot.Vues[dossier] = Vue(ordonnance, "complement_en_proposition",
-            $$"""[{"reservationId":"{{reservation}}","officineId":"{{OfficineA}}","rang":1,"limiteLe":"2026-12-05T10:00:00+00:00","lignes":[{"nom":"Médicament A","quantite":2,"prix":100.00}]}]""",
+            $$"""[{"reservationId":"{{reservation}}","officineId":"{{OfficineA}}","rang":1,"limiteLe":"2026-12-05T10:00:00+00:00","lignes":[{"nom":"Médicament A","quantite":2}]}]""",
             """[{"nom":"Sans clé","quantite":1,"statut":"a_voir_comptoir"}]""", choix: "1");
         // Une ligne « code » seule (sa vue viendra au lot suivant) : jamais accusée, le code en clair ne reviendrait pas
         depot.File.Add(Ligne(10, "code", dossier, Pseudo, $$"""{"dossier":"{{dossier}}","reservation":"{{reservation}}","officine":"{{OfficineA}}","code":"K7M2Q9XA"}"""));
@@ -417,7 +417,7 @@ public sealed class RelaisPatientTests
         Assert.Equal((ordonnance, 11L, "complement_en_proposition", 1), (vue.OrdonnanceId, vue.Version, vue.Etat, vue.ChoixCourant));
         var r = Assert.Single(vue.Reservations);
         Assert.Equal((OfficineA.ToString("D"), 1, "K7M2Q9XA"), (r.OfficineId, r.Rang, r.Code));
-        Assert.Equal(new LigneVueV1("Médicament A", 2, 100m), Assert.Single(r.Lignes));
+        Assert.Equal(new LigneVueV1("Médicament A", 2), Assert.Single(r.Lignes));
         Assert.Equal(new ManquantVueV1("Sans clé", 1, "a_voir_comptoir"), Assert.Single(vue.Manquants));
         Assert.Equal([10L, 11L], depot.Accuses.Order());                  // la ligne « code » et la ligne « dossier » sont accusées ensemble
     }
@@ -429,7 +429,7 @@ public sealed class RelaisPatientTests
         var dossier = Guid.NewGuid();
         var reservation = Guid.NewGuid();
         depot.Vues[dossier] = Vue(Guid.NewGuid(), "retire",
-            $$"""[{"reservationId":"{{reservation}}","officineId":"{{OfficineA}}","rang":1,"limiteLe":"2026-12-05T10:00:00+00:00","lignes":[{"nom":"Médicament A","quantite":2,"prix":100.00}]}]""");
+            $$"""[{"reservationId":"{{reservation}}","officineId":"{{OfficineA}}","rang":1,"limiteLe":"2026-12-05T10:00:00+00:00","lignes":[{"nom":"Médicament A","quantite":2}]}]""");
         depot.File.Add(Ligne(12, "dossier", dossier, Pseudo, "{}"));
         await service.PasserAsync(default);
         Assert.Equal("", Assert.Single(Assert.Single(patient.Evenements<EvenementDossierV1>()).Vue.Reservations).Code);

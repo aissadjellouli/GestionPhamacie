@@ -114,7 +114,7 @@ public static class ControleAcces
 
     /// <summary>Script central 106 : écrans du technicien (liste fermée) : ses interventions et son rapport ; rien d'autre (ni officines, ni prix,
     /// ni code de confirmation : son rapport n'en demande pas).</summary>
-    private static readonly string[] Technicien = ["/interventions", "/actions/interventions/rapport"];
+    private static readonly string[] Technicien = ["/interventions", "/actions/interventions/rapport", "/actions/interventions/engagement-apercu", "/actions/interventions/engagement"];
 
     /// <summary>Écran d'une officine pour l'éditeur : /officines/{uuid}, …/code-affiche, …/nouveau-code, …/revoquer-certificat, …/revoquer-serveur.</summary>
     public static bool EcranOfficineEditeur(string chemin)

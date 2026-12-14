@@ -127,6 +127,24 @@ public class DemandesEcransTests
     }
 
     [Fact]
+    public void Sans_adresse_publique_un_seul_avertissement_et_aucun_formulaire()
+    {
+        var debut = Page.IndexOf("<h2 id=\"t-nouveau\">", StringComparison.Ordinal);
+        var fin = Page.IndexOf("</FenetreFiche>", debut, StringComparison.Ordinal);
+        var fenetre = Page[debut..fin];
+        var avertissement = fenetre.IndexOf("@if (Reglages.AdresseDemande is null)", StringComparison.Ordinal);
+        var sinon = fenetre.IndexOf("else", avertissement, StringComparison.Ordinal);
+        Assert.True(avertissement >= 0 && sinon > avertissement);
+        // Formulaire et « Envoyer un code » seulement dans la branche où l'adresse existe.
+        Assert.True(fenetre.IndexOf("<form", StringComparison.Ordinal) > sinon);
+        Assert.True(fenetre.IndexOf("<ChampCode", StringComparison.Ordinal) > sinon);
+        // Le message rouge du refus n'est pas répété sous l'avertissement.
+        Assert.Contains("Titre=\"t-nouveau\" Fermer=\"/legeres/demandes?vue=liens\" Erreur=\"@(Reglages.AdresseDemande is null ? null : Erreur)\"", Page);
+        // Le serveur garde son refus de dernier recours.
+        Assert.Contains("demande_sans_adresse", ActionsSource);
+    }
+
+    [Fact]
     public void Le_lien_et_le_code_partent_dans_deux_courriels_distincts()
     {
         const string jeton = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCdE";

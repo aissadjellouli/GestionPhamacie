@@ -99,6 +99,27 @@ public static class ConfreresPoste
     public static async Task<ReponseRelationLegereDto> RetirerRelationAsync(NpgsqlDataSource db, Guid officine, string certificat, Guid relation, CancellationToken ct) =>
         new((await EcrireAsync(db, officine, "SELECT statut, NULL::uuid FROM cloud_poste_relation_retirer($1, $2)", [Texte(certificat), Uuid(relation)], false, ct)).Statut);
 
+    /// <summary>Script 131 : relations acceptées avant le passage de l'officine du certificat (ancienne légère) au logiciel complet.</summary>
+    public static async Task<List<RelationPasseeDto>> RelationsPasseesAsync(NpgsqlDataSource db, Guid officine, string certificat, CancellationToken ct)
+    {
+        await using var cnx = await db.OpenConnectionAsync(ct);
+        await using var tx = await cnx.BeginTransactionAsync(ct);
+        await PoserOfficineAsync(cnx, tx, officine, ct);
+        var liste = new List<RelationPasseeDto>();
+        await using (var cmd = new NpgsqlCommand("SELECT relation_id, officine, nom, wilaya_code, commune FROM cloud_poste_relations_passees_legere($1)", cnx, tx))
+        {
+            cmd.Parameters.Add(Texte(certificat));
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) liste.Add(new RelationPasseeDto(r.GetGuid(0), r.GetGuid(1), Lire(r, 2), Lire(r, 3), Lire(r, 4)));
+        }
+        await tx.CommitAsync(ct);
+        return liste;
+    }
+
+    /// <summary>Script 131 : retrait par l'ancienne légère (ok, inconnu) ; même effet qu'un retrait ordinaire par la légère.</summary>
+    public static async Task<ReponseRelationLegereDto> RetirerRelationPasseeAsync(NpgsqlDataSource db, Guid officine, string certificat, Guid relation, CancellationToken ct) =>
+        new((await EcrireAsync(db, officine, "SELECT statut, NULL::uuid FROM cloud_poste_relation_passee_retirer($1, $2)", [Texte(certificat), Uuid(relation)], false, ct)).Statut);
+
     public static async Task<List<RelationLegereDto>> RelationsAsync(NpgsqlDataSource db, Guid officine, string certificat, CancellationToken ct)
     {
         await using var cnx = await db.OpenConnectionAsync(ct);
@@ -114,8 +135,16 @@ public static class ConfreresPoste
                 liste.Add(new RelationLegereDto(r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetGuid(2), Lire(r, 3), Lire(r, 4), Lire(r, 5),
                     Lire(r, 6), Lire(r, 7), new DateTimeOffset(DateTime.SpecifyKind(r.GetDateTime(8), DateTimeKind.Utc))));
         }
+        // Script 129 : relations acceptées dont la légère est passée au logiciel complet (continuité des relations)
+        var passees = new HashSet<Guid>();
+        await using (var cmd = new NpgsqlCommand("SELECT relation_id FROM cloud_poste_relations_passees($1)", cnx, tx))
+        {
+            cmd.Parameters.Add(Texte(certificat));
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) passees.Add(r.GetGuid(0));
+        }
         await tx.CommitAsync(ct);
-        return liste;
+        return liste.Select(x => passees.Contains(x.RelationId) ? x with { Passee = true } : x).ToList();
     }
 
     // ---- H2-4 (script central 124) : règlements et échanges hors demande avec une officine légère reliée ----
@@ -188,6 +217,12 @@ public static class ConfreresPoste
             if (!await r.ReadAsync(ct)) throw new ReponseCentraleVideException("cloud_poste_legere_reprise_etat");
             etat = new RepriseLegereEtatDto(r.GetString(0), r.IsDBNull(1) ? null : r.GetInt32(1), r.IsDBNull(2) ? null : r.GetInt32(2),
                 r.IsDBNull(3) ? null : new DateTimeOffset(DateTime.SpecifyKind(r.GetDateTime(3), DateTimeKind.Utc)));
+        }
+        // Script 129 : mouvements « à confirmer » ou « contestés » gelés hors du solde d'ouverture, affichés avant la reprise
+        await using (var cmd = new NpgsqlCommand("SELECT cloud_poste_legere_reprise_geles($1)", cnx, tx))
+        {
+            cmd.Parameters.Add(Texte(certificat));
+            if (await cmd.ExecuteScalarAsync(ct) is int geles) etat = etat with { Geles = geles };
         }
         await tx.CommitAsync(ct);
         return etat;

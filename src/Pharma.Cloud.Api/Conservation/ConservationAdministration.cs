@@ -34,7 +34,7 @@ public static class ConservationAdministration
                     cmd.Parameters.AddWithValue(active);
                     await cmd.ExecuteNonQueryAsync(ct);
                     sortie.WriteLine(active
-                        ? "Purge de conservation des journaux OUVERTE (6 ans civils) : le service de l'API centrale purge chaque année en janvier ; --purger-journaux purge maintenant."
+                        ? "Purge de conservation des journaux OUVERTE (10 ans civils) : le service de l'API centrale purge chaque année en janvier ; --purger-journaux purge maintenant."
                         : "Purge de conservation des journaux fermée : rien n'est purgé.");
                     return 0;
                 }
@@ -84,7 +84,7 @@ public static class ConservationAdministration
                     cmd.Parameters.AddWithValue(active);
                     await cmd.ExecuteNonQueryAsync(ct);
                     sortie.WriteLine(active
-                        ? "Purge de conservation des tables miroir OUVERTE (6 ans civils) : le service de l'API centrale purge chaque année en janvier ; --purger-miroir purge maintenant."
+                        ? "Purge de conservation des tables miroir OUVERTE (10 ans civils) : le service de l'API centrale purge chaque année en janvier ; --purger-miroir purge maintenant."
                         : "Purge de conservation des tables miroir fermée : rien n'est purgé.");
                     return 0;
                 }

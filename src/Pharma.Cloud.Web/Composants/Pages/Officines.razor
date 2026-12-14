@@ -16,6 +16,16 @@
         </div>
     </div>
     <Message Erreur="@Erreur" Ok="@Ok" />
+    @* Script central 133 : rappel de la nomenclature nationale à l'éditeur, dès le 1er du mois tant qu'aucune nomenclature datée du mois n'est déposée *@
+    @if (Rappel is { Lignes.Count: 1 } && Rappel.Valeur(Rappel.Lignes[0], "deposee") is false)
+    {
+        <p class="bandeau-attention" role="status" data-nomenclature-a-deposer>
+            La nomenclature nationale de @MoisTexte(Rappel.Valeur(Rappel.Lignes[0], "mois")) n'est pas encore déposée au central
+            (@(Rappel.Valeur(Rappel.Lignes[0], "derniere_le") is { } dernier ? "dernier dépôt le " + MaterielLibelles.Moment(dernier) : "aucun dépôt jusqu'ici")).
+            À déposer avec la console du central (--importer-nomenclature), puis à publier aux officines (--publier-nomenclature).
+            @(Rappel.Valeur(Rappel.Lignes[0], "courriel_le") is { } parti ? "Courriel de rappel envoyé le " + MaterielLibelles.Moment(parti) + "." : "Un courriel de rappel part une fois par mois.")
+        </p>
+    }
     <form method="get" action="officines" class="filtres-liste" role="search">
         <div class="champ">
             <label for="texte">Nom de l'officine</label>
@@ -56,6 +66,8 @@
     [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
 
     private TableEcran Table { get; set; } = TableEcran.Vide;
+    /// <summary>Script central 133 : nomenclature du mois (une ligne) ; vide si le script n'est pas passé.</summary>
+    private TableEcran Rappel { get; set; } = TableEcran.Vide;
     private string EtatChoisi => Etats.Any(e => e.Cle == Etat) ? Etat! : "toutes";
     private int PageCourante => Math.Clamp(Numero ?? 1, 1, 100_000);
     private string Base => $"officines?texte={Uri.EscapeDataString(Texte ?? "")}&etat={EtatChoisi}";
@@ -68,7 +80,14 @@
         // de la page seulement). Pas de colonne de plus : le tableau défilait en largeur à 1 366 × 768 (mesure du 2026-12-10).
         var types = await Depot.OfficinesTypesAsync(jeton, lue.Lignes.Select(l => lue.Valeur(l, "id")).OfType<Guid>().ToList(), Contexte.RequestAborted);
         Table = AvecType(lue, types);
+        try { Rappel = await Depot.NomenclatureRappelAsync(jeton, Contexte.RequestAborted); }
+        catch (Npgsql.PostgresException e) when (e.SqlState == Npgsql.PostgresErrorCodes.UndefinedFunction) { /* script central 133 pas encore passé : pas de bandeau */ }
     }
+
+    /// <summary>« décembre 2026 » (mois du 1er jour lu en base) ; « ce mois-ci » si illisible.</summary>
+    public static string MoisTexte(object? mois) =>
+        MaterielLibelles.JourChamp(mois) is { } j && DateOnly.TryParseExact(j, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)
+            ? d.ToString("MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("fr-FR")) : "ce mois-ci";
 
     /// <summary>Officine légère : état « legere » (affiché « Version légère », au lieu d'« en attente d'activation » : aucun certificat ne viendra)
     /// et jamais « en retard » (aucun poste) ; les autres lignes sont inchangées.</summary>

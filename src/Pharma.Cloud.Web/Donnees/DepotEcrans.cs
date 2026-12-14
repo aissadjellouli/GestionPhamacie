@@ -131,9 +131,10 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
     public Task<TableEcran> OfficinesAsync(string empreinteJeton, string? texte, string etat, int page, int taille, CancellationToken ct) =>
         LireAsync(null, null, "SELECT * FROM cloud_ecran_officines($1, $2, $3, $4, $5)", [Texte(empreinteJeton), Texte(texte), Texte(etat), Entier(page), Entier(taille)], ct);
 
-    // Script central 089 : filtres facultatifs (période à l'heure d'Algérie, résultat) ; sans filtre, même liste qu'avant
+    // Script central 089 : filtres facultatifs (période à l'heure d'Algérie, résultat) ; sans filtre, même liste qu'avant.
+    // Script central 139 (carnet des opérations, loi 25-11) : motif de chaque ligne et motif saisi ; la lecture est tracée par la base.
     public Task<TableEcran> MonJournalAsync(string empreinteJeton, int page, int taille, CancellationToken ct, FiltreListe? filtre = null) =>
-        LireAsync(null, null, "SELECT * FROM cloud_ecran_mon_journal_filtre($1, $2, $3, $4, $5, $6)",
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_mon_journal_motif($1, $2, $3, $4, $5, $6)",
             [Texte(empreinteJeton), Date(filtre?.Du), Date(filtre?.Au), Texte(filtre?.Resultat), Entier(page), Entier(taille)], ct);
 
     /// <summary>Lecture d'une rubrique de la fiche (fonction de la liste fixe Rubriques) ; null si l'ouverture est refusée par la base.</summary>
@@ -155,8 +156,9 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
     public Task<TableEcran> TitulaireTableauAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
         LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_tableau($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);
 
+    // Script central 139 : colonne « motif » (libellé seulement : le texte saisi par l'éditeur reste dans son propre journal) ; lecture tracée
     public Task<TableEcran> TitulaireJournalAsync(string empreinteJeton, Guid officine, int page, int taille, CancellationToken ct, FiltreListe? filtre = null) =>
-        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_journal_filtre($1, $2, $3, $4, $5, $6)",
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_journal_motif($1, $2, $3, $4, $5, $6)",
             [Texte(empreinteJeton), Uuid(officine), Date(filtre?.Du), Date(filtre?.Au), Entier(page), Entier(taille)], ct);
 
     // Lot S7.3 (script central 034) : vue d'ensemble (une ligne par officine, total fait par VueEnsemble) et ordres du titulaire
@@ -1537,9 +1539,9 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
     public Task<TableEcran> MatInterSuiviAsync(string empreinteJeton, long intervention, CancellationToken ct) =>
         LireAsync(null, null, "SELECT * FROM cloud_ecran_matinter_suivi($1, $2)", [Texte(empreinteJeton), Bigint(intervention)], ct);
 
-    /// <summary>Comptes techniciens actifs (affectation).</summary>
+    /// <summary>Comptes techniciens actifs (affectation) avec leur engagement de confidentialité : version en vigueur, version acceptée, date, à jour (script 132).</summary>
     public Task<TableEcran> MatInterTechniciensAsync(string empreinteJeton, CancellationToken ct) =>
-        LireAsync(null, null, "SELECT * FROM cloud_ecran_matinter_techniciens($1)", [Texte(empreinteJeton)], ct);
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_engagement_techniciens($1)", [Texte(empreinteJeton)], ct);
 
     /// <summary>Matériel non retiré d'une officine (matériel concerné, nouvel ordinateur).</summary>
     public Task<TableEcran> MatInterParcOfficineAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
@@ -1655,6 +1657,37 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
         StatutAsync("SELECT statut FROM cloud_ecran_techinter_rapport($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
             [Texte(empreinteJeton), Bigint(intervention), Texte(Borne(rapport.Constat, 1000)), Texte(Borne(rapport.Travail, 1000)), Texte(Borne(rapport.Piece, 240)),
              EntierNul(rapport.DureeMinutes), Essais(rapport.Essais), Booleen(rapport.Fini), Booleen(rapport.Installes), Booleen(rapport.Retires)], ct);
+
+    // ------------------------------------------------------------------ engagement de confidentialité du technicien (script central 132)
+    /// <summary>
+    /// État de l'engagement du technicien connecté : version en vigueur (n°, publication, empreinte du gabarit), nom du compte, à jour ou non,
+    /// dernière acceptation (version, date, empreinte, société, texte exact). Une ligne.
+    /// </summary>
+    public Task<TableEcran> TechEngagementEtatAsync(string empreinteJeton, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_techengagement_etat($1)", [Texte(empreinteJeton)], ct);
+
+    /// <summary>Texte exact à accepter (gabarit de la version en vigueur rempli : nom du compte, société saisie) et son empreinte SHA-256 ; statut « ok », « societe », « deja » ou « aucune ».</summary>
+    public async Task<(string Statut, int? Version, string? Texte, string? Empreinte)> TechEngagementTexteAsync(string empreinteJeton, string? societe, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut, version, texte, empreinte FROM cloud_ecran_techengagement_texte($1, $2)");
+        cmd.Parameters.AddRange(new[] { Texte(empreinteJeton), Texte(Borne(societe, 240)) });
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return (r.GetString(0), r.IsDBNull(1) ? null : r.GetInt32(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3));
+    }
+
+    /// <summary>
+    /// Acceptation : la base recalcule le texte exact et son empreinte, et refuse si la version ou l'empreinte renvoyées diffèrent (« version »,
+    /// « texte_change ») ; statuts : ok, version, deja, societe, texte_change. L'adresse du client (null si inconnue) est gardée avec l'acceptation.
+    /// </summary>
+    public Task<string> TechEngagementAccepterAsync(string empreinteJeton, int? version, string? societe, string? empreinte, string? adresse, CancellationToken ct) =>
+        StatutAsync("SELECT statut FROM cloud_ecran_techengagement_accepter($1, $2, $3, $4, $5)",
+            [Texte(empreinteJeton), EntierNul(version), Texte(Borne(societe, 240)), Texte(Borne(empreinte, 80)), Texte(Borne(adresse, 60))], ct);
+
+    // ------------------------------------------------------------------ rappel de la nomenclature nationale (script central 133), éditeur
+    /// <summary>Nomenclature du mois courant (fuseau d'Alger) : mois, déposée ou non, dernier dépôt, courriel de rappel du mois s'il est parti. Une ligne.</summary>
+    public Task<TableEcran> NomenclatureRappelAsync(string empreinteJeton, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_nomenclature_rappel($1)", [Texte(empreinteJeton)], ct);
 
     // ------------------------------------------------------------------ version légère (scripts centraux 110 et 111), éditeur
     /// <summary>Officine légère ET compte de son titulaire (droit « consulter » seulement), créés après vérification : statut, n° d'officine et de compte.</summary>

@@ -125,10 +125,10 @@ public static class PatientsPoste
     public static Task<DesignerLignesQaribCentralDto> DesignerLignesAsync(NpgsqlDataSource db, Guid officine, string certificat, Guid dossier, DesignerLignesQaribRequete d, CancellationToken ct) =>
         DansOfficineAsync(db, officine, async (c, t) =>
         {
-            // Forme attendue par la base : [{libelle, quantite, produit_id|null, disponible, prix|null}] ; aucun autre membre
+            // Forme attendue par la base (script 137) : [{libelle, quantite, produit_id|null, disponible}] ; jamais de prix (décision du titulaire du 2026-12-13)
             var json = System.Text.Json.JsonSerializer.Serialize(d.Lignes.Select(l => new Dictionary<string, object?>
             {
-                ["libelle"] = l.Libelle, ["quantite"] = l.Quantite, ["produit_id"] = l.ProduitId, ["disponible"] = l.Disponible, ["prix"] = l.Prix
+                ["libelle"] = l.Libelle, ["quantite"] = l.Quantite, ["produit_id"] = l.ProduitId, ["disponible"] = l.Disponible
             }));
             await using var cmd = Commande(c, t, "SELECT statut, etat_dossier, nb_disponibles, nb_manquants, nb_a_voir_comptoir FROM cloud_poste_patient_designer_lignes($1, $2, $3::jsonb, $4)",
                 certificat, dossier, json, d.Employe);
@@ -222,10 +222,10 @@ public static class PatientsPoste
     public static Task<RepondreComplementQaribCentralDto> RepondreComplementAsync(NpgsqlDataSource db, Guid officine, string certificat, long complement, RepondreComplementQaribRequete d, CancellationToken ct) =>
         DansOfficineAsync(db, officine, async (c, t) =>
         {
-            // Forme attendue par la base : [{ligne, produit_id, prix}] ; absent pour un refus
+            // Forme attendue par la base (script 137) : [{ligne, produit_id}] ; absent pour un refus ; jamais de prix (2026-12-13)
             var json = d.Lignes is null ? null : System.Text.Json.JsonSerializer.Serialize(d.Lignes.Select(l => new Dictionary<string, object?>
             {
-                ["ligne"] = l.Ligne, ["produit_id"] = l.ProduitId, ["prix"] = l.Prix
+                ["ligne"] = l.Ligne, ["produit_id"] = l.ProduitId
             }));
             await using var cmd = Commande(c, t, "SELECT statut, etat_dossier FROM cloud_poste_patient_complement_repondre($1, $2, $3, $4, $5::jsonb, $6)",
                 certificat, complement, d.Confirme, d.Motif, json, d.Employe);
@@ -244,7 +244,7 @@ public static class PatientsPoste
             string? role = null, prenom = null;
             DateTimeOffset? expire = null;
             var lignes = new List<LigneRetraitQaribCentralDto>();
-            await using var cmd = Commande(c, t, "SELECT statut, reservation_id, role, prenom, expire_le, ligne, produit_id, quantite, prix FROM cloud_poste_patient_retrait_ouvrir($1, $2)", certificat, code);
+            await using var cmd = Commande(c, t, "SELECT statut, reservation_id, role, prenom, expire_le, ligne, produit_id, quantite FROM cloud_poste_patient_retrait_ouvrir($1, $2)", certificat, code);
             await using var r = await cmd.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct))
             {
@@ -253,21 +253,21 @@ public static class PatientsPoste
                 role = Texte(r, 2);
                 prenom = Texte(r, 3);
                 expire = Lire<DateTimeOffset>(r, 4);
-                if (!r.IsDBNull(5)) lignes.Add(new LigneRetraitQaribCentralDto(r.GetInt16(5), r.GetInt64(6), r.GetInt32(7), r.GetDecimal(8)));
+                if (!r.IsDBNull(5)) lignes.Add(new LigneRetraitQaribCentralDto(r.GetInt16(5), r.GetInt64(6), r.GetInt32(7)));
             }
             return new RetraitOuvrirQaribCentralDto(statut, reservation, role, prenom, expire, lignes);
         }, ct);
 
     // ---------------------------------------------------------------------------------------------------------------- réservations d'un dossier, annulation sans encaissement (script 096)
 
-    /// <summary>Réservations actives de CETTE officine pour un dossier, ou toutes si aucun dossier (fin du code, limite, lignes avec leur prix annoncé) ; liste vide si rien d'actif. Jamais le code, jamais la photo.</summary>
+    /// <summary>Réservations actives de CETTE officine pour un dossier, ou toutes si aucun dossier (fin du code, limite, lignes SANS prix) ; liste vide si rien d'actif. Jamais le code, jamais la photo.</summary>
     public static Task<ReservationsQaribCentralDto> ReservationsAsync(NpgsqlDataSource db, Guid officine, string certificat, Guid? dossier, CancellationToken ct) =>
         DansOfficineAsync(db, officine, async (c, t) =>
         {
             var statut = "aucune";
             var parId = new Dictionary<Guid, ReservationQaribCentralDto>();
             var ordre = new List<Guid>();
-            await using var cmd = Commande(c, t, "SELECT statut, reservation_id, dossier_id, role, prenom, code_fin, expire_le, ligne, produit_id, quantite, prix FROM cloud_poste_patient_reservations($1, $2::uuid)", certificat, dossier);
+            await using var cmd = Commande(c, t, "SELECT statut, reservation_id, dossier_id, role, prenom, code_fin, expire_le, ligne, produit_id, quantite FROM cloud_poste_patient_reservations($1, $2::uuid)", certificat, dossier);
             await using var r = await cmd.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct))
             {
@@ -280,7 +280,7 @@ public static class PatientsPoste
                     parId[id] = e;
                     ordre.Add(id);
                 }
-                if (!r.IsDBNull(7)) e.Lignes.Add(new LigneRetraitQaribCentralDto(r.GetInt16(7), r.GetInt64(8), r.GetInt32(9), r.GetDecimal(10)));
+                if (!r.IsDBNull(7)) e.Lignes.Add(new LigneRetraitQaribCentralDto(r.GetInt16(7), r.GetInt64(8), r.GetInt32(9)));
             }
             return new ReservationsQaribCentralDto(statut, ordre.Select(i => parId[i]).ToList());
         }, ct);

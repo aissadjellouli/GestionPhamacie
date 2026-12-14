@@ -46,6 +46,13 @@ public static class ConfreresRoutes
         v1.MapPost("/confreres/relations/{id:guid}/retrait", (Guid id, HttpContext ctx, NpgsqlDataSource db, CancellationToken ct) =>
             Relation(ctx, appelantAsync, ct, "retrait", a => ConfreresPoste.RetirerRelationAsync(db, a.Officine, a.EmpreinteCertificat, id, ct))).RequireRateLimiting("officine");
 
+        // Script 131 : relations reprises de la version légère, vues et retirées par l'ancienne officine légère passée au logiciel complet
+        v1.MapGet("/confreres/relations/passees", (HttpContext ctx, NpgsqlDataSource db, CancellationToken ct) =>
+            Poste(ctx, appelantAsync, ct, a => ConfreresPoste.RelationsPasseesAsync(db, a.Officine, a.EmpreinteCertificat, ct))).RequireRateLimiting("officine");
+
+        v1.MapPost("/confreres/relations/passees/{id:guid}/retrait", (Guid id, HttpContext ctx, NpgsqlDataSource db, CancellationToken ct) =>
+            Relation(ctx, appelantAsync, ct, "retrait (relation passée)", a => ConfreresPoste.RetirerRelationPasseeAsync(db, a.Officine, a.EmpreinteCertificat, id, ct))).RequireRateLimiting("officine");
+
         // H2-4 (script 124) : règlements et échanges hors demande avec une officine légère reliée ; montant ni produit dans les journaux
         v1.MapPost("/confreres/legeres/reglements", (AnnonceReglementLegereRequete r, HttpContext ctx, NpgsqlDataSource db, CancellationToken ct) =>
             Mouvement(ctx, appelantAsync, ct, "règlement annoncé", a => ConfreresPoste.AnnoncerReglementAsync(db, a.Officine, a.EmpreinteCertificat, r, ct))).RequireRateLimiting("officine");

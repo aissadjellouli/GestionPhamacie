@@ -6,7 +6,8 @@ namespace Pharma.Cloud.Api.Reseau;
 /// Entretien quotidien du journal des consultations du réseau d'officines (script central 069, décisions du titulaire du 2026-11-30) :
 /// appelle cloud_reseau_journal_entretenir() au démarrage puis toutes les 24 heures (une heure après un échec). La base crée les
 /// partitions des 7 prochains jours, range la partition par défaut, résume les jours terminés, supprime le détail de plus de 92 jours et
-/// les résumés des années civiles terminées depuis plus de 6 ans (chaque purge notée au journal de sécurité). Jamais bloquant : une erreur
+/// les résumés des années civiles terminées depuis plus de 6 ans (chaque purge notée au journal de sécurité). Script central 133 (lot « export »,
+/// 2026-12-13) : le même passage supprime les pages vues du stock du groupe (reseau_groupe_stock_vue) de plus de 92 jours. Jamais bloquant : une erreur
 /// (base injoignable, script 069 absent) est journalisée et l'essai reprend plus tard ; le démarrage de l'API n'attend jamais l'entretien.
 /// </summary>
 public sealed class EntretienJournalReseau(NpgsqlDataSource db, ILogger<EntretienJournalReseau> journal) : BackgroundService
@@ -26,7 +27,29 @@ public sealed class EntretienJournalReseau(NpgsqlDataSource db, ILogger<Entretie
         while (!stoppingToken.IsCancellationRequested)
         {
             var reussi = await ExecuterAsync(db, journal, stoppingToken) is not null;
+            await PurgerPagesVuesStockAsync(db, journal, stoppingToken);
             await Task.Delay(ProchainDelai(reussi), stoppingToken);
+        }
+    }
+
+    /// <summary>
+    /// Script central 133 : pages vues du stock du groupe de plus de 92 jours supprimées (cloud_reseau_groupe_stock_vue_purger) ; nombre supprimé,
+    /// null en cas d'échec (journalisé, jamais levé sauf annulation ; script 133 absent compris : le prochain passage réessaie).
+    /// </summary>
+    public static async Task<long?> PurgerPagesVuesStockAsync(NpgsqlDataSource db, ILogger journal, CancellationToken ct)
+    {
+        try
+        {
+            await using var cmd = db.CreateCommand("SELECT cloud_reseau_groupe_stock_vue_purger()");
+            cmd.CommandTimeout = 600;
+            var n = await cmd.ExecuteScalarAsync(ct) is long l ? l : 0L;
+            if (n > 0) journal.LogInformation("Pages vues du stock du groupe : {Nombre} ligne(s) de plus de 92 jours supprimée(s)", n);
+            return n;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            journal.LogWarning("Pages vues du stock du groupe : purge impossible ({Type} {Code}), nouvel essai au prochain passage", e.GetType().Name, (e as PostgresException)?.SqlState);
+            return null;
         }
     }
 

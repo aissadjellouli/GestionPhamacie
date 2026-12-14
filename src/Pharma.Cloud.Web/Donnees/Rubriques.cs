@@ -24,7 +24,7 @@ public static class Rubriques
         new("anomalies", "Intégrité : anomalies", "cloud_ecran_anomalies", true, "Nature et rang de chaque anomalie, sans détail."),
         new("restaurations", "Restaurations", "cloud_ecran_restaurations", false, "Restaurations constatées par la vérification d'intégrité."),
         new("ordres", "Ordres", "cloud_ecran_ordres", true, "Ordres envoyés à l'officine : type et statut, jamais leurs données."),
-        new("journal", "Journal de sécurité", "cloud_ecran_journal_securite", true, "Événements de sécurité de l'officine."),
+        new("journal", "Journal de sécurité", "cloud_ecran_journal_securite_motif", true, "Événements de sécurité de l'officine et leur motif ; la lecture est notée au journal des accès."),
     ];
 
     public static Rubrique Trouver(string? cle) => Toutes.FirstOrDefault(r => r.Cle == cle) ?? Toutes[0];
@@ -57,6 +57,8 @@ public static class Rubriques
         ["premiere_date"] = "Première date", ["derniere_date"] = "Dernière date", ["constatee_le"] = "Constatée le", ["type"] = "Type",
         ["statut_le"] = "Statut le", ["le"] = "Le", ["evenement"] = "Événement", ["detail"] = "Détail", ["resultat"] = "Résultat",
         ["objet"] = "Objet", ["officine"] = "Officine",
+        // Carnet des opérations (script central 139, loi 25-11) : motif déduit de l'opération et motif saisi par l'éditeur
+        ["motif_operation"] = "Motif", ["motif_saisi"] = "Motif saisi",
         // Titulaire (script central 032)
         ["rattachee_le"] = "Rattachée le", ["droits"] = "Droits", ["acteur"] = "Par",
         // Lignes absentes (script central 036)

@@ -81,7 +81,7 @@ public sealed class ReservationsNonRetireesBaseTests
         var dossier = (await depot.DossierParRefAsync(Pseudo, ordonnance.ToString("D"), default))!.Value;
         Assert.Equal("ok", await PatientsPoste.PrendreAsync(db, Officine, Certificat, dossier, 7, default));
         Assert.Equal("ok", (await PatientsPoste.JugerAsync(db, Officine, Certificat, dossier, new JugerQaribRequete("conforme", null, 7, false, null), default)).Statut);
-        var lignes = await PatientsPoste.DesignerLignesAsync(db, Officine, Certificat, dossier, new DesignerLignesQaribRequete([new LigneQaribCentralRequete("Médicament A", 2, 200, true, 100m)], 7), default);
+        var lignes = await PatientsPoste.DesignerLignesAsync(db, Officine, Certificat, dossier, new DesignerLignesQaribRequete([new LigneQaribCentralRequete("Médicament A", 2, 200, true)], 7), default);
         Assert.Equal("ok", lignes.Statut);
         var code = (await Texte(db, $"SELECT charge ->> 'code' FROM patient_relais_file WHERE dossier_id = '{dossier}' AND type = 'code'"))!;
         return (ordonnance, dossier, code);
@@ -101,14 +101,14 @@ public sealed class ReservationsNonRetireesBaseTests
         var (ordonnance, dossier, code) = await ReserverAsync(db, service, patient, depot, 11);
         Assert.Equal(8, code.Length);
 
-        // Réservations du dossier et de toute l'officine : prénom, fin du code (jamais le code), limite, ligne avec son prix annoncé
+        // Réservations du dossier et de toute l'officine : prénom, fin du code (jamais le code), limite, ligne SANS prix (Qarib ne donne jamais de prix, script 137)
         var lues = await PatientsPoste.ReservationsAsync(db, Officine, Certificat, dossier, default);
         Assert.Equal("ok", lues.Statut);
         var r = Assert.Single(lues.Reservations);
         Assert.Equal((dossier, "principale", "Karim", code[^4..]), (r.DossierId, r.Role, r.Prenom, r.CodeFin));
         Assert.True(r.ExpireLe > DateTimeOffset.UtcNow.AddHours(20));
         var ligne = Assert.Single(r.Lignes);
-        Assert.Equal((200L, 2, 100m), (ligne.ProduitId, ligne.Quantite, ligne.Prix));
+        Assert.Equal((200L, 2), (ligne.ProduitId, ligne.Quantite));
         Assert.DoesNotContain(code, System.Text.Json.JsonSerializer.Serialize(lues), StringComparison.Ordinal);
         var toutes = await PatientsPoste.ReservationsAsync(db, Officine, Certificat, null, default);
         Assert.Equal(dossier, Assert.Single(toutes.Reservations).DossierId);

@@ -7,7 +7,8 @@
 
 @* Script central 100 (éditeur, lot 4 des statistiques Qarib) : agrégats de toutes les officines, jamais le détail d'un dossier, jamais un employé ni un pseudonyme.
    Seuil d'anonymat de 5 officines appliqué par la base : en dessous, tout est masqué. Les tuiles ne mènent à aucun détail (il n'existe pas au central) ;
-   la ligne d'une wilaya filtre la page sur cette wilaya. « Montant annoncé non vendu » : indicatif, la boîte reste en stock, ce n'est pas une perte. Éditeur seulement. *@
+   la ligne d'une wilaya filtre la page sur cette wilaya. Aucun montant : Qarib ne donne jamais de prix (décision du titulaire du 2026-12-13) ; les montants
+   des anciens compteurs restent en base mais ne sont plus affichés. Éditeur seulement. *@
 <div class="page page-serree">
     <div class="titre-page titre-actions-cote">
         <div>
@@ -55,26 +56,25 @@
                 @foreach (var (cle, libelle) in StatistiquesQaribLues.IndicateursEntonnoir)
                 {
                     var c = Lues.Compte(cle);
-                    <TuileTableau Libelle="@libelle" Valeur="@(c?.Nombre.ToString("N0", CultureInfo.GetCultureInfo("fr-FR")) ?? "0")"
-                                  Note="@(cle is "annulee" or "echue" && c is { Montant: > 0 } ? $"indicatif : {c.Montant.ToString("N0", CultureInfo.GetCultureInfo("fr-FR"))} DA" : null)" Petite="true" />
+                    <TuileTableau Libelle="@libelle" Valeur="@(c?.Nombre.ToString("N0", CultureInfo.GetCultureInfo("fr-FR")) ?? "0")" Petite="true" />
                 }
             </div>
         </section>
-        <p class="sous-titre">Pour les réservations annulées et échues, le « montant annoncé non vendu » est indicatif : la boîte reste en stock.</p>
+        <p class="sous-titre">Mise de côté sans prix ni engagement : une réservation annulée ou échue remet simplement la boîte en vente.</p>
         <div class="patients-groupes">
             <section class="panneau" aria-labelledby="s-annul">
                 <h2 id="s-annul">Qui a mis fin à la réservation</h2>
                 <div class="tableau-cadre">
                     <table class="tableau tableau-serre">
-                        <thead><tr><th scope="col">Auteur</th><th scope="col" class="nombre">Réservations</th><th scope="col" class="nombre" title="Montant annoncé au patient, indicatif : la boîte reste en stock">Montant annoncé non vendu</th></tr></thead>
+                        <thead><tr><th scope="col">Auteur</th><th scope="col" class="nombre">Réservations</th></tr></thead>
                         <tbody>
                             @foreach (var a in Lues.Annulations)
                             {
-                                <tr><td>@PatientsLibelles.LibelleAuteurAnnulation(a.Cle)</td><td class="nombre">@a.Nombre</td><td class="nombre">@a.Montant.ToString("N0", CultureInfo.GetCultureInfo("fr-FR")) DA</td></tr>
+                                <tr><td>@PatientsLibelles.LibelleAuteurAnnulation(a.Cle)</td><td class="nombre">@a.Nombre</td></tr>
                             }
                             @if (Lues.Annulations.Count == 0)
                             {
-                                <tr><td colspan="3">Aucune annulation sur la période.</td></tr>
+                                <tr><td colspan="2">Aucune annulation sur la période.</td></tr>
                             }
                         </tbody>
                     </table>

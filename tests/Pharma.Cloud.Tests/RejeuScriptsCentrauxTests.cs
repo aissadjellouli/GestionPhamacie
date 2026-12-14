@@ -246,6 +246,37 @@ public class RejeuScriptsCentrauxTests
         Assert.Equal(true, await cmd.ExecuteScalarAsync(ct));
     }
 
+    [FactBaseCentrale]
+    public async Task Rejouer_seul_091_a_096_ou_124_apres_le_137_et_le_134_garde_Qarib_sans_prix_et_les_mouvements_geles()
+    {
+        // Revue du 2026-12-14 : 091 à 096 redéfinissaient les fonctions Qarib du 137 (prix de nouveau rendus, psychotrope non reconnu par sa
+        // classe) et le 124 celle du 134 (mouvements d'une légère passée de nouveau modifiables) ; gardes de rejeu « Script 137 » et « Script 134 »
+        using var base_ = BaseCentraleJetable.Creer();
+        Assert.NotNull(base_);
+        await using var db = NpgsqlDataSource.Create(base_.Connexion);
+        var ct = CancellationToken.None;
+        // Seules les fonctions redéfinies par le 137 et le 134 sont contrôlées : ces anciens scripts ramènent d'autres définitions plus
+        // anciennes quand on les rejoue seuls (constaté, antérieur à la nuit du 2026-12-13 : rejeu seul hors procédure, non traité ici)
+        var dossier = Path.Combine(Depot.Racine(), "database", "migration", "cloud");
+        var fonctions = new (string Signature, string Marqueur)[]
+        {
+            ("cloud_patient_dossier_resume(uuid)", "Script 137"), ("cloud_poste_patient_designer_lignes(text,uuid,jsonb,bigint)", "Script 137"),
+            ("cloud_poste_patient_complement_repondre(text,bigint,boolean,text,jsonb,bigint)", "Script 137"),
+            ("cloud_poste_patient_retrait_ouvrir(text,text)", "Script 137"), ("cloud_patient_relais_vue(uuid)", "Script 137"),
+            ("cloud_poste_patient_reservations(text,uuid)", "Script 137"), ("cloud_poste_legere_traiter(text,text,uuid,text,text,bigint)", "Script 134")
+        };
+        foreach (var numero in new[] { "091", "092", "093", "095", "096", "124" })
+        {
+            var nom = Directory.GetFiles(dossier, numero + "_*.sql").Single();
+            base_.Rejouer(nom);
+            foreach (var (signature, marqueur) in fonctions)
+            {
+                await using var cmd = db.CreateCommand($"SELECT pg_get_functiondef('{signature}'::regprocedure) LIKE '%{marqueur}%'");
+                Assert.True(await cmd.ExecuteScalarAsync(ct) is true, $"Rejeu de {Path.GetFileName(nom)} seul : {signature} a perdu la définition du « {marqueur} »");
+            }
+        }
+    }
+
     [Fact]
     public async Task Retour_du_062_seul_retire_rs4_puis_le_repassage_redonne_le_meme_etat()
     {
@@ -255,13 +286,25 @@ public class RejeuScriptsCentrauxTests
         // Avant lui, le 077 et le 076 (appartenance seule, détection « sans réciprocité » retirée), qui redéfinissent des fonctions du 062 au 069.
         // Avant lui, le 122 (sa table référence demande_officine), puis le 121 (relations avec une officine légère), qui redéfinit des
         // fonctions du 109 ; tous deux repassés tout à la fin (121 puis 122).
+        // Avant eux, le 129 (avis de mise en relation, table qui référence relation_legere) : retiré en premier, repassé tout à la fin.
+        // Tout premier, le 130 (stock réseau : redéfinit la recherche du 076 et le journal du 069) : retiré en premier, repassé tout à la fin.
+        // Avant lui encore, le 131 (retrait par une ancienne légère, appuyé sur le 121 et le 129) : retiré en premier, repassé tout à la fin.
         // Puis le 109 (demandes entre officines), dont les fonctions lisent l'interrupteur RS4 ; repassé avant le 121.
+        // Tout premier encore, le 133 (purge des pages vues du stock : remplace le déclencheur d'ajout seul posé par le 130) : retiré en premier,
+        // repassé tout à la fin, après le 130.
+        // Avant tout, le 136 (page du stock du groupe : redéfinit cloud_poste_reseau_groupe_stock du 130) : retiré en premier, repassé
+        // tout à la fin, après le 133 (sinon le retour du 130 emporte sa définition et le 130 repassé ramène l'ancienne).
         using var base_ = BaseCentraleJetable.Creer();
         if (base_ is null) return;
         await using var db = NpgsqlDataSource.Create(base_.Connexion);
         var ct = CancellationToken.None;
         var avant = await Lire(db, ct);
         var cloud = Path.Combine(Depot.Racine(), "database", "migration", "cloud");
+        base_.Rejouer(Path.Combine(cloud, "retour", "136_restes_relecture_annulation_legere_page_stock_groupe_retour.sql"));
+        base_.Rejouer(Path.Combine(cloud, "retour", "133_purge_pages_vues_stock_groupe_et_rappel_nomenclature_retour.sql"));
+        base_.Rejouer(Path.Combine(cloud, "retour", "131_relation_passee_retrait_par_ancienne_legere_retour.sql"));
+        base_.Rejouer(Path.Combine(cloud, "retour", "130_stock_reseau_groupe_et_majorite_retour.sql"));
+        base_.Rejouer(Path.Combine(cloud, "retour", "129_relations_legeres_courriel_passage_purge_invitations_retour.sql"));
         base_.Rejouer(Path.Combine(cloud, "retour", "122_reponse_officine_legere_retour.sql"));
         base_.Rejouer(Path.Combine(cloud, "retour", "121_relations_officine_legere_retour.sql"));
         base_.Rejouer(Path.Combine(cloud, "retour", "109_demandes_entre_officines_retour.sql"));
@@ -289,6 +332,14 @@ public class RejeuScriptsCentrauxTests
         base_.Rejouer(Path.Combine(cloud, "109_demandes_entre_officines.sql"));
         base_.Rejouer(Path.Combine(cloud, "121_relations_officine_legere.sql"));
         base_.Rejouer(Path.Combine(cloud, "122_reponse_officine_legere.sql"));
+        base_.Rejouer(Path.Combine(cloud, "129_relations_legeres_courriel_passage_purge_invitations.sql"));
+        base_.Rejouer(Path.Combine(cloud, "130_stock_reseau_groupe_et_majorite.sql"));
+        base_.Rejouer(Path.Combine(cloud, "131_relation_passee_retrait_par_ancienne_legere.sql"));
+        base_.Rejouer(Path.Combine(cloud, "133_purge_pages_vues_stock_groupe_et_rappel_nomenclature.sql"));
+        base_.Rejouer(Path.Combine(cloud, "136_restes_relecture_annulation_legere_page_stock_groupe.sql"));
+        // Le 139 (carnet des opérations : lectures tracées des légères et du réseau) redéfinit des fonctions du 109 au 126 que les retours
+        // ci-dessus emportent : repassé tout à la fin (idempotent, sans retour : il refuse dès qu'une ligne porte un motif).
+        base_.Rejouer(Path.Combine(cloud, "139_carnet_operations_central_motif_lectures.sql"));
         var apres = await Lire(db, ct);
         var ecarts = avant.Except(apres).Concat(apres.Except(avant)).Distinct().Order(StringComparer.Ordinal).Take(10).ToList();
         Assert.True(ecarts.Count == 0, "Écarts après retour 062 et repassage : " + string.Join(" | ", ecarts));

@@ -1,0 +1,54 @@
+@* Script central 132 : texte exact de l'engagement de confidentialité (gabarit rempli par la base, texte brut). Affichage seulement : une ligne vide sépare les
+   paragraphes, une ligne qui commence par « - » est un point de liste ; la première ligne est le titre. Le texte n'est jamais interprété (aucun HTML). *@
+@foreach (var bloc in Blocs)
+{
+    @if (bloc.Titre)
+    {
+        <h2 class="titre-engagement">@bloc.Lignes[0]</h2>
+    }
+    else if (bloc.Liste)
+    {
+        <ul>
+            @foreach (var l in bloc.Lignes)
+            {
+                <li>@l</li>
+            }
+        </ul>
+    }
+    else
+    {
+        <p>@bloc.Lignes[0]</p>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public string Texte { get; set; } = "";
+
+    /// <summary>Bloc d'affichage : le titre, un paragraphe, ou une liste de points.</summary>
+    public sealed record Bloc(bool Titre, bool Liste, IReadOnlyList<string> Lignes);
+
+    private IReadOnlyList<Bloc> Blocs => Decouper(Texte);
+
+    /// <summary>Découpe le texte brut ligne à ligne (testée) : titre = première ligne non vide ; « - » = point de liste ; les points consécutifs forment une liste.</summary>
+    public static IReadOnlyList<Bloc> Decouper(string texte)
+    {
+        var blocs = new List<Bloc>();
+        List<string>? liste = null;
+        var premiere = true;
+        foreach (var brute in texte.Replace("\r\n", "\n").Split('\n'))
+        {
+            var ligne = brute.Trim();
+            if (ligne.Length == 0) { liste = null; continue; }
+            if (ligne.StartsWith("- ", StringComparison.Ordinal))
+            {
+                if (liste is null) { liste = []; blocs.Add(new Bloc(false, true, liste)); }
+                liste.Add(ligne[2..]);
+                continue;
+            }
+            liste = null;
+            blocs.Add(new Bloc(premiere, false, [ligne]));
+            premiere = false;
+        }
+        return blocs;
+    }
+}

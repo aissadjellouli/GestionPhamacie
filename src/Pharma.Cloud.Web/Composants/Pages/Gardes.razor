@@ -7,7 +7,7 @@
 @* Scripts centraux 063 et 064 (lot RSG, décisions du titulaire du 2026-11-29). Le tableau de garde est établi par DEUX sources : (1) le RESPONSABLE
    DE ZONE (compte titulaire désigné par l'éditeur, ou l'éditeur lui-même) saisit le tableau de sa commune, daïra ou wilaya ; (2) l'import d'une
    liste officielle (CSV de la DSP ou du conseil de l'Ordre), déposée par l'éditeur ou un responsable, CONTRÔLÉE par l'éditeur avant publication.
-   Chaque officine voit le tableau de sa zone et confirme ses propres gardes (Mes officines › Gardes). Types : nuit, week-end, jour férié ; zone :
+   Chaque officine voit le tableau de sa zone et confirme ses propres gardes (Mes officines › Gardes). Types : nuit, vendredi (code interne week_end), jour férié ; zone :
    la commune ou la wilaya de la pharmacie ; heure d'Algérie. Codes de confirmation par action (« garde » ; « editeur » pour la désignation des
    responsables et la décision sur une liste). Aucune donnée de patient. *@
 <div class="page page-serree">
@@ -266,7 +266,7 @@
                 <details class="detail explication-repliee">
                     <summary>Format du fichier</summary>
                     UTF-8, séparateur « ; » ou « , », une ligne d'en-tête puis une ligne par garde : pharmacie ; commune ; zone (commune ou wilaya) ;
-                    type (nuit, week-end, férié) ; debut ; fin (« 2026-12-04 20:00 » ou « 04/12/2026 20:00 », heure d'Algérie). La pharmacie est reconnue
+                    type (nuit, vendredi, férié) ; debut ; fin (« 2026-12-04 20:00 » ou « 04/12/2026 20:00 », heure d'Algérie). La pharmacie est reconnue
                     par son nom et sa commune (majuscules, accents et ponctuation ne comptent pas) ; rien n'est deviné : une ligne non reconnue reste
                     au lot avec son motif. 2 000 lignes et 512 Ko au plus.
                 </details>

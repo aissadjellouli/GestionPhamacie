@@ -12,7 +12,7 @@ public sealed record LectureImportGardes(IReadOnlyList<LigneGardeImport> Lignes,
 /// <summary>
 /// Lecture d'une liste officielle de pharmacies de garde (script central 064) : CSV, séparateur « ; » ou « , », UTF-8 avec ou sans BOM, une ligne
 /// d'en-tête puis une ligne par garde, 2 000 lignes et 512 Ko au plus. Colonnes (ordre libre, accents et casse sans effet) :
-/// pharmacie, commune, zone (commune ou wilaya), type (nuit, week-end, férié), debut, fin (« 2026-12-04 20:00 », « 2026-12-04T20:00 » ou
+/// pharmacie, commune, zone (commune ou wilaya), type (nuit, vendredi, férié ; « week-end » encore accepté), debut, fin (« 2026-12-04 20:00 », « 2026-12-04T20:00 » ou
 /// « 04/12/2026 20:00 », heure d'Algérie). Rien n'est corrigé ni deviné : une valeur inconnue est transmise telle quelle à la base, qui la refuse
 /// avec son motif ; seule la forme des dates et le nom des types sont normalisés.
 /// </summary>
@@ -83,7 +83,7 @@ public static class ImportGardesCsv
     public static string Type(string brut)
     {
         var t = SansAccent(brut.Trim()).ToLowerInvariant().Replace("-", "_", StringComparison.Ordinal).Replace(" ", "_", StringComparison.Ordinal);
-        return t switch { "weekend" or "week_end" => "week_end", "ferie" or "jour_ferie" => "ferie", _ => t };
+        return t switch { "vendredi" or "weekend" or "week_end" => "week_end", "ferie" or "jour_ferie" => "ferie", _ => t };
     }
 
     /// <summary>« AAAA-MM-JJTHH:MM » pour une date lisible dans l'un des trois formats ; texte vide sinon (la base refuse la période).</summary>

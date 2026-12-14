@@ -43,7 +43,7 @@ public class StatistiquesQaribEcransTests
         Assert.DoesNotContain("Lien=", page);
         Assert.DoesNotContain("pseudonyme", page, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("perte", page, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("montant annoncé non vendu", page, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("montant annoncé", page, StringComparison.OrdinalIgnoreCase);   // aucun prix Qarib (2026-12-13)
     }
 
     [Fact]
@@ -108,10 +108,10 @@ public class StatistiquesQaribEcransTests
     }
 
     [Fact]
-    public void Montant_annonce_non_vendu_est_marque_indicatif_et_session_absente_renvoie_a_la_connexion()
+    public void Aucun_montant_annonce_et_session_absente_renvoie_a_la_connexion()
     {
         var page = Page();
-        Assert.Contains("indicatif", page);
+        Assert.DoesNotContain("MontantAnnonce", page);   // aucun prix Qarib (2026-12-13)
         Assert.Contains("Navigation.NavigateTo(\"connexion\", forceLoad: true)", page);
         Assert.Contains("Données insuffisantes", page);
         Assert.Contains("value=\"@Du\"", page);   // saisie gardée après un refus 22023

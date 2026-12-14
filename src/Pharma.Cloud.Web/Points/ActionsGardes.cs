@@ -30,7 +30,7 @@ public static class ActionsGardes
     public static readonly string[] Vues = ["tableau", "import", "responsables"];
 
     /// <summary>Types de garde (liste fermée, identique à la base).</summary>
-    public static readonly (string Cle, string Libelle)[] Types = [("nuit", "Nuit"), ("week_end", "Week-end"), ("ferie", "Jour férié")];
+    public static readonly (string Cle, string Libelle)[] Types = [("nuit", "Nuit"), ("week_end", "Vendredi"), ("ferie", "Jour férié")];
 
     /// <summary>Zones d'une garde (liste fermée, identique à la base).</summary>
     public static readonly (string Cle, string Libelle)[] Zones = [("commune", "Commune de la pharmacie"), ("wilaya", "Wilaya de la pharmacie")];

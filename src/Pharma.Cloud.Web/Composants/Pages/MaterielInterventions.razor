@@ -395,7 +395,10 @@
                                         @foreach (var t in Techniciens.Lignes)
                                         {
                                             var idt = Id(Techniciens.Valeur(t, "id"));
-                                            <option value="@idt" selected="@(Saisie.Formulaire == FAffecter ? Saisie.Choisi(FAffecter, "technicien", idt) : idt == Id(Fv("technicien_id")))">@Techniciens.Valeur(t, "nom")</option>
+                                            @* Script central 132 : engagement de confidentialité ; un technicien qui n'a pas accepté la version en vigueur ne reçoit rien (la base refuse aussi) *@
+                                            var aJour = Techniciens.Valeur(t, "a_jour") is true;
+                                            <option value="@idt" disabled="@(!aJour && idt != Id(Fv("technicien_id")))"
+                                                    selected="@(Saisie.Formulaire == FAffecter ? Saisie.Choisi(FAffecter, "technicien", idt) : idt == Id(Fv("technicien_id")))">@Techniciens.Valeur(t, "nom") · @Engagement(Techniciens, t)</option>
                                         }
                                     </select>
                                 </div>
@@ -450,6 +453,12 @@
     private TableEcran Officines { get; set; } = TableEcran.Vide;
     private TableEcran ParcOfficine { get; set; } = TableEcran.Vide;
     private TableEcran Techniciens { get; set; } = TableEcran.Vide;
+
+    /// <summary>Script central 132 : « engagement v1 accepté le … » ou « engagement non accepté » (ou « v1 acceptée, v2 à accepter ») d'un technicien de la liste.</summary>
+    public static string Engagement(TableEcran table, object?[] ligne) =>
+        table.Valeur(ligne, "a_jour") is true ? $"engagement v{table.Valeur(ligne, "acceptee_version")} accepté le {MaterielLibelles.Moment(table.Valeur(ligne, "acceptee_le"))}"
+        : table.Valeur(ligne, "acceptee_version") is { } v ? $"engagement : v{v} acceptée, v{table.Valeur(ligne, "version_en_vigueur")} à accepter"
+        : "engagement non accepté";
 
     private static DateOnly Aujourdhui => DateOnly.FromDateTime(DateTime.Today);
     private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);

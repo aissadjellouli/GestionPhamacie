@@ -153,7 +153,7 @@ public class DepartOfficineTests
         Assert.Equal(40, (await depot.MaximumsAsync(A, ct))["produit"]);   // rien n'a été effacé
 
         // Après le délai (départ reculé pour l'essai) : simulation sans effet, puis effacement confirmé
-        await Executer(db, "UPDATE officine SET resiliee_le = now() - interval '7 years' WHERE id = $1", ct, A);
+        await Executer(db, "UPDATE officine SET resiliee_le = now() - interval '11 years' WHERE id = $1", ct, A);   // au-delà des 10 ans (script 135)
         var simulation = await DepartOfficine.EffacerAsync(db, A, false, null, ct);
         Assert.Equal(2, simulation.Single(l => l.Table == "produit").Lignes);
         Assert.Equal(40, (await depot.MaximumsAsync(A, ct))["produit"]);

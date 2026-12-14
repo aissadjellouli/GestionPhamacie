@@ -15,6 +15,10 @@ public sealed record AvisRemiseLegere(Guid Echange, string Email, string Officin
 /// le compte du titulaire léger (alerte H-S2). Sens vu de la légère.</summary>
 public sealed record AvisMouvementLegere(Guid Mouvement, string Nature, string Email, string Officine, string Sens, decimal Montant, DateTimeOffset Le);
 
+/// <summary>Avis de mise en relation (script central 129) : demande d'une officine équipée à accepter ou refuser sur le portail ; nom et wilaya
+/// (code et nom) de l'officine qui demande.</summary>
+public sealed record AvisRelationLegere(Guid Relation, string Email, string Officine, string? WilayaCode, string? Wilaya, DateTimeOffset DemandeeLe);
+
 /// <summary>Lecture et suivi des avis (petite interface : remplacée par un faux dépôt dans les tests).</summary>
 public interface IDepotAvisLegere
 {
@@ -24,6 +28,10 @@ public interface IDepotAvisLegere
     Task NoterRemiseAsync(Guid echange, bool envoye, CancellationToken ct);
     Task<IReadOnlyList<AvisMouvementLegere>> MouvementsAEnvoyerAsync(int limite, CancellationToken ct);
     Task NoterMouvementAsync(Guid mouvement, bool envoye, CancellationToken ct);
+    Task<IReadOnlyList<AvisRelationLegere>> RelationsAEnvoyerAsync(int limite, CancellationToken ct);
+    Task NoterRelationAsync(Guid relation, bool envoye, CancellationToken ct);
+    /// <summary>Script central 129 : invitations traitées ou écartées depuis plus d'un an effacées ; nombre effacé.</summary>
+    Task<int> PurgerInvitationsAsync(CancellationToken ct);
 }
 
 /// <summary>Fonctions cloud_legere_avis_* du script central 122 (rôle de l'API du central).</summary>
@@ -88,6 +96,32 @@ public sealed class DepotAvisLegereSql(NpgsqlDataSource db) : IDepotAvisLegere
         cmd.Parameters.Add(new NpgsqlParameter { Value = envoye, NpgsqlDbType = NpgsqlDbType.Boolean });
         await cmd.ExecuteNonQueryAsync(ct);
     }
+
+    public async Task<IReadOnlyList<AvisRelationLegere>> RelationsAEnvoyerAsync(int limite, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT relation_id, email, officine, wilaya_code, wilaya, demandee_le FROM cloud_legere_relations_avis_a_envoyer($1)");
+        cmd.Parameters.Add(new NpgsqlParameter { Value = limite, NpgsqlDbType = NpgsqlDbType.Integer });
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var liste = new List<AvisRelationLegere>();
+        while (await r.ReadAsync(ct))
+            liste.Add(new AvisRelationLegere(r.GetGuid(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3),
+                r.IsDBNull(4) ? null : r.GetString(4), new DateTimeOffset(r.GetDateTime(5), TimeSpan.Zero)));
+        return liste;
+    }
+
+    public async Task NoterRelationAsync(Guid relation, bool envoye, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT cloud_legere_relations_avis_noter($1, $2)");
+        cmd.Parameters.Add(new NpgsqlParameter { Value = relation, NpgsqlDbType = NpgsqlDbType.Uuid });
+        cmd.Parameters.Add(new NpgsqlParameter { Value = envoye, NpgsqlDbType = NpgsqlDbType.Boolean });
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task<int> PurgerInvitationsAsync(CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT cloud_legere_invitations_purger()");
+        return await cmd.ExecuteScalarAsync(ct) is int n ? n : 0;
+    }
 }
 
 /// <summary>
@@ -101,6 +135,9 @@ public sealed class DepotAvisLegereSql(NpgsqlDataSource db) : IDepotAvisLegere
 /// date) pour qu'il voie une remise qu'il n'aurait pas faite ; jamais de produit ni de patient.
 /// H2-4 (script central 124) : règlement ou échange annoncé par un confrère (à confirmer sur le portail) et règlement déclaré depuis le
 /// compte du titulaire (alerte H-S2) ; nom du confrère, sens, montant, date ; jamais de produit ni de patient.
+/// Script central 129 (décision du titulaire du 2026-12-12) : courriel au titulaire léger pour une demande de mise en relation (nom et wilaya
+/// de l'officine qui demande, chemin du portail) ; purge des invitations traitées depuis plus d'un an, à chaque passage, même sans SMTP.
+/// Sans Confreres:AdressePortail, le courriel donne seulement le chemin dans le portail.
 /// </summary>
 public sealed class AvisDemandesLegere(IDepotAvisLegere depot, Func<IEnvoiCourriel?> courriel, string? adressePortail, ILogger journal)
 {
@@ -111,6 +148,7 @@ public sealed class AvisDemandesLegere(IDepotAvisLegere depot, Func<IEnvoiCourri
     public const string ObjetRemise = "Tracodex : remise enregistrée à votre registre";
     public const string ObjetAConfirmer = "Tracodex : un confrère attend votre confirmation";
     public const string ObjetReglementDeclare = "Tracodex : règlement déclaré depuis votre compte";
+    public const string ObjetRelation = "Tracodex : demande de mise en relation d'un confrère";
 
     private static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
     private static readonly TimeZoneInfo Alger = ChargerAlger();
@@ -128,6 +166,7 @@ public sealed class AvisDemandesLegere(IDepotAvisLegere depot, Func<IEnvoiCourri
     /// <summary>Un passage : nombre d'avis envoyés (0 sans compte SMTP ou en cas de panne de la base).</summary>
     public async Task<int> PasserAsync(CancellationToken ct)
     {
+        await PurgerAsync(ct);
         var envoi = courriel();
         if (envoi is null)
         {
@@ -169,6 +208,7 @@ public sealed class AvisDemandesLegere(IDepotAvisLegere depot, Func<IEnvoiCourri
         }
         envoyes += await RemisesAsync(envoi, ct);
         envoyes += await MouvementsAsync(envoi, ct);
+        envoyes += await RelationsAsync(envoi, ct);
         if (envoyes > 0) journal.LogInformation("Demandes aux officines légères : {Nombre} courriel(s) envoyé(s)", envoyes);
         return envoyes;
     }
@@ -243,6 +283,72 @@ public sealed class AvisDemandesLegere(IDepotAvisLegere depot, Func<IEnvoiCourri
             }
         }
         return envoyes;
+    }
+
+    /// <summary>Script central 129 : purge des invitations ; jamais bloquante (panne journalisée, type seulement).</summary>
+    private async Task PurgerAsync(CancellationToken ct)
+    {
+        try
+        {
+            var n = await depot.PurgerInvitationsAsync(ct);
+            if (n > 0) journal.LogInformation("Invitations des postes : {Nombre} invitation(s) traitée(s) depuis plus d'un an effacée(s)", n);
+        }
+        catch (Exception e) when (e is NpgsqlException or InvalidOperationException or TimeoutException)
+        {
+            journal.LogWarning("Invitations des postes : purge impossible ({Type} {Code})", e.GetType().Name, (e as PostgresException)?.SqlState);
+        }
+    }
+
+    /// <summary>Script central 129 : courriels des demandes de mise en relation (une relation, un suivi) ; nombre envoyé.</summary>
+    private async Task<int> RelationsAsync(IEnvoiCourriel envoi, CancellationToken ct)
+    {
+        IReadOnlyList<AvisRelationLegere> relations;
+        try { relations = await depot.RelationsAEnvoyerAsync(ParPassage, ct); }
+        catch (Exception e) when (e is NpgsqlException or InvalidOperationException or TimeoutException)
+        {
+            journal.LogWarning("Mises en relation des officines légères : lecture des courriels à envoyer impossible ({Type} {Code})", e.GetType().Name, (e as PostgresException)?.SqlState);
+            return 0;
+        }
+        var envoyes = 0;
+        foreach (var groupe in relations.GroupBy(a => a.Relation))
+        {
+            var ok = true;
+            foreach (var a in groupe)
+            {
+                try { await envoi.EnvoyerAsync(a.Email, ObjetRelation, TexteRelation(a, adressePortail), NatureCourriel.Alerte, ct); }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    ok = false;
+                    journal.LogWarning("Mises en relation des officines légères : courriel NON envoyé ({Type}), nouvel essai dans 15 minutes", e.GetType().Name);
+                }
+            }
+            try
+            {
+                await depot.NoterRelationAsync(groupe.Key, ok, ct);
+                if (ok) envoyes++;
+            }
+            catch (Exception e) when (e is NpgsqlException or InvalidOperationException or TimeoutException)
+            {
+                journal.LogWarning("Mises en relation des officines légères : envoi non noté ({Type} {Code})", e.GetType().Name, (e as PostgresException)?.SqlState);
+            }
+        }
+        return envoyes;
+    }
+
+    /// <summary>Texte du courriel d'une demande de mise en relation : officine qui demande, sa wilaya (code et nom), date, chemin du portail.
+    /// Aucun produit ni patient.</summary>
+    public static string TexteRelation(AvisRelationLegere a, string? adressePortail)
+    {
+        var le = TimeZoneInfo.ConvertTime(a.DemandeeLe, Alger).ToString("dddd d MMMM yyyy 'à' HH:mm", Fr);
+        // Jamais le code de wilaya seul (règle du projet) : sans nom connu, la wilaya n'est pas citée (revue du 2026-12-14)
+        var wilaya = a.WilayaCode is { } code && a.Wilaya is { Length: > 0 } nom ? $" (wilaya {code} {nom})" : "";
+        var ou = string.IsNullOrWhiteSpace(adressePortail)
+            ? "Répondez sur le portail Tracodex : Mes officines, fiche de votre officine, lien « Mises en relation »."
+            : $"Répondez sur le portail Tracodex : {adressePortail.TrimEnd('/')}/mes-officines (fiche de votre officine, lien « Mises en relation »).";
+        return $"L'officine {a.Officine}{wilaya} vous a demandé le {le} (heure d'Algérie) une mise en relation pour les échanges entre confrères.\r\n\r\n"
+               + "Acceptez-la (avec votre code) si vous connaissez cette officine, sinon refusez-la.\r\n"
+               + ou + "\r\n\r\n"
+               + "Pour votre sécurité, ce message ne contient aucune donnée de patient.";
     }
 
     public static string ObjetMouvement(string nature) => nature == "reglement_declare" ? ObjetReglementDeclare : ObjetAConfirmer;

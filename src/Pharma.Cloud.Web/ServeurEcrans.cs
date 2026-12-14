@@ -39,9 +39,16 @@ public static class ServeurEcrans
                               // l'écran fixe absent ; constaté le 2026-11-21) ; une base vers un autre site reste interdite
                               + "form-action 'self'; frame-ancestors 'none'; base-uri 'self'";
 
+    /// <summary>Nom du service Windows des écrans du central (installé par scripts\mep\installer_central_services.ps1 -Partie Ecrans).</summary>
+    public const string NomService = "Tracodex Central Ecrans";
+
     public static async Task<int> LancerAsync(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+        // Service Windows (« Tracodex Central Ecrans ») ou unité systemd : sans effet en console, en développement et dans les tests
+        // (UseWindowsService n'agit que lancé par le gestionnaire de services Windows, UseSystemd que lancé par systemd ; Construire ne l'appelle pas)
+        builder.Host.UseWindowsService(o => o.ServiceName = NomService);
+        builder.Host.UseSystemd();
         // Journal en fichiers (section « Journaux » du appsettings.json : dossier, taille maximale, durée de conservation, niveau)
         // Fourni par le conteneur : l'hôte l'arrête par DisposeAsync, sans attente bloquante (convention du 2026-11-28)
         var optionsJournalEcrans = Pharma.Shared.Journalisation.OptionsJournalFichier.Lire(cle => builder.Configuration["Journaux:" + cle], "central-ecrans-");

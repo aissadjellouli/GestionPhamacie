@@ -11,6 +11,9 @@
     <PackageReference Include="BCrypt.Net-Next" />
     <!-- Codes de second facteur par e-mail : compte SMTP du central (mêmes variables TRACODEX_CENTRAL_SMTP_*) -->
     <PackageReference Include="MailKit" />
+    <!-- Service Windows « Tracodex Central Ecrans » ou unité systemd (sans effet en console et en développement) -->
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Pharma.Shared\Pharma.Shared.csproj" />

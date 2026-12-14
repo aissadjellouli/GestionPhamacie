@@ -502,7 +502,8 @@ public class SaisieGardeeEcransTests
         chemin.StartsWith("/mes-officines", StringComparison.OrdinalIgnoreCase) || chemin.StartsWith("/actions/mes-officines", StringComparison.OrdinalIgnoreCase)
         || chemin is "/rattacher" or "/reseaux" or "/actions/rattacher"
         // Script central 106 : écran et rapport du technicien, refusés à l'éditeur
-        || chemin is "/interventions" or "/actions/interventions/rapport";
+        // Script central 132 : engagement de confidentialité du technicien (aperçu du texte, acceptation)
+        || chemin is "/interventions" or "/actions/interventions/rapport" or "/actions/interventions/engagement" or "/actions/interventions/engagement-apercu";
 
     [Fact]
     public void Toute_page_de_l_editeur_est_dans_la_liste_fermee_et_celles_du_titulaire_lui_sont_refusees()

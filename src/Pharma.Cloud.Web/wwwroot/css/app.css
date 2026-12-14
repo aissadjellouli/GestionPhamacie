@@ -685,6 +685,11 @@ fieldset.panneau:disabled { opacity: 0.85; }
 .envoi-codes .grille-envoi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; align-items: end; margin: 0; }
 .envoi-codes .grille-envoi .champ input, .envoi-codes .grille-envoi .champ select { width: 100%; }
 .envoi-codes .bouton-bas { align-self: end; }
+.envoi-codes .code-et-enregistrer { grid-column: span 2; display: flex; align-items: flex-end; gap: 12px; min-width: 0; }   /* 2026-12-14 : le code, « Envoyer un code » et « Enregistrer » sans chevauchement à 1 366 px */
+.envoi-codes .code-et-enregistrer > .champ-code { flex: 1 1 auto; min-width: 0; }
+.envoi-codes .code-et-enregistrer > .actions { flex: 0 0 auto; }
+/* Lot « loi 25-11 » (C5) : avertissement sur l'hébergeur du serveur d'e-mail, sous le réglage en service (jamais bloquant) */
+.envoi-codes .avertissement-hebergeur { margin: 12px 0 0; font-size: 13px; line-height: 1.4; }
 .envoi-codes .essai { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px 16px; align-items: end;
   padding-top: 12px; border-top: 1px solid var(--bordure); }
 .envoi-codes .formulaire-duree { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; align-items: end; margin: 4px 0 0;
@@ -763,7 +768,7 @@ fieldset.panneau:disabled { opacity: 0.85; }
 @media (max-width: 1100px) { .ordres-titulaire { grid-template-columns: 1fr; } }
 /* Retrait d'un rattachement (script central 038) */
 .panneau.retrait-officine { max-width: 760px; }
-@media (max-width: 1100px) { .envoi-codes, .comptes-contact { grid-template-columns: 1fr; } .envoi-codes .grille-envoi { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .envoi-codes, .comptes-contact { grid-template-columns: 1fr; } .envoi-codes .grille-envoi { grid-template-columns: repeat(2, minmax(0, 1fr)); } .envoi-codes .code-et-enregistrer { grid-column: 1 / -1; } }
 /* 4. Fil d'Ariane sous la barre : une ligne, chaque niveau cliquable sauf la page courante ; la page passe sous lui avec un haut réduit */
 .fil-ariane { max-width: 1280px; margin: 0 auto; padding: 10px 24px 0; box-sizing: border-box; font-size: 13px; color: var(--texte-2); }
 .fil-ariane ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 6px; align-items: center; }
@@ -1281,3 +1286,8 @@ textarea.texte-charte { width: 100%; box-sizing: border-box; line-height: 22px; 
 .demande-legere .tableau td.colonne-boites, .demande-legere .tableau td.colonne-retirer { white-space: nowrap; overflow-wrap: normal; width: 1%; }
 .demande-legere .produit-dci { display: block; font-size: 13px; }
 @media (max-width: 1100px) { .demande-legere { grid-template-columns: minmax(0, 1fr); } }
+/* Script central 132 : engagement de confidentialité du technicien (texte exact, empreinte SHA-256) */
+.charte-texte > ul { margin: 0 0 8px; padding-left: 22px; }
+.charte-texte > ul > li { margin-bottom: 4px; }
+.titre-engagement { margin: 0 0 10px; font-size: 18px; }
+.empreinte { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; overflow-wrap: anywhere; user-select: all; }

@@ -228,6 +228,33 @@ public static class PointsEntree
             catch (ReponseCentraleVideException v) { return AnomalieBase(lf, appelant.Officine, v); }
         }).RequireRateLimiting("officine");
 
+        // Script 138 : 3e copie de la clé de restauration des sauvegardes (fichier chiffré par le mot de passe et le code de secours du titulaire,
+        // illisible ici). Officine = celle du certificat et du jeton, jamais un champ de la demande ; contenu jamais journalisé.
+        v1.MapPost("/cle-restauration", async (DepotCleRestaurationDto d, HttpContext ctx, Npgsql.NpgsqlDataSource db, ILoggerFactory lf, CancellationToken ct) =>
+        {
+            var (appelant, refus) = await AppelantAsync(ctx, ct);
+            if (appelant is null) return refus!;
+            if (Sauvegardes.CleRestaurationPoste.Lire(d) is not { } depot) return Results.Problem("Copie de clé de restauration mal formée.", statusCode: 422);
+            try
+            {
+                var statut = await Sauvegardes.CleRestaurationPoste.DeposerAsync(db, appelant.Officine, appelant.EmpreinteCertificat, depot.Empreinte, depot.Fichier, ct);
+                lf.CreateLogger("Pharma.Cloud.CleRestauration").LogInformation("Officine {Officine} : copie de clé de restauration {Statut} (empreinte {Empreinte})",
+                    appelant.Officine, statut, depot.Empreinte[..16]);
+                return Results.Ok(new { statut });
+            }
+            catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
+            catch (Npgsql.PostgresException p) when (p.SqlState == "22023") { return Results.Problem("Copie de clé de restauration refusée (format ou nombre de copies).", statusCode: 422); }
+        }).RequireRateLimiting("officine");
+
+        v1.MapGet("/cle-restauration", async (HttpContext ctx, Npgsql.NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            var (appelant, refus) = await AppelantAsync(ctx, ct);
+            if (appelant is null) return refus!;
+            ctx.Response.Headers.CacheControl = "no-store";
+            try { return Results.Ok(await Sauvegardes.CleRestaurationPoste.LireAsync(db, appelant.Officine, appelant.EmpreinteCertificat, ct)); }
+            catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
+        }).RequireRateLimiting("officine");
+
         // Lot S7.3 (script 034) : comptes distants rattachés à l'officine du certificat, droits (dont « ordres »), retrait (effet
         // immédiat, ordres ouverts du compte annulés). Officine = celle du certificat et du jeton, jamais un champ de la demande ; le
         // mot de passe du titulaire est vérifié par l'API locale avant l'appel.
@@ -399,6 +426,36 @@ public static class PointsEntree
             try { System.Text.Json.JsonDocument.Parse(corps).Dispose(); }
             catch (System.Text.Json.JsonException) { return Results.Ok(new ReponseEmpreintesReferentielsDto("format", 0)); }
             try { return Results.Ok(await Referentiels.ReferentielsPoste.EmpreintesAsync(db, appelant.Officine, appelant.EmpreinteCertificat, corps, ct)); }
+            catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
+        }).RequireRateLimiting("officine");
+
+        // « Go stock réseau » (script 130) : liste du stock d'une officine du groupe du titulaire qui l'a ouverte ; jamais hors groupe. Officine qui
+        // consulte = celle du certificat ; règles, filtre, pagination et journal des pages vues dans la base. Jamais de prix, fournisseur, vente,
+        // patient ni médecin.
+        v1.MapGet("/reseau/groupe/stock/officines", async (HttpContext ctx, Npgsql.NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            var (appelant, refus) = await AppelantAsync(ctx, ct);
+            if (appelant is null) return refus!;
+            ctx.Response.Headers.CacheControl = "no-store";
+            try { return Results.Ok(await Reseau.ReseauPoste.OfficinesStockGroupeAsync(db, appelant.Officine, appelant.EmpreinteCertificat, ct)); }
+            catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
+        }).RequireRateLimiting("officine");
+
+        v1.MapPost("/reseau/groupe/stock", async (DemandeStockGroupeDto d, HttpContext ctx, Npgsql.NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            var (appelant, refus) = await AppelantAsync(ctx, ct);
+            if (appelant is null) return refus!;
+            ctx.Response.Headers.CacheControl = "no-store";
+            try { return Results.Ok(await Reseau.ReseauPoste.StockGroupeAsync(db, appelant.Officine, appelant.EmpreinteCertificat, d, ct)); }
+            catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
+        }).RequireRateLimiting("officine");
+
+        v1.MapGet("/reseau/groupe/stock/vues", async (int? page, int? taille, HttpContext ctx, Npgsql.NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            var (appelant, refus) = await AppelantAsync(ctx, ct);
+            if (appelant is null) return refus!;
+            ctx.Response.Headers.CacheControl = "no-store";
+            try { return Results.Ok(await Reseau.ReseauPoste.VuesStockGroupeAsync(db, appelant.Officine, appelant.EmpreinteCertificat, page ?? 1, taille ?? 20, ct)); }
             catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
         }).RequireRateLimiting("officine");
 

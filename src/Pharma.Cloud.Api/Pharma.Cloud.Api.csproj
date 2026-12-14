@@ -13,6 +13,9 @@
     <PackageReference Include="MailKit" />
     <!-- Comptes distants des écrans (lot S7.1) : mot de passe provisoire, empreinte BCrypt coût 12 -->
     <PackageReference Include="BCrypt.Net-Next" />
+    <!-- Service Windows « Tracodex Central » ou unité systemd (sans effet en console et en développement) -->
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Pharma.Shared\Pharma.Shared.csproj" />

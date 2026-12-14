@@ -98,7 +98,8 @@ public class RefonteCentralTests
     public void Quatre_listes_lisent_les_fonctions_filtrees_du_script_089()
     {
         var depot = Lire("Donnees", "DepotEcrans.cs");
-        foreach (var fonction in new[] { "cloud_ecran_comptes_liste_filtre", "cloud_ecran_mon_journal_filtre", "cloud_ecran_titulaire_journal_filtre", "cloud_ecran_vitrine_envois_filtre" })
+        // Script central 139 : les deux journaux lisent les fonctions filtrées avec le motif (mêmes filtres que le 089)
+        foreach (var fonction in new[] { "cloud_ecran_comptes_liste_filtre", "cloud_ecran_mon_journal_motif", "cloud_ecran_titulaire_journal_motif", "cloud_ecran_vitrine_envois_filtre" })
             Assert.Contains($"SELECT * FROM {fonction}(", depot);
         foreach (var page in new[] { "Comptes", "MonJournal", "JournalOfficine", "VitrineEnvois" })
         {

@@ -222,7 +222,7 @@ public static class Messages
         ["garde_pharmacie"] = "Pharmacie inconnue : choisissez-la dans la liste proposée (« Nom · Commune »).",
         ["garde_ambigue"] = "Plusieurs pharmacies portent ce nom et cette commune : prévenez l'éditeur.",
         ["garde_zone"] = "Choisissez la zone de la garde (commune ou wilaya de la pharmacie).",
-        ["garde_type"] = "Choisissez le type de garde (nuit, week-end, jour férié).",
+        ["garde_type"] = "Choisissez le type de garde (nuit, vendredi, jour férié).",
         ["garde_periode"] = "Période invalide : début et fin à renseigner, la fin après le début, 7 jours au plus.",
         ["garde_passee"] = "Cette garde est déjà terminée : rien n'est inscrit.",
         ["garde_localisation"] = "Cette pharmacie n'a pas renseigné sa commune (Administration › Réseau d'officines, sur son poste) : elle ne peut pas être inscrite.",
@@ -435,6 +435,14 @@ public static class Messages
         ["matinter_etape"] = "Action impossible à ce statut de l'intervention.",
         ["matinter_fournisseur"] = "Renvoi impossible : aucun fournisseur n'est noté pour ce matériel au parc installé.",
         ["matinter_fige"] = "Intervention terminée ou annulée : elle ne change plus.",
+        ["matinter_engagement"] = "Ce technicien n'a pas accepté la version en vigueur de l'engagement de confidentialité : aucune intervention ne peut lui être affectée.",
+        // Script central 132 : engagement de confidentialité du technicien
+        ["engagement_societe"] = "Société obligatoire : 2 à 120 caractères, sans < > [ ] (écrivez « Indépendant » si vous n'en avez pas).",
+        ["engagement_case"] = "Cochez « J'ai lu et j'accepte cet engagement » pour l'accepter.",
+        ["engagement_version"] = "Une autre version de l'engagement est en vigueur : relisez-la avant de l'accepter.",
+        ["engagement_texte_change"] = "Le texte affiché a changé entre-temps : relisez-le, puis acceptez-le de nouveau.",
+        ["engagement_aucune"] = "Aucun engagement n'est publié : prévenez l'éditeur.",
+        ["engagement_refuse"] = "Engagement non enregistré : réessayez ou prévenez l'éditeur.",
         // Script central 108 : demandes de devis des officines
         ["matdemande_refuse"] = "Refusé : action réservée à l'éditeur.",
         ["matdemande_inconnu"] = "Demande introuvable : rien n'est changé.",
@@ -711,6 +719,7 @@ public static class Messages
         ["matparcservice_enregistree"] = "Mise en service enregistrée.",
         ["matparcetat_change"] = "État enregistré.",
         ["compteprix_change"] = "Droit sur les prix d'achat enregistré.",
+        ["engagement_accepte"] = "Engagement accepté : vos interventions sont ouvertes.",
         ["matinter_ouverte"] = "Intervention ouverte : affectez-la à un technicien.",
         ["matinter_affectee"] = "Intervention affectée.",
         ["matinter_renvoyee"] = "Renvoi au fournisseur noté.",
@@ -1264,6 +1273,8 @@ public static class ActionsEcrans
         ActionsMaterielParc.Mapper(g);
         // Script central 106 : interventions (éditeur) et rapport du technicien
         ActionsMaterielInterventions.Mapper(g);
+        // Script central 132 : engagement de confidentialité du technicien (aperçu du texte exact, acceptation liée à son empreinte)
+        ActionsEngagementTechnicien.Mapper(g);
         ActionsMaterielDemandes.Mapper(g);
         // Scripts centraux 063 et 064 : pharmacies de garde (responsable de zone ou éditeur ; confirmation par le titulaire de l'officine)
         ActionsGardes.Mapper(g);
@@ -1318,7 +1329,7 @@ public static class ActionsEcrans
         var morceaux = url.Split('?', 2);
         var requete = morceaux.Length > 1 ? Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(morceaux[1]) : [];
         var ok = requete.TryGetValue("ok", out var o) ? o.ToString() : null;
-        if (requete.ContainsKey("erreur") || ok == "code_envoye")
+        if (requete.ContainsKey("erreur") || ok is "code_envoye" or "engagement_apercu")
         {
             var reference = saisies.Garder(session.Id, morceaux[0], id, formulaire, ctx.Items[CleIndication] as string);
             return reference is null ? resultat : Results.Redirect(AvecSaisie(url, reference));

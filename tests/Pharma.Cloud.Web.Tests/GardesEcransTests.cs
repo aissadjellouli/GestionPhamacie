@@ -23,6 +23,21 @@ public class GardesEcransTests
 
     private static readonly Guid Officine = Guid.Parse("11111111-2222-3333-4444-555555555555");
 
+    [Theory]
+    [InlineData("vendredi", "week_end")]
+    [InlineData("Vendredi", "week_end")]
+    [InlineData("week-end", "week_end")]
+    [InlineData("weekend", "week_end")]
+    [InlineData("Nuit", "nuit")]
+    [InlineData("jour férié", "ferie")]
+    public void Le_type_vendredi_de_l_arrete_est_lu_avec_le_code_interne_week_end(string brut, string attendu)
+    {
+        // Décision du titulaire du 2026-12-13 : libellé « vendredi » partout ; code interne week_end gardé (données existantes compatibles)
+        Assert.Equal(attendu, ImportGardesCsv.Type(brut));
+        Assert.Contains(ActionsGardes.Types, t => t.Cle == "week_end" && t.Libelle == "Vendredi");
+        Assert.DoesNotContain("Week-end", Page("Gardes.razor"), StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void Ecran_des_gardes_pour_l_editeur_et_le_titulaire_jamais_sans_session()
     {

@@ -113,9 +113,12 @@
                     <input id="mot_de_passe" name="mot_de_passe" type="password" maxlength="256" autocomplete="new-password"
                            placeholder="@(Renseigne ? "Renseigné : vide = inchangé" : "Non renseigné")" />
                 </div>
-                <ChampCode Action="editeur" Id="code" Formulaire="envoi-codes" Retour="/envoi-codes" Saisie="@Saisie" />
-                <div class="actions bouton-bas">
-                    <button type="submit" class="btn btn-principal">Enregistrer</button>
+                @* Code et « Enregistrer » sur une même ligne de deux colonnes (2026-12-14 : à 1 366 px, ils se chevauchaient) *@
+                <div class="code-et-enregistrer">
+                    <ChampCode Action="editeur" Id="code" Formulaire="envoi-codes" Retour="/envoi-codes" Saisie="@Saisie" />
+                    <div class="actions bouton-bas">
+                        <button type="submit" class="btn btn-principal">Enregistrer</button>
+                    </div>
                 </div>
                 <div class="essai">
                     <div class="champ">
@@ -142,6 +145,11 @@
                 <dt>Modifié le</dt>
                 <dd>@Rubriques.Afficher("modifie_le", Valeur("modifie_le"))</dd>
             </dl>
+            @* Lot « loi 25-11 », point C5 : hébergeur non connu pour être en Algérie = avertissement, jamais un blocage *@
+            @if (Pharma.Cloud.Web.Codes.HebergementCourriel.Avertissement(Texte("smtp_serveur")) is { } avertissement)
+            {
+                <p class="avertissement avertissement-hebergeur" role="note" data-hebergeur="@Pharma.Cloud.Web.Codes.HebergementCourriel.Evaluer(Texte("smtp_serveur"))">@avertissement</p>
+            }
             <ol class="detail liste-aide" aria-label="Compte Gmail">
                 <li>Gmail : activer la validation en deux étapes du compte Google, puis créer un « mot de passe d'application » (16 caractères).</li>
                 <li>Ici : smtp.gmail.com, port 587, STARTTLS, identifiant et expéditeur = l'adresse Gmail, mot de passe = celui de l'application.</li>

@@ -78,8 +78,8 @@ public static partial class PatientsRoutes
             Poste(ctx, appelantAsync, ct, async a =>
             {
                 if (!EmployeValide(d.Employe) || d.Lignes is not { Count: >= 1 and <= 30 } lignes
-                    || lignes.Any(l => string.IsNullOrWhiteSpace(l.Libelle) || l.Libelle.Length > 200 || l.Quantite is < 1 or > 999 || l.ProduitId is <= 0 || l.Prix is < 0 or > 100_000_000m))
-                    return Results.Problem("Lignes invalides : de 1 à 30, libellé, quantité de 1 à 999, produit et prix valides.", statusCode: 400);
+                    || lignes.Any(l => string.IsNullOrWhiteSpace(l.Libelle) || l.Libelle.Length > 200 || l.Quantite is < 1 or > 999 || l.ProduitId is <= 0))
+                    return Results.Problem("Lignes invalides : de 1 à 30, libellé, quantité de 1 à 999, produit valide.", statusCode: 400);
                 return (object)await PatientsPoste.DesignerLignesAsync(db, a.Officine, a.EmpreinteCertificat, id, d, ct);
             })).RequireRateLimiting("officine");
 
@@ -109,7 +109,7 @@ public static partial class PatientsRoutes
             Poste(ctx, appelantAsync, ct, async a =>
             {
                 if (!EmployeValide(d.Employe) || (d.Motif?.Length ?? 0) > 20 || d.Lignes is { Count: > 30 }
-                    || d.Lignes?.Any(l => l.Ligne is < 1 or > 30 || l.ProduitId <= 0 || l.Prix is < 0 or > 100_000_000m) == true)
+                    || d.Lignes?.Any(l => l.Ligne is < 1 or > 30 || l.ProduitId <= 0) == true)
                     return Results.Problem("Réponse invalide : employé, motif ou lignes.", statusCode: 400);
                 return (object)await PatientsPoste.RepondreComplementAsync(db, a.Officine, a.EmpreinteCertificat, id, d, ct);
             })).RequireRateLimiting("officine");

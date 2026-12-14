@@ -3,17 +3,83 @@
 @inject SaisiesGardees Saisies
 
 @* Script central 106 : écran du TECHNICIEN. Ses interventions seulement (celles que l'éditeur lui affecte), en cours ou finies ; fiche (officine,
-   matériel, emplacement, description, contact) et rapport, sans code de confirmation. Ni prix, ni autres officines, ni autres écrans. *@
+   matériel, emplacement, description, contact) et rapport, sans code de confirmation. Ni prix, ni autres officines, ni autres écrans.
+   Script central 132 : tant que la version en vigueur de l'engagement de confidentialité n'est pas acceptée, SEUL l'engagement s'affiche (la base
+   refuse d'ailleurs les écrans des interventions) : société saisie, texte exact rempli, empreinte SHA-256 du texte affiché, case à cocher. L'acceptation
+   est liée à cette empreinte (loi 26-02, signature électronique simple). Ensuite, la version, la date et l'empreinte acceptées restent visibles. *@
 <PageTitle>Mes interventions · écrans du central</PageTitle>
 
 <div class="page page-serree">
     <div class="titre-page">
         <div>
             <h1>Mes interventions</h1>
-            <p class="sous-titre">Interventions que l'éditeur vous a affectées : remplissez le rapport sur place.</p>
+            <p class="sous-titre">@(AJour ? "Interventions que l'éditeur vous a affectées : remplissez le rapport sur place." : "Avant d'ouvrir vos interventions, lisez et acceptez l'engagement de confidentialité.")</p>
+            @if (AJour)
+            {
+                <p class="detail">Engagement de confidentialité : version @E("acceptee_version"), accepté le @MaterielLibelles.Moment(E("acceptee_le"))
+                    · empreinte SHA-256 <span class="empreinte">@E("acceptee_empreinte")</span> · <a class="lien" href="@AdresseEngagement">Relire</a></p>
+            }
         </div>
     </div>
-    <Message Erreur="@(FenetreOuverte ? null : Erreur)" Ok="@(FenetreOuverte ? null : Saisie.OkAffiche(Ok))" />
+    <Message Erreur="@(FenetreOuverte || RelectureOuverte ? null : Erreur)" Ok="@(FenetreOuverte || RelectureOuverte ? null : Saisie.OkAffiche(Ok))" />
+    @if (!AJour)
+    {
+        @if (!Publie)
+        {
+            <p class="vide">Aucun engagement n'est publié : prévenez l'éditeur.</p>
+        }
+        else
+        {
+            <p class="bandeau-attention" role="status">
+                Version @E("version") de l'engagement en vigueur@(E("acceptee_version") is { } avant ? $" (vous aviez accepté la version {avant})" : "").
+                Tant que vous ne l'avez pas acceptée, vous ne voyez pas vos interventions et l'éditeur ne peut pas vous en affecter.
+            </p>
+            @if (TexteEngagement is null)
+            {
+                <form method="post" action="actions/interventions/engagement-apercu" class="formulaire-action">
+                    <AntiforgeryToken />
+                    <SoumissionParDefaut />
+                    <input type="hidden" name="formulaire" value="@ActionsEngagementTechnicien.FormulaireApercu" />
+                    <div class="champ">
+                        <label for="eng-nom">Nom et prénom (votre compte)</label>
+                        <input id="eng-nom" value="@E("nom")" readonly />
+                    </div>
+                    <div class="champ">
+                        <label for="eng-societe" class="requis">Société pour laquelle vous intervenez</label>
+                        <input id="eng-societe" name="societe" maxlength="120" required value="@(Saisie.Texte(ActionsEngagementTechnicien.FormulaireApercu, "societe"))" />
+                    </div>
+                    <div class="actions">
+                        <button type="submit" class="btn btn-principal">Afficher l'engagement</button>
+                    </div>
+                </form>
+            }
+            else
+            {
+                <section class="panneau tableau-cadre charte-texte" aria-label="Engagement de confidentialité de l'intervenant technique">
+                    <TexteEngagementAffiche Texte="@TexteEngagement" />
+                </section>
+                <p class="detail">Empreinte SHA-256 du texte affiché : <span class="empreinte">@EmpreinteEngagement</span></p>
+                <form method="post" action="actions/interventions/engagement" class="formulaire-action">
+                    <AntiforgeryToken />
+                    <SoumissionParDefaut />
+                    <input type="hidden" name="formulaire" value="@ActionsEngagementTechnicien.FormulaireAccepter" />
+                    <input type="hidden" name="version" value="@VersionEngagement" />
+                    <input type="hidden" name="societe" value="@Societe" />
+                    <input type="hidden" name="empreinte" value="@EmpreinteEngagement" />
+                    <label class="case champ-large">
+                        <input type="checkbox" name="accepte" value="oui" required />
+                        <span>J'ai lu et j'accepte cet engagement</span>
+                    </label>
+                    <div class="actions">
+                        <a class="btn btn-contour" href="@Page">Changer la société</a>
+                        <button type="submit" class="btn btn-principal">Accepter l'engagement</button>
+                    </div>
+                </form>
+            }
+        }
+    }
+    else
+    {
     <div class="comptes-contact" data-hauteur-restante>
         <div class="colonne-comptes">
             <nav class="choix-action-compte choix-multiple" aria-label="Interventions en cours ou finies">
@@ -92,7 +158,23 @@
             }
         </FenetreFiche>
         }
+        @if (RelectureOuverte)
+        {
+        <FenetreFiche Titre="t-engagement" Fermer="@AdresseListe" Erreur="@Erreur" Ok="@(Saisie.OkAffiche(Ok))" Large="true">
+            <h2 id="t-engagement">Engagement de confidentialité accepté</h2>
+            <dl class="fiche-infos">
+                <dt>Version</dt><dd>@E("acceptee_version")</dd>
+                <dt>Accepté le</dt><dd>@MaterielLibelles.Moment(E("acceptee_le"))</dd>
+                <dt>Société déclarée</dt><dd>@E("acceptee_societe")</dd>
+                <dt>Empreinte SHA-256</dt><dd><span class="empreinte">@E("acceptee_empreinte")</span></dd>
+            </dl>
+            <div class="charte-texte">
+                <TexteEngagementAffiche Texte="@(E("acceptee_texte") as string ?? "")" />
+            </div>
+        </FenetreFiche>
+        }
     </div>
+    }
 </div>
 
 @code {
@@ -101,6 +183,7 @@
 
     [CascadingParameter] private HttpContext? Contexte { get; set; }
     [SupplyParameterFromQuery(Name = "intervention")] private long? Intervention { get; set; }
+    [SupplyParameterFromQuery(Name = "engagement")] private string? Relecture { get; set; }
     [SupplyParameterFromQuery(Name = "statut")] private string? FiltreStatut { get; set; }
     [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
     [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
@@ -110,6 +193,19 @@
     private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
     private TableEcran Table { get; set; } = TableEcran.Vide;
     private TableEcran Fiche { get; set; } = TableEcran.Vide;
+    private const string Page = ActionsEngagementTechnicien.Page;
+
+    /// <summary>Script central 132 : état de l'engagement du technicien (une ligne : version en vigueur, à jour, dernière acceptation).</summary>
+    private TableEcran Etat { get; set; } = TableEcran.Vide;
+    private object? E(string colonne) => Etat.Lignes.Count == 0 ? null : Etat.Valeur(Etat.Lignes[0], colonne);
+    private bool Publie => Etat.Lignes.Count == 1;
+    private bool AJour => E("a_jour") is true;
+    private string? Societe { get; set; }
+    private string? TexteEngagement { get; set; }
+    private string? EmpreinteEngagement { get; set; }
+    private int? VersionEngagement { get; set; }
+    private bool RelectureOuverte => AJour && Relecture == "1";
+    private string AdresseEngagement => "/interventions?engagement=1";
 
     private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
     private bool Finies => FiltreStatut == "terminee";
@@ -127,6 +223,17 @@
         Saisie = Saisies.Lire(Sref, Contexte);
         if (Contexte?.EmpreinteJeton() is not { } jeton) return;
         var ct = Contexte.RequestAborted;
+        Etat = await Depot.TechEngagementEtatAsync(jeton, ct);
+        if (!AJour)
+        {
+            // Engagement à accepter : la société saisie (aperçu ou refus) donne le texte exact et son empreinte ; rien d'autre n'est lu
+            if (Publie && (Saisie.Texte(ActionsEngagementTechnicien.FormulaireAccepter, "societe") ?? Saisie.Texte(ActionsEngagementTechnicien.FormulaireApercu, "societe")) is { } saisie)
+            {
+                var (statut, version, texte, empreinte) = await Depot.TechEngagementTexteAsync(jeton, saisie, ct);
+                if (statut == "ok") (Societe, VersionEngagement, TexteEngagement, EmpreinteEngagement) = (saisie.Trim(), version, texte, empreinte);
+            }
+            return;
+        }
         Table = await Depot.TechInterAsync(jeton, Finies ? "terminee" : null, PageCourante, Taille, ct);
         if (Intervention is { } id) Fiche = await Depot.TechInterFicheAsync(jeton, id, ct);
     }

@@ -25,6 +25,12 @@ public class AvisDemandesLegereTests
         public readonly List<(Guid, bool)> NotesMouvements = [];
         public Task<IReadOnlyList<AvisMouvementLegere>> MouvementsAEnvoyerAsync(int limite, CancellationToken ct) { Lectures++; return Task.FromResult<IReadOnlyList<AvisMouvementLegere>>(Mouvements); }
         public Task NoterMouvementAsync(Guid mouvement, bool envoye, CancellationToken ct) { NotesMouvements.Add((mouvement, envoye)); return Task.CompletedTask; }
+        public AvisRelationLegere[] Relations = [];
+        public readonly List<(Guid, bool)> NotesRelations = [];
+        public int Purges;
+        public Task<IReadOnlyList<AvisRelationLegere>> RelationsAEnvoyerAsync(int limite, CancellationToken ct) { Lectures++; return Task.FromResult<IReadOnlyList<AvisRelationLegere>>(Relations); }
+        public Task NoterRelationAsync(Guid relation, bool envoye, CancellationToken ct) { NotesRelations.Add((relation, envoye)); return Task.CompletedTask; }
+        public Task<int> PurgerInvitationsAsync(CancellationToken ct) { Purges++; return Task.FromResult(0); }
     }
 
     private sealed class FauxCourriel(Func<string, bool>? echoue = null) : IEnvoiCourriel
@@ -50,6 +56,32 @@ public class AvisDemandesLegereTests
         Assert.Equal(0, await avis.PasserAsync(CancellationToken.None));
         Assert.Equal(0, depot.Lectures);
         Assert.Empty(depot.Notes);
+    }
+
+    /// <summary>
+    /// Recommandation 2 de H2-1 (décision du titulaire du 2026-12-12, script central 129) : courriel au titulaire léger pour une demande de
+    /// mise en relation, avec le nom et la wilaya (code et nom) de l'officine qui demande ; sans adresse du portail, le chemin seulement ;
+    /// sans compte SMTP, rien n'est envoyé mais la purge des invitations passe.
+    /// </summary>
+    [Fact]
+    public async Task Demande_de_mise_en_relation_courriel_au_titulaire_leger_et_purge_meme_sans_SMTP()
+    {
+        var r = Guid.NewGuid();
+        var depot = new FauxDepot { Relations = [new AvisRelationLegere(r, "legere@exemple.invalid", "Pharmacie Équipée", "16", "Alger", Echeance)] };
+        Assert.Equal(0, await new AvisDemandesLegere(depot, () => null, null, NullLogger.Instance).PasserAsync(CancellationToken.None));
+        Assert.Equal(1, depot.Purges);
+        Assert.Empty(depot.NotesRelations);
+
+        var courriel = new FauxCourriel();
+        Assert.Equal(1, await new AvisDemandesLegere(depot, () => courriel, null, NullLogger.Instance).PasserAsync(CancellationToken.None));
+        var e = Assert.Single(courriel.Envoyes);
+        Assert.Equal(("legere@exemple.invalid", AvisDemandesLegere.ObjetRelation), (e.Adresse, e.Objet));
+        Assert.Contains("Pharmacie Équipée (wilaya 16 Alger)", e.Texte);
+        Assert.Contains("lien « Mises en relation »", e.Texte);
+        Assert.DoesNotContain("http", e.Texte);
+        Assert.Equal([(r, true)], depot.NotesRelations);
+        Assert.Contains("https://portail.exemple.invalid/mes-officines",
+            AvisDemandesLegere.TexteRelation(depot.Relations[0], "https://portail.exemple.invalid/"));
     }
 
     [Fact]

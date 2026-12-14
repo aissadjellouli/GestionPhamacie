@@ -188,30 +188,36 @@
         </div>
         @if (Nouveau)
         {
-            <FenetreFiche Titre="t-nouveau" Fermer="/legeres/demandes?vue=liens" Erreur="@Erreur" Ok="@(Saisie.OkAffiche(Ok))">
+            @* Adresse publique absente : un seul avertissement, et ni formulaire ni « Envoyer un code » (aucun code envoyé pour rien).
+               Le refus du serveur (demande_sans_adresse) reste la protection de dernier recours. *@
+            <FenetreFiche Titre="t-nouveau" Fermer="/legeres/demandes?vue=liens" Erreur="@(Reglages.AdresseDemande is null ? null : Erreur)" Ok="@(Saisie.OkAffiche(Ok))">
                 <h2 id="t-nouveau">Envoyer un lien de première demande</h2>
                 @if (Reglages.AdresseDemande is null)
                 {
-                    <p class="avertissement" role="status">Adresse de la page publique absente (réglage Ecrans:AdresseDemande, en https) : aucun lien ne peut être envoyé.</p>
+                    <p class="avertissement" role="status">Adresse de la page publique absente (réglage Ecrans:AdresseDemande, en https) : aucun lien ne peut être envoyé.
+                        À régler avant l'ouverture du site public (procédure de mise en production, point 11.10).</p>
                 }
-                <p class="detail">Deux courriels partent au pharmacien : le lien (7 jours, une seule demande), puis le code de confirmation et l'empreinte de la
-                    clé de l'éditeur. Vérifiez l'adresse auprès de l'officine (numéro officiel) avant l'envoi.</p>
-                <form method="post" action="actions/legeres/demandes/lien" class="formulaire-contact formulaire-materiel">
-                    <AntiforgeryToken />
-                    <SoumissionParDefaut />
-                    <div class="champ champ-large">
-                        <label for="email" class="requis">E-mail du pharmacien</label>
-                        <input id="email" name="email" type="email" required maxlength="254" autocomplete="off" value="@Saisie.Texte(FLien, "email")" />
-                    </div>
-                    <div class="champ champ-large">
-                        <label for="motif-lien" class="requis">Motif (5 à 300 caractères, noté au journal de sécurité)</label>
-                        <ZoneTexte Id="motif-lien" Nom="motif" Min="5" Max="300" Requis="true" Valeur="@Saisie.Texte(FLien, "motif")" />
-                    </div>
-                    <ChampCode Action="demande" Id="code-lien" Formulaire="@FLien" Retour="/legeres/demandes?vue=liens&nouveau=1" Saisie="@Saisie" />
-                    <div class="actions">
-                        <button type="submit" class="btn btn-principal">Envoyer le lien</button>
-                    </div>
-                </form>
+                else
+                {
+                    <p class="detail">Deux courriels partent au pharmacien : le lien (7 jours, une seule demande), puis le code de confirmation et l'empreinte de la
+                        clé de l'éditeur. Vérifiez l'adresse auprès de l'officine (numéro officiel) avant l'envoi.</p>
+                    <form method="post" action="actions/legeres/demandes/lien" class="formulaire-contact formulaire-materiel">
+                        <AntiforgeryToken />
+                        <SoumissionParDefaut />
+                        <div class="champ champ-large">
+                            <label for="email" class="requis">E-mail du pharmacien</label>
+                            <input id="email" name="email" type="email" required maxlength="254" autocomplete="off" value="@Saisie.Texte(FLien, "email")" />
+                        </div>
+                        <div class="champ champ-large">
+                            <label for="motif-lien" class="requis">Motif (5 à 300 caractères, noté au journal de sécurité)</label>
+                            <ZoneTexte Id="motif-lien" Nom="motif" Min="5" Max="300" Requis="true" Valeur="@Saisie.Texte(FLien, "motif")" />
+                        </div>
+                        <ChampCode Action="demande" Id="code-lien" Formulaire="@FLien" Retour="/legeres/demandes?vue=liens&nouveau=1" Saisie="@Saisie" />
+                        <div class="actions">
+                            <button type="submit" class="btn btn-principal">Envoyer le lien</button>
+                        </div>
+                    </form>
+                }
             </FenetreFiche>
         }
         else if (Lien is { } lienId)

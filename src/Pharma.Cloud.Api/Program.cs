@@ -11,10 +11,16 @@ using Pharma.Shared;
 
 // Serveur central de synchronisation (lot S2, docs/conception-synchronisation.md § 12) : HTTPS + certificat client (mTLS),
 // jeton court ES256 lié au certificat, dépôt des lots sync-v1 par officine. Secrets : variables d'environnement seulement.
-Console.OutputEncoding = System.Text.Encoding.UTF8;
+// Sans console (service Windows), l'encodage de la console ne peut pas être réglé : sans effet sur le service
+try { Console.OutputEncoding = System.Text.Encoding.UTF8; } catch (IOException) { }
+// Commandes d'administration : AVANT la création de l'hôte, donc jamais en service (UseWindowsService et UseSystemd plus bas)
 if (ConsoleAdministration.Concerne(args)) return await ConsoleAdministration.ExecuterAsync(args);
 
 var builder = WebApplication.CreateBuilder(args);
+// Service Windows (« Tracodex Central », scripts\mep\installer_central_services.ps1 -Partie Api) ou unité systemd : sans effet en console et
+// en développement (UseWindowsService n'agit que lancé par le gestionnaire de services Windows, UseSystemd que lancé par systemd)
+builder.Host.UseWindowsService(o => o.ServiceName = NomService);
+builder.Host.UseSystemd();
 // Journal en fichiers (section « Journaux » du appsettings.json : dossier, taille maximale, durée de conservation, niveau)
 // Fourni par le conteneur : l'hôte l'arrête par DisposeAsync, sans attente bloquante (convention du 2026-11-28)
 var optionsJournalCentral = Pharma.Shared.Journalisation.OptionsJournalFichier.Lire(cle => builder.Configuration["Journaux:" + cle], "central-api-");
@@ -89,6 +95,14 @@ builder.Services.AddHostedService(sp => new Pharma.Cloud.Api.Confreres.ServiceAv
         ? new Pharma.Cloud.Api.Depart.EnvoiCourrielSmtp(smtp) : null,
     builder.Configuration["Confreres:AdressePortail"],
     sp.GetRequiredService<ILogger<Pharma.Cloud.Api.Confreres.ServiceAvisDemandesLegere>>())));
+// Script central 133 (lot « export ») : courriel mensuel de rappel de la nomenclature nationale à l'éditeur, chaque heure ; compte SMTP du central
+// (variables TRACODEX_CENTRAL_SMTP_*), sinon rien n'est envoyé (le bandeau de l'accueil de l'éditeur reste) ; Confreres:AdressePortail ajoutée au texte
+builder.Services.AddHostedService(sp => new Pharma.Cloud.Api.Nomenclature.ServiceRappelNomenclature(new Pharma.Cloud.Api.Nomenclature.RappelNomenclature(
+    new Pharma.Cloud.Api.Nomenclature.DepotRappelNomenclatureSql(sp.GetRequiredService<NpgsqlDataSource>()),
+    () => Pharma.Cloud.Api.Depart.ReglagesSmtpCentral.Lire(Environment.GetEnvironmentVariable).Reglages is { } smtp
+        ? new Pharma.Cloud.Api.Depart.EnvoiCourrielSmtp(smtp) : null,
+    builder.Configuration["Confreres:AdressePortail"],
+    sp.GetRequiredService<ILogger<Pharma.Cloud.Api.Nomenclature.RappelNomenclature>>())));
 builder.Services.AddSingleton(sp => new SuiviChargementCentral(sp.GetRequiredService<DepotCentral>().ChargementEnCoursAsync, TimeProvider.System));
 var lotsParMinute = builder.Configuration.GetValue("Cloud:LotsParMinute", 60);
 var lotsParMinuteChargement = builder.Configuration.GetValue("Cloud:LotsParMinuteChargement", 600);
@@ -174,6 +188,8 @@ return 0;
 
 public partial class Program
 {
+    /// <summary>Nom du service Windows de l'API centrale (installé par scripts\mep\installer_central_services.ps1 -Partie Api).</summary>
+    public const string NomService = "Tracodex Central";
     internal const string CertificatVerifie = "certificat-verifie";
     internal const string ChargementEnCours = "chargement-en-cours";
 
