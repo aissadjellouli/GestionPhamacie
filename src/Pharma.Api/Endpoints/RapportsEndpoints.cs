@@ -172,14 +172,16 @@ internal static class RapportsEndpoints
             r.EcartsVisibles, r.Periode.ParSemaine,
             (r.Retours ?? []).Select(x => new RetourRapportDto(x.Ticket, x.DateVente, x.Vendeur, x.DateRetour, x.Poste, x.Employe, x.Produits, x.Montant,
                 x.DetteDiminuee, x.DeduitDansLaPeriode, x.VendeurId, x.EmployeId)).ToList(),
-            r.Sorties is { Count: > 0 } sorties ? VersDto(sorties) : null,
+            // « Pertes et dons » toujours affiché (décision du titulaire du 2026-12-14) : liste vide plutôt qu'absente quand la période n'a
+            // aucune sortie ; sans le droit « rapports.marges » (marge absente), aucune valeur d'achat, même à 0
+            VersDto(r.Sorties ?? [], valeurVisible: r.Marge is not null),
             r.Tva is { } t ? new TvaSortiesDto(t.Perime, t.Casse, t.Don) : null,
             r.ApresSorties is { } a ? new MargeApresSortiesDto(a.MargeBrute, a.PertesHt, a.TvaAReverser, a.Montant) : null);
     }
 
-    private static SortiesRapportDto VersDto(IReadOnlyList<SortieSansVente> sorties)
+    private static SortiesRapportDto VersDto(IReadOnlyList<SortieSansVente> sorties, bool valeurVisible)
     {
-        static TotalSortiesDto T(TotalSorties t) => new(t.Cle, t.Perimes, t.Casses, t.Dons, t.Boites, t.Valeur);
+        TotalSortiesDto T(TotalSorties t) => new(t.Cle, t.Perimes, t.Casses, t.Dons, t.Boites, valeurVisible ? t.Valeur : null);
         return new(T(SortiesRapport.Total("Total", sorties)),
             SortiesRapport.ParEmploye(sorties).Select(T).ToList(),
             SortiesRapport.ParProduit(sorties).Select(T).ToList(),

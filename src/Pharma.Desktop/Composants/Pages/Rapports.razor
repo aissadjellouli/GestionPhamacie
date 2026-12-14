@@ -682,7 +682,11 @@
                 <h2 id="t-sorties" class="visuellement-cache">Sorties de stock sans vente</h2>
                 <p class="detail" style="margin: 0 0 8px">Boîtes périmées, cassées, données ou remises en échantillon pendant la période@(valeur ? ", au prix d’achat HT retenu le jour de la sortie" : "").
                     Ce ne sont pas des mouvements d’argent : elles n’apparaissent pas en trésorerie.</p>
-                @if (rubrique == "pertes")
+                @if (rubrique == "pertes" && sorties.Detail.Count == 0)
+                {
+                    <p class="vide">Aucune perte ni don sur la période.</p>
+                }
+                else if (rubrique == "pertes")
                 {
                 <div class="rapport-colonnes">
                     @foreach (var (id, titre, totaux) in new[] { ("t-sorties-employes", "Par employé", sorties.ParEmploye), ("t-sorties-produits", "Par produit", sorties.ParProduit) })
@@ -724,7 +728,7 @@
                             }
                             @if (sorties.Detail.Count == 0)
                             {
-                                <tr><td colspan="@(valeur ? 6 : 5)" class="vide">Aucune sortie sans vente sur la période.</td></tr>
+                                <tr><td colspan="@(valeur ? 6 : 5)" class="vide">Aucune perte ni don sur la période.</td></tr>
                             }
                         </tbody>
                     </table>
@@ -736,6 +740,11 @@
                     <p class="detail" style="margin: 0">La valeur d’achat est réservée au droit « Voir les prix d’achat et les marges ».</p>
                 }
             </section>
+        }
+
+        else if (rubrique is "pertes" or "pertes-detail")
+        {
+            <section class="panneau" aria-label="Pertes et dons"><p class="vide">Aucune perte ni don sur la période.</p></section>
         }
 
         @if (r.ApresSorties is not null && r.Tva is not null && rubrique == "tva")
@@ -782,13 +791,11 @@
         .. Session.A("patients.historique") ? [new RubriqueRapport("beneficiaires", "Patients bénéficiaires")] : Array.Empty<RubriqueRapport>(),
         new("clotures", "Clôtures de caisse"),
         new("retours", "Retours clients"),
-        .. rapport?.Sorties is null ? Array.Empty<RubriqueRapport>() :
-        [
-            new("", "", "Pertes et dons"),
-            new("pertes", "Récapitulatif"),
-            new("pertes-detail", "Détail des sorties"),
-            .. rapport.ApresSorties is not null && rapport.Tva is not null ? [new RubriqueRapport("tva", "TVA à reverser")] : Array.Empty<RubriqueRapport>()
-        ]
+        // « Pertes et dons » toujours affiché (décision du titulaire du 2026-12-14), même sur une période sans sortie
+        new("", "", "Pertes et dons"),
+        new("pertes", "Récapitulatif"),
+        new("pertes-detail", "Détail des sorties"),
+        .. rapport?.ApresSorties is not null && rapport.Tva is not null ? [new RubriqueRapport("tva", "TVA à reverser")] : Array.Empty<RubriqueRapport>()
     ];
 
     /// <summary>Rubrique demandée dans l'adresse (rapports?rubrique=…) ; inconnue ou non permise : la synthèse.</summary>
