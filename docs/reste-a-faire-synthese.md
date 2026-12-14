@@ -1,6 +1,6 @@
 # Reste à faire : synthèse
 
-## Carnet des opérations, loi 25-11 (lot du 2026-12-14) : sous-lot 1 et second volet du poste codés, non commités
+## Carnet des opérations, loi 25-11 (lot du 2026-12-14) : sous-lot 1 et second volet du poste codés, commités le 2026-12-14
 
 Décisions C1 à C6 du 2026-12-13 ; étude et état écart par écart : `docs/etude-carnet-registre-loi-25-11.md` § 9 ; règles :
 `docs/regles-metier.md` « Carnet des opérations » ; registre des traitements prérempli : `docs/registre-activites-traitement.md`.
@@ -39,7 +39,7 @@ fois) sur `pharmacie_dev`, `pharmacie_test`, `pharmacie_test_m108_essai` (sauveg
 - Validation par le juriste : motif « par contexte », durées de conservation, fondements juridiques [À VÉRIFIER].
 - Commit sur demande.
 
-## Chiffrement des sauvegardes (lot du 2026-12-13, repris le 2026-12-14) : codé, non commité
+## Chiffrement des sauvegardes (lot du 2026-12-13, repris le 2026-12-14) : codé, commité le 2026-12-14
 
 « Go chiffrement sauvegardes » du 2026-12-12 (seulement les sauvegardes ; règles : `docs/regles-metier.md` « Chiffrement des
 sauvegardes » ; sécurité : `docs/securite-et-droits.md` ; exploitation : `docs/mise-en-production.md` « Sauvegardes chiffrées »).
@@ -52,13 +52,13 @@ repassé sur `pharmacie_cloud_dev` et `pharmacie_cloud_m105_essai` (copies `*_av
 `pharmacie_test_m108_essai` : clé créée (fichier écrit et relu, copie au central), sauvegarde chiffrée (base `.dump.pochif` et 158
 documents de la GED chiffrés), essais refusé (secret faux), réussi au mot de passe, réussi au code de secours (base temporaire supprimée) ;
 0 px de défilement de page à 1536 × 890 et 1366 × 768, clair et sombre. Correctif issu de l'essai : création de la clé et journal dans
-la même transaction (une clé orpheline de l'essai, id 1, a été retirée sur la copie d'essai). **Reste** : aucune copie « hors site » n'existe
+la même transaction (une clé orpheline de l'essai, id 1, a été retirée sur la copie d'essai). **Procédure (2026-12-14, décision du titulaire)** : la clé se crée à l'installation **avant** la première sauvegarde (mise en production, étape 11.2 et section « Sauvegardes chiffrées ») : aucune copie en clair de la GED n'existe alors sur le disque externe. Chiffrement de rattrapage des anciens documents de la GED en clair sur un disque externe : **non codé**, utile seulement si une officine a sauvegardé avant de créer sa clé (aucune à ce jour : pas encore en production ; disques de dev et de recette à effacer à la main). Aller-retour de la GED chiffrée validé le 2026-12-14 (158 documents de l'essai m108 déchiffrés identiques ; tests `RestaurationGedTests`). **Reste** : aucune copie « hors site » n'existe
 dans le code (rien à chiffrer de plus ; à chiffrer le jour où elle sera codée) ; la copie de sécurité faite avant une restauration et le
 script de dépannage `sauvegarde_pharmacie.ps1` restent en clair sur le serveur (limite connue) ; `restaurer_pharmacie.ps1` et
 `basculer-pc-secours.ps1` ne déchiffrent pas (ils s'arrêtent et renvoient vers `Tracodex.Api.exe --dechiffrer-sauvegarde`) ; essai
 d'impression de la feuille du code de secours sur une imprimante réelle [À VÉRIFIER] ; commit sur demande.
 
-## Tracodex Qarib conforme (lot du 2026-12-13) : codé, non commité
+## Tracodex Qarib conforme (lot du 2026-12-13) : codé, commité le 2026-12-14
 
 Décisions du titulaire du 2026-12-13 (`docs/veille-reglementaire.md` § 9 ; règles : `docs/regles-metier.md` « Tracodex Qarib conforme ») :
 aucun prix nulle part (script central 137, tests d'architecture `QaribSansPrixTests`), mise de côté sans prix ni paiement ni obligation,
@@ -73,7 +73,7 @@ Scripts passés (aller, retour, aller) : central 137 sur `pharmacie_cloud_dev` e
 (règle prête, aucun écran) ; le renvoi d'une photo après « illisible » ne trace pas de nouveau consentement (le consentement d'envoi en
 vigueur s'applique) ; commit sur demande.
 
-## Registre des psychotropes, décret 19-379 (lot du 2026-12-13) : codé, non commité
+## Registre des psychotropes, décret 19-379 (lot du 2026-12-13) : codé, commité le 2026-12-14
 
 Script officine 250 passé sur `pharmacie_dev`, `pharmacie_test` et `pharmacie_test_m108_essai` (sauvegardes `*_avant_250_20261213_0620.dump`
 dans `C:\MesAtlassian\sauvegardes-bd`). **À vérifier ou décider** : « date de soin » et colonne « Prescription » de l'annexe 13
@@ -82,7 +82,7 @@ forme de la notification et de l'inventaire trimestriel exigée par la DSP [À V
 produits à risque avéré [À VÉRIFIER] ; quantité de l'art. 27 contrôlée sur la durée saisie, pas sur la posologie ; plateforme de la commission :
 aucune (adaptateur factice).
 
-## Petits correctifs de conformité (lot du 2026-12-13) : codés, non commités
+## Petits correctifs de conformité (lot du 2026-12-13) : codés, commités le 2026-12-14
 
 Scripts officine 246 à 249 et central 135 passés sur `pharmacie_dev`, `pharmacie_test`, `pharmacie_test_m108_essai`, `pharmacie_cloud_dev`
 et `pharmacie_cloud_m105_essai` (sauvegardes dans `C:\MesAtlassian\sauvegardes-bd` et bases `*_avant_135_*`). **À décider ou vérifier** :
@@ -92,14 +92,14 @@ produits vétérinaires et chimiques [À VÉRIFIER comptable] ; anonymisation de
 minimum de la console du central pour les lots bruts et les données d'une officine partie (6 ans) à remonter à 10 ? [À DÉCIDER] ;
 consentement de l'application patient lié à l'empreinte du texte [À VÉRIFIER, lot Qarib] ; arrêté n° 52 du 10/07/1995 à lire au texte.
 
-## Ticket en arabe (lot « petits correctifs », 2026-12-13) : codé, non commité
+## Ticket en arabe (lot « petits correctifs », 2026-12-13) : codé, commité le 2026-12-14
 
 Langue du ticket réglée par l'éditeur (français par défaut), ticket PDF arabe vérifié sur capture (58 et 80 mm). **À faire** : essai du
 ticket imprimé en arabe sur une **imprimante thermique réelle** [À VÉRIFIER sur imprimante réelle] (le poste imprime par le pilote
 Windows : formes des lettres et sens à contrôler sur le papier) ; relecture des libellés arabes par un arabophone ; police arabe hors
 Windows (Liberation Sans n'a pas l'arabe) si une API tourne un jour sous Linux.
 
-## Data Matrix « données en plus » (lots du 2026-12-13 et du 2026-12-14) : codé, non commité
+## Data Matrix « données en plus » (lots du 2026-12-13 et du 2026-12-14) : codé, commité le 2026-12-14
 
 Un AI non géré (240, 241, 710-717, 90-99, 11, 31xx…) est sauté proprement (table GS1 des longueurs prédéfinies, sinon jusqu'au GS),
 jamais repris en données ; lecture prudente « données en plus non lues » affichée au scan de réception, et depuis le 2026-12-14 au scan
@@ -110,7 +110,7 @@ non bloquant, refus complétés de l'alerte. Aucun script SQL. **À faire** : es
 le lot n'est pas en stock (ou non lu) ne retrouve pas le produit par son GTIN (la recherche au comptoir compare le code entier au
 code-barres) : saisie du nom nécessaire [À VÉRIFIER sur boîte réelle, comportement antérieur au lot, non modifié].
 
-## Central en service Windows (lot du 2026-12-14) : codé, non commité
+## Central en service Windows (lot du 2026-12-14) : codé, commité le 2026-12-14
 
 `Pharma.Cloud.Api` (service « Tracodex Central ») et `Pharma.Cloud.Web` (service « Tracodex Central Ecrans ») appellent `UseWindowsService`
 et `UseSystemd` au lancement réel seulement (commandes d'administration hors service ; `Construire` des écrans inchangé) ; script
@@ -126,7 +126,7 @@ officine ; test `CentralServiceTests` ; docs : `mise-en-production.md` (parcours
 - unités systemd d'exemple (jamais essayées) ; clé de l'éditeur des demandes d'adhésion refusée hors Windows ;
 - `Pharma.Api` (officine) règle aussi `Console.OutputEncoding` en service sans garde (hors de ce lot) : effet sans console à vérifier.
 
-## Procédure d'installation (lot du 2026-12-13) : documentée, non commitée
+## Procédure d'installation (lot du 2026-12-13) : documentée, commitée le 2026-12-14
 
 `docs/mise-en-production.md` : **parcours G** (déroulé complet et liste de contrôle signée, reliée au dossier technique par l'empreinte de
 `manifeste-livraison.json`) et **étape 12 du parcours E** (API centrale, portail, service patient installé fermé) ; script de contrôle en

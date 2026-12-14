@@ -669,7 +669,7 @@ Dans l'ordre. Chaque réglage est fait dans l'application, par le titulaire ou s
   - (a) **Sauvegarde de l'application** : Administration, Sauvegardes. Elle copie la base sur le disque externe (les **14 dernières** gardées par défaut, réglage « conservation ») et dans `GED\Sauvegardes` (gardée **7 jours** par défaut, réglage distinct), et les documents de la GED sur le disque externe, dans son sous-dossier `GED` (nouveaux et modifiés seulement). Un disque absent n'empêche pas la copie dans la GED.
   - (b) **Script planifié** `scripts\sauvegarde_pharmacie.ps1`. Son en-tête indique : « Choisir ce script OU la sauvegarde automatique de l'application : pas les deux ».
   - Ne jamais garder les deux.
-- [ ] **11.2** Option (a) : Administration, Sauvegardes : régler le dossier (disque externe) et la rétention, puis lancer une **première sauvegarde**. **Où** : un poste ou le PC serveur. **Compte** : titulaire.
+- [ ] **11.2** Option (a) : Administration, Sauvegardes : régler le dossier (disque externe) et la rétention, puis **créer la clé de restauration AVANT toute sauvegarde** (section « Sauvegardes chiffrées », étapes C.1 à C.4), et seulement ensuite lancer une **première sauvegarde** (étape C.5). Une sauvegarde faite avant la clé copie la base et **toute la GED en clair** sur le disque externe, et ces copies ne sont jamais supprimées (décision du titulaire du 2026-12-14). **Où** : un poste ou le PC serveur. **Compte** : titulaire.
   - **Attendu** : un fichier `pharmacie_AAAAMMJJ_HHMMSS.dump` apparaît dans le dossier. Vérifier sa lisibilité :
     ```powershell
     & "C:\Program Files\PostgreSQL\18\bin\pg_restore.exe" --list "E:\Sauvegardes\Pharmacie\<fichier>.dump" > $null
@@ -1705,7 +1705,7 @@ Décision du titulaire du 2026-12-13 : **pas de pgAdmin chez le client**, ni Sta
 
 ### G9. Sauvegardes et essai de restauration
 
-- [ ] **G9.1** Officine : un seul mécanisme, la sauvegarde de l'application (parcours A, étapes 11.1, 11.2 et 11.2 bis : deux disques en rotation sans 2e serveur) ; première sauvegarde lisible (`pg_restore --list`, code 0). Sauvegardes chiffrées (version du 2026-12-13 et suivantes) : `pg_restore --list` ne lit pas un fichier `.pochif` ; leur lisibilité se contrôle par l'essai de restauration (section « Sauvegardes chiffrées », étapes C.6 et E.1 à E.3).
+- [ ] **G9.1** Officine : un seul mécanisme, la sauvegarde de l'application (parcours A, étapes 11.1, 11.2 et 11.2 bis : deux disques en rotation sans 2e serveur) ; première sauvegarde lisible (`pg_restore --list`, code 0). Sauvegardes chiffrées (version du 2026-12-13 et suivantes) : `pg_restore --list` ne lit pas un fichier `.pochif` ; leur lisibilité se contrôle par l'essai de restauration (section « Sauvegardes chiffrées », étapes C.6 et E.1 à E.3). Clé de restauration créée **avant** la première sauvegarde ; aucun fichier en clair sur le disque externe (dossier `GED` : seulement des `.pochif`).
 - [ ] **G9.2** Fichiers hors base sur le disque externe (`E:\Securite\`) : `cle-integrite.dat` (A 4.9), `super-admin.dat` (A 10.2) ; PFX de l'autorité au coffre (A 4.6).
 - [ ] **G9.3** **Essai de restauration** dans une base d'essai, jamais sur la base en service (parcours A, étape 11.4) :
   ```powershell
@@ -1832,13 +1832,13 @@ Section ajoutée par le lot « chiffrement des sauvegardes » ; elle complète F
 
 Ce qui est chiffré (AES-256-GCM, clé de fichier enveloppée en RSA-OAEP-SHA256) : la base sur le disque externe et dans `GED\Sauvegardes` (`pharmacie_….dump.pochif`), les documents de la GED copiés sur le disque externe (`<nom>.pochif`), la copie de secours (second emplacement). Ce qui reste en clair : les sauvegardes faites **avant** la création de la clé (elles expirent normalement, rien n'est supprimé), la copie de sécurité faite avant une restauration (`GED\Sauvegardes\pharmacie_avant_restauration_….dump`, sur le serveur), et le script de dépannage `sauvegarde_pharmacie.ps1` (option (b) de l'étape 11).
 
-**À l'installation, après la première sauvegarde réussie (titulaire)**
+**À l'installation, AVANT la première sauvegarde (titulaire)** : la clé est créée avant toute sauvegarde, pour que la base et les documents de la GED partent chiffrés dès la première copie et qu'aucune copie en clair n'existe jamais sur le disque externe (décision du titulaire du 2026-12-14). La création de la clé n'exige aucune sauvegarde préalable.
 
 - [ ] **C.1** Brancher la clé USB. Administration › Sauvegardes › **Chiffrement et essais** › « Créer la clé de restauration ». Lire l'avertissement, saisir le mot de passe de la clé deux fois, le dossier de la clé USB (ex. `E:\`), cocher « J'ai compris », saisir son mot de passe de connexion. **Attendu** : « Fichier de clé écrit et relu : E:\cle-restauration-sauvegardes-….porest ».
 - [ ] **C.2** « Imprimer la feuille du code de secours » (seule la feuille s'imprime). Ranger la feuille **à part** de la clé USB. Le code n'est montré qu'une fois.
 - [ ] **C.3** Vérifier la ligne « copie au serveur central » : « gardée depuis le … ». Sinon (synchronisation non activée ou central injoignable) : plus tard, indiquer le fichier de clé et « Déposer la copie au serveur central ».
 - [ ] **C.4** « J'ai rangé la clé USB et la feuille ».
-- [ ] **C.5** « Sauvegarder maintenant ». **Attendu** : message « Sauvegarde chiffrée (clé xxxx xxxx xxxx xxxx) » et un fichier `pharmacie_….dump.pochif` sur le disque externe.
+- [ ] **C.5** « Sauvegarder maintenant ». **Attendu** : message « Sauvegarde chiffrée (clé xxxx xxxx xxxx xxxx) » et un fichier `pharmacie_….dump.pochif` sur le disque externe. **Contrôle** : le dossier `GED` du disque externe ne contient que des fichiers `.pochif` (aucun document en clair) ; sinon, une sauvegarde est partie avant la clé : arrêter et prévenir l'éditeur.
 - [ ] **C.6** Faire tout de suite un **essai de restauration** (ci-dessous). Tant que la clé n'est pas créée, les sauvegardes continuent **sans chiffrement** et le titulaire est prévenu chaque semaine.
 
 **Essai de restauration trimestriel (titulaire)** — rappel au titulaire si aucun essai réussi depuis 90 jours (puis chaque semaine).
@@ -2180,6 +2180,7 @@ Cocher tout avant le jour J.
 - [ ] Nomenclature nationale importée, compteurs contrôlés
 - [ ] Notifications : message d'essai reçu
 - [ ] Compte super admin créé ; au moins un canal vérifié (téléphone ou e-mail)
+- [ ] Clé de restauration créée **avant** la première sauvegarde ; aucun fichier en clair sur le disque externe
 - [ ] Sauvegarde de l'application réglée, première sauvegarde faite, fichier lisible (ou script planifié, mais **un seul** des deux)
 - [ ] Test de restauration dans une base d'essai fait, base d'essai supprimée
 - [ ] Reprise de données (si besoin) : totaux contrôlés et rapport signé par le pharmacien
