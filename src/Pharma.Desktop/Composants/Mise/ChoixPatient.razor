@@ -5,12 +5,18 @@
     majuscules (GET /api/patients?q=), 10 propositions au plus. Sans le droit de vendre, la réponse ne contient ni dette ni plafond.
     Exemple : <ChoixPatient Id="ti-patient" Libelle="Patient remboursé" Requis="true" data-champ="patient"
                             Choix="@(choisi is null ? null : ChoixPatient.Nom(choisi))" OnChoisi="p => choisi = p" OnEfface="() => choisi = null" />
+    Renvoi vers la zone produit (caisse seulement, 2026-12-14 ; RenvoiProduit éteint par défaut) : un code produit scanné ici
+    (SaisieZonePatient.EstCodeProduit, validé par Entrée) part tout de suite vers OnRenvoiProduit ; une saisie qui ne trouve aucun patient
+    mais au moins un produit (ProduitExiste) propose « Aucun patient « … » : chercher le produit « … » (Entrée) », qui part vers
+    OnChercherProduit seulement sur Entrée ou clic. Le champ est vidé dans les deux cas ; un patient trouvé se choisit comme avant.
 *@
 
 <ChampSuggestions TItem="PatientDto" @ref="interieur" Id="@Id" Rechercher="Api.RechercherPatientsAsync" TexteDe="Nom" DetailDe="@(DetailDe ?? Detail)"
                   Complement="Complement" LibelleAucun="patient" ComplementAucun="@ComplementAucun" LibelleListe="Patients trouvés"
                   Libelle="@Libelle" Requis="Requis" Invalide="Invalide" Style="@Style" Cadre="Cadre" Choix="@Choix" ChangerPermis="ChangerPermis" TexteInitial="@TexteInitial"
-                  OnChoisi="ChoisirAsync" OnTexte="OnTexte" OnEfface="OnEfface" OnFocus="OnFocus" placeholder="@Placeholder" @attributes="Attributs" />
+                  OnChoisi="ChoisirAsync" OnTexte="OnTexte" OnEfface="OnEfface" OnFocus="OnFocus" placeholder="@Placeholder" @attributes="Attributs"
+                  ActionSiAucun="@(RenvoiProduit && ProduitExiste is not null ? ProposerProduitAsync : null)" OnActionSiAucun="OnChercherProduit"
+                  RenvoyerALEntree="@(RenvoiProduit ? SaisieZonePatient.EstCodeProduit : null)" OnRenvoi="OnRenvoiProduit" />
 
 @code {
     [Parameter, EditorRequired] public string Id { get; set; } = "";
@@ -39,6 +45,14 @@
     [Parameter] public EventCallback<string> OnTexte { get; set; }
     [Parameter] public EventCallback OnEfface { get; set; }
     [Parameter] public EventCallback OnFocus { get; set; }
+    /// <summary>Caisse : renvoi des codes produits vers la zone produit (faux par défaut : comportement inchangé ailleurs).</summary>
+    [Parameter] public bool RenvoiProduit { get; set; }
+    /// <summary>Recherche produit de l'écran : vrai si au moins un produit répond au texte (proposition « chercher le produit »).</summary>
+    [Parameter] public Func<string, Task<bool>>? ProduitExiste { get; set; }
+    /// <summary>« Chercher le produit » choisi (Entrée ou clic) : texte tapé, à chercher dans la zone produit.</summary>
+    [Parameter] public EventCallback<string> OnChercherProduit { get; set; }
+    /// <summary>Code produit scanné ici et validé par Entrée : saisie à traiter comme un scan dans la zone produit.</summary>
+    [Parameter] public EventCallback<string> OnRenvoiProduit { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Attributs { get; set; }
 
     private ChampSuggestions<PatientDto>? interieur;
@@ -48,6 +62,10 @@
 
     private static string? Detail(PatientDto p) =>
         string.Join(" · ", new[] { p.Telephone, p.NumAssure is null ? null : $"assuré {p.NumAssure}" }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+    /// <summary>Aucun patient pour le texte : proposition de chercher le produit, si la recherche produit de l'écran en trouve un.</summary>
+    private async Task<string?> ProposerProduitAsync(string t) =>
+        ProduitExiste is not null && await ProduitExiste(t) ? $"Aucun patient « {t} » : chercher le produit « {t} » (Entrée)" : null;
 
     public ValueTask FocusAsync() => interieur?.FocusAsync() ?? ValueTask.CompletedTask;
 

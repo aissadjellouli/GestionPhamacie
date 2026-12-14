@@ -99,6 +99,23 @@ ticket imprimé en arabe sur une **imprimante thermique réelle** [À VÉRIFIER 
 Windows : formes des lettres et sens à contrôler sur le papier) ; relecture des libellés arabes par un arabophone ; police arabe hors
 Windows (Liberation Sans n'a pas l'arabe) si une API tourne un jour sous Linux.
 
+## Caisse : produit tapé ou scanné dans la zone patient (lot du 2026-12-14, « go » du titulaire) : codé, non commité
+
+Renvoi en un geste « Aucun patient « … » : chercher le produit « … » (Entrée) » (jamais automatique) ; EAN-13, EAN-8, Data Matrix GS1 et
+QR du volet scannés dans la zone patient renvoyés seuls à la zone produit, par le chemin d'un scan (`SaisieZonePatient`, n° d'assuré
+12 chiffres et « /NN » jamais renvoyé) ; libellé « Patient » et pictos personne / boîte, ligne patient en bandeau ; curseur ramené dans la
+zone produit (arrivée sur la caisse, vente encaissée, mise en attente, dernière ligne retirée, retour d'annulation, fermeture de chaque
+fenêtre). Aucun script SQL. Essayé en réel (copie m108). **À faire / à décider** :
+- **Zone produit écrasée quand les boutons « Attente / Instance / En attente (n) » sont larges** (constat antérieur au lot, captures du
+  lot Data Matrix) : à 1 366 × 768 avec 33 ventes en attente, le champ de recherche du produit n'a presque plus de largeur (≈ 0 à 34 px ;
+  ≈ 154 px à 1 536). Cause probable du produit tapé dans la zone patient. Non modifié (mise en page A validée) : proposition à valider
+  par le titulaire (boutons en icônes ou « En attente (n) » abrégé sous 1 400 px, champ produit d'au moins 240 px).
+- Un patient choisi ne ramène pas le curseur dans la zone produit (comportement antérieur gardé : « ne pas changer la recherche du
+  patient quand un patient est trouvé ») [À DÉCIDER].
+- EAN-8 : un n° de téléphone fixe tapé sans son 0 (8 chiffres) serait renvoyé à la zone produit (règle demandée) ; aucun cas constaté
+  [À VÉRIFIER au comptoir]. Data Matrix scanné en clavier AZERTY (caractères « àé&… » au lieu des chiffres) : non reconnu dans la zone
+  patient (reste une recherche de patient).
+
 ## Data Matrix « données en plus » (lots du 2026-12-13 et du 2026-12-14) : codé, commité le 2026-12-14
 
 Un AI non géré (240, 241, 710-717, 90-99, 11, 31xx…) est sauté proprement (table GS1 des longueurs prédéfinies, sinon jusqu'au GS),

@@ -102,6 +102,33 @@ clavier (F2 à F12, F5 médecin, F6 patient, F7 recherche, F8 tiroir, « 3 * »,
   pour l'employé tant que le poste est ouvert (comme les rubriques repliées, `EtatMenus`), sur la Caisse, l'État de la caisse et la clôture. —
   `src/Pharma.Desktop/Composants/Caisse/NavCaisse.razor`
 
+### Produit tapé ou scanné dans la zone patient (2026-12-14, « go » du titulaire)
+Constat : les employés tapent ou scannent souvent le produit dans la recherche du patient (« Nom, téléphone ou n° d'assuré »), juste
+au-dessus de la recherche du produit. Caisse seulement : le comportement est porté par `ChoixPatient` mais éteint par défaut
+(`RenvoiProduit`), les autres écrans qui choisissent un patient sont inchangés. Inchangés aussi : la recherche du patient quand un patient
+est trouvé, les raccourcis F6 et F7, la saisie gardée. — `src/Pharma.Desktop/Composants/Mise/ChoixPatient.razor`,
+`src/Pharma.Desktop/Composants/Mise/ChampSuggestions.razor`, `src/Pharma.Desktop/Composants/Pages/Caisse.razor`
+- **Renvoi en un geste, jamais automatique** : si le texte tapé dans la zone patient ne trouve **aucun patient** mais que la recherche
+  produit de la caisse trouve **au moins un produit** (en stock ou non), la liste du patient propose, à la place de « Aucun patient pour … »,
+  « Aucun patient « amo » : chercher le produit « amo » (Entrée) ». Entrée ou un clic : le texte passe dans la zone produit, les résultats
+  produits s'affichent, la zone patient est vidée, le curseur va dans la zone produit. Rien ne part sans ce geste ; chaque nouvelle touche
+  retire la proposition jusqu'à la réponse suivante.
+- **Code produit scanné dans la zone patient : renvoyé automatiquement à la zone produit**, seulement quand la saisie validée par Entrée
+  (comme une douchette) est exactement **13 chiffres (EAN-13) ou 8 chiffres (EAN-8)**, un **Data Matrix GS1** (préfixe « ]d2 », ou
+  séparateur GS, ou « 01 » + 14 chiffres suivi d'autres données, plus de 16 caractères), ou un **QR du volet Chifa** (contient « ; », au moins
+  20 caractères : même seuil que la lecture du volet par la caisse). **Jamais renvoyés** : le n° d'assuré (12 chiffres, avec ou sans
+  suffixe « /NN »), 9 chiffres, un téléphone, tout texte avec une lettre hors des formes ci-dessus. Le code renvoyé suit **exactement le
+  chemin d'un scan de la zone produit** (volet, boîte ou Data Matrix et son alerte « données en plus non lues », produit en rupture,
+  code inconnu remis dans la zone produit pour être corrigé) ; ce que la zone produit contenait est remplacé, comme après un scan ;
+  la zone patient est vidée ; « Code produit déplacé dans la zone produit. » s'affiche discrètement au-dessus
+  de la zone produit jusqu'à la frappe suivante. — `src/Pharma.Shared/SaisieZonePatient.cs` (`EstCodeProduit`)
+- **Deux zones distinctes** : libellé « Patient » (picto personne, touche F6) en tête de la ligne patient, ligne patient dans un bandeau
+  (filet vert à gauche, fond `--surface-2`), 8 px de plus avant la zone produit, picto boîte devant « Produit, code-barres ou QR du volet ».
+- **Le curseur revient toujours dans la zone produit** : arrivée sur la caisse (poste.js place le curseur dans la recherche « autofocus »,
+  la zone produit, et non plus dans la première recherche de l'écran, qui était la zone patient), vente encaissée, mise en attente, panier
+  vidé ou dernière ligne retirée, retour d'« Annulation ou retour » et d'« Encaisser une dette », fermeture de **chaque** fenêtre de la caisse (règle commune :
+  `FenetreOuRubriqueOuverte`), sauf quand la fermeture envoie elle-même le curseur ailleurs (montant reçu, porteur, fond de caisse).
+
 ### Poste et caisse (session)
 - **Aucune écriture d'argent sur une caisse clôturée** (vente, paiement, annulation, retour, part du tiroir d'un règlement grossiste, argent porté au coffre pendant la journée) : la base la refuse, même lancée sur un autre poste pendant le comptage (« Cette caisse vient d'être clôturée »). — `database/migration/officine/064_caisse_cloturee.sql`
 - **Sans nom de poste, pas de caisse** : le poste doit être nommé (`TRACODEX_POSTE`) pour ouvrir, encaisser, annuler, rembourser, mettre en attente. — `src/Pharma.Application/Caisse/Sessions.cs`

@@ -18,6 +18,12 @@
     réponse si elle y figure encore (même élément ou même texte), sinon plus rien n'est mis en avant (Entrée garde alors son rôle
     normal). Chaque frappe et la fermeture du composant annulent l'attente en cours : aucune recherche ne part après fermeture.
     Le nombre de propositions est annoncé aux lecteurs d'écran (aria-live="polite").
+    Renvoi vers un autre champ (caisse, 2026-12-14 ; éteint par défaut, choix obligatoire seulement) :
+      - ActionSiAucun : quand rien ne répond, une action est proposée en tête de liste à la place du message « Aucun … » (Entrée ou
+        clic) ; jamais exécutée seule ; chaque frappe la retire jusqu'à la réponse suivante.
+      - RenvoyerALEntree : Entrée sur une saisie qui n'a rien à faire dans ce champ (code produit scanné dans la zone patient) ; elle
+        part tout de suite (OnRenvoi), sans recherche.
+      Dans les deux cas le champ est vidé (OnTexte reçoit « ») et le parent reçoit le texte.
 *@
 
 @if (Cadre)
@@ -94,6 +100,17 @@ else
     /// <summary>« Changer » : le choix n'est plus valable (le parent remet Choix à null).</summary>
     [Parameter] public EventCallback OnEfface { get; set; }
     [Parameter] public EventCallback OnFocus { get; set; }
+    /// <summary>
+    /// Choix obligatoire : texte tapé (sans espaces autour) → libellé d'une action proposée quand aucune proposition ne répond, ou
+    /// null (message « Aucun … » habituel). Null (défaut) : aucune action.
+    /// </summary>
+    [Parameter] public Func<string, Task<string?>>? ActionSiAucun { get; set; }
+    /// <summary>Action proposée choisie (Entrée ou clic) : le champ est vidé, le parent reçoit le texte tapé.</summary>
+    [Parameter] public EventCallback<string> OnActionSiAucun { get; set; }
+    /// <summary>Choix obligatoire : vrai si la saisie validée par Entrée doit quitter ce champ (null, défaut : jamais).</summary>
+    [Parameter] public Func<string, bool>? RenvoyerALEntree { get; set; }
+    /// <summary>Saisie renvoyée à l'Entrée (RenvoyerALEntree) : le champ est vidé, le parent reçoit la saisie telle que tapée.</summary>
+    [Parameter] public EventCallback<string> OnRenvoi { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Attributs { get; set; }
 
     private ElementReference champ;
@@ -101,6 +118,8 @@ else
     private string? valeurRecue;
     private List<TItem> resultats = [];
     private string? erreur;
+    /// <summary>Libellé de l'action proposée quand rien ne répond (ActionSiAucun) ; null : aucune.</summary>
+    private string? actionAucun;
     private int actif = -1, requete;
     private bool ouverte, chargement, voirActif, focusApresRendu, ferme;
     /// <summary>Vrai quand l'employé a lui-même mis une proposition en avant (flèches, souris) : gardée d'une réponse à l'autre.</summary>
@@ -115,6 +134,8 @@ else
     private bool Ouverte => ouverte && AssezDeLettres && (!Libre || resultats.Count > 0);
     private string IdListe => $"{Id}-liste";
     private string IdOption(int i) => $"{Id}-opt-{i}";
+    /// <summary>Action proposée affichée (aucune proposition, réponse arrivée).</summary>
+    private bool ActionVisible => !Libre && actionAucun is not null && resultats.Count == 0 && !chargement;
 
     protected override void OnInitialized() => texte = (Libre ? Valeur : TexteInitial) ?? "";
 
@@ -147,7 +168,7 @@ else
     {
         ++requete;
         attente?.Cancel();
-        (texte, resultats, actif, actifManuel, ouverte, chargement, erreur) = (valeur ?? "", [], -1, false, false, false, null);
+        (texte, resultats, actif, actifManuel, ouverte, chargement, erreur, actionAucun) = (valeur ?? "", [], -1, false, false, false, null, null);
         StateHasChanged();
     }
 
@@ -157,7 +178,7 @@ else
     private async Task SaisieAsync(ChangeEventArgs e)
     {
         texte = e.Value?.ToString() ?? "";
-        (ouverte, erreur) = (true, null);
+        (ouverte, erreur, actionAucun) = (true, null, null);
         if (Libre) { valeurRecue = texte; await ValeurChanged.InvokeAsync(texte); }
         await OnTexte.InvokeAsync(texte);
         var n = ++requete;
@@ -184,6 +205,14 @@ else
         if (ferme) return;
         var (liste, e) = await Rechercher(texte.Trim());
         if (n != requete || ferme) return;
+        // Rien ne répond : action proposée à la place du message « Aucun … » (le message reste si l'action n'a pas d'objet)
+        string? action = null;
+        if (!Libre && liste.Count == 0 && e is null && ActionSiAucun is not null)
+        {
+            action = await ActionSiAucun(texte.Trim());
+            if (n != requete || ferme) return;
+        }
+        actionAucun = action;
         var avaitManuel = actifManuel && actif >= 0 && actif < resultats.Count;
         var avant = avaitManuel ? resultats[actif] : default;
         (resultats, erreur, chargement) = (liste.Take(MaxPropositions).ToList(), e, false);
@@ -213,6 +242,7 @@ else
 
     /// <summary>Annonce aux lecteurs d'écran (aria-live) : nombre de propositions, une fois la réponse arrivée.</summary>
     private string Annonce => !Ouverte || chargement ? ""
+        : ActionVisible ? actionAucun!
         : resultats.Count == 0 ? (Libre ? "" : "Aucune proposition.")
         : resultats.Count == 1 ? "1 proposition." : $"{resultats.Count} propositions.";
 
@@ -228,6 +258,10 @@ else
                 (ouverte, voirActif, actifManuel) = (true, true, true);
                 actif = actif <= 0 ? resultats.Count - 1 : actif - 1;
                 break;
+            // Saisie qui n'a rien à faire ici (code produit dans la zone patient) : renvoyée tout de suite, sans recherche
+            case "Enter" when !Libre && RenvoyerALEntree is not null && RenvoyerALEntree(texte):
+                await RenvoyerAsync(OnRenvoi, texte);
+                break;
             // Recherche en attente (Entrée tapée vite) : la liste est mise à jour tout de suite ; le choix se fait ensuite, sur la bonne liste
             case "Enter" when chargement && AssezDeLettres && !Libre:
                 var n = ++requete;
@@ -237,6 +271,10 @@ else
                 break;
             case "Enter" when Ouverte && actif >= 0 && actif < resultats.Count:
                 await ChoisirAsync(resultats[actif]);
+                break;
+            // Rien ne répond et une action est proposée : Entrée la choisit (jamais seule)
+            case "Enter" when Ouverte && ActionVisible:
+                await RenvoyerAsync(OnActionSiAucun, texte.Trim());
                 break;
             // Valeur libre : Entrée garde le texte tapé (une recherche encore en route n'a plus d'objet)
             case "Enter":
@@ -254,6 +292,14 @@ else
         (texte, ouverte, resultats, actif, actifManuel, chargement, erreur) = (TexteDe(item), false, [], -1, false, false, null);
         if (Libre) { valeurRecue = texte; await ValeurChanged.InvokeAsync(texte); }
         await OnChoisi.InvokeAsync(item);
+    }
+
+    /// <summary>Le texte quitte ce champ (action proposée ou renvoi) : champ vidé, aucune recherche ne part, le parent reçoit le texte.</summary>
+    private async Task RenvoyerAsync(EventCallback<string> rappel, string valeur)
+    {
+        Afficher("");
+        await OnTexte.InvokeAsync("");
+        await rappel.InvokeAsync(valeur);
     }
 
     private async Task ChangerAsync()
@@ -294,13 +340,22 @@ else
         <input @ref="champ" @attributes="Attributs" id="@Id" type="@(Type ?? (Libre ? "text" : "search"))" autocomplete="off"
                aria-invalid="@(Invalide ? "true" : null)" role="combobox" aria-autocomplete="list"
                aria-expanded="@(Ouverte ? "true" : "false")" aria-controls="@IdListe"
-               aria-activedescendant="@(Ouverte && actif >= 0 ? IdOption(actif) : null)"
+               aria-activedescendant="@(Ouverte && actif >= 0 ? IdOption(actif) : Ouverte && ActionVisible ? IdOption(0) : null)"
                value="@texte" @oninput="SaisieAsync" @onkeydown="ToucheAsync" @onfocus="FocusRecuAsync" @onblur="Fermer" />
         <span class="visuellement-cache" aria-live="polite" aria-atomic="true">@Annonce</span>
         @if (Ouverte)
         {
             <ul class="suggestions" id="@IdListe" role="listbox" aria-label="@(LibelleListe ?? "Propositions")">
-                @if (resultats.Count == 0)
+                @if (ActionVisible)
+                {
+                    <li id="@IdOption(0)" role="option" aria-selected="true">
+                        <button type="button" tabindex="-1" class="actif action-aucun" data-champ="action_aucun"
+                                @onmousedown:preventDefault @onmousedown="() => RenvoyerAsync(OnActionSiAucun, texte.Trim())">
+                            <span><strong>@actionAucun</strong></span>
+                        </button>
+                    </li>
+                }
+                else if (resultats.Count == 0)
                 {
                     <li class="choix-vide" role="option" aria-disabled="true">@(chargement ? "Recherche…" : erreur ?? $"Aucun {LibelleAucun} pour « {texte.Trim()} »{ComplementAucun}.")</li>
                 }

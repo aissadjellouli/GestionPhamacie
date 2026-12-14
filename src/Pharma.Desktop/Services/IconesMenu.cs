@@ -89,7 +89,9 @@ public static class IconesMenu
         // Caisse (NavCaisse : adresse ou libellé de l'entrée)
         ["caisse"] = Panier, ["Ouvrir la caisse"] = Panier, ["caisse?rubrique=annulation"] = Retour, ["Annulation ou retour"] = Retour,
         ["caisse?rubrique=credit"] = Billets, ["Encaisser une dette"] = Billets, ["tiroir"] = Tiroir, ["Ouvrir le tiroir"] = Tiroir, ["bon"] = Imprimante,
-        ["caisse/etat"] = Barres, ["cloture?releve=true"] = Synchro, ["Relève d’équipe"] = Synchro, ["cloture"] = Cadenas, ["Clôturer la caisse"] = Cadenas
+        ["caisse/etat"] = Barres, ["cloture?releve=true"] = Synchro, ["Relève d’équipe"] = Synchro, ["cloture"] = Cadenas, ["Clôturer la caisse"] = Cadenas,
+        // Zones de saisie de la caisse (2026-12-14) : personne devant la zone patient, boîte sur la zone produit
+        ["caisse:patient"] = Patient, ["caisse:produit"] = Cartons
     };
 
     /// <summary>Tracé du picto d'une entrée ; null si l'entrée n'en a pas.</summary>

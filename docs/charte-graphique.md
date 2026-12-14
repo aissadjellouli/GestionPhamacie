@@ -1088,6 +1088,30 @@ Instance d'essai (API 5083 sur pharmacie_test, poste piloté par CDP), clair et 
 Non reproduit à l'essai : la consigne « en doute » (elle suit une panne pendant un encaissement ; rien n'est encaissé à l'essai) ; sa
 place (au-dessus du panier, hors de la ligne d'informations) est vérifiée par `CaisseMaquetteATests`.
 
+### Caisse : zone patient et zone produit distinctes (2026-12-14)
+
+Demande du titulaire (le produit était tapé dans la zone patient) : ligne patient dans son bandeau (filet `--accent-texte` de 4 px à
+gauche, fond `--surface-2`), libellé « Patient » (picto personne du catalogue `IconesMenu`, clé `caisse:patient`, 15 px gras vert, touche
+F6) en tête de ligne, 8 px de plus avant la zone produit (18 px entre le bas de la ligne patient et « Produit, code-barres ou QR du
+volet » à 1 536, 16 px à 1 366 ; 10 px avant), picto boîte (`caisse:produit`) devant ce libellé ; classes `.libelle-zone-patient`,
+`.icone-zone`, `.action-aucun` ; aucun style en ligne. Proposition « chercher le produit » : une seule ligne de la liste du patient, mise en
+avant, texte vert gras. Message discret « Code produit déplacé dans la zone produit. » : `.detail` dans le libellé de la zone produit (à la
+place des rappels « 3 * » et « + − »).
+
+Mesures (copie d'essai `pharmacie_test_m108_essai`, API 5083, poste piloté par CDP ; captures clair et sombre dans
+`C:\MesAtlassian\demo-tracodex\outils\captures-zone-patient-1214\apres\`). Défilement de la page / horizontal / colonne Paiement /
+débordement de la ligne patient :
+
+| État de la caisse | 1 536 × 890 | 1 366 × 768 |
+| --- | --- | --- |
+| Arrivée, « amo » tapé dans la zone patient (proposition « chercher le produit ») | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |
+| Après Entrée : « amo » dans la zone produit, 21 produits proposés | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |
+| EAN-13 renvoyé de la zone patient, une ligne au panier, message affiché | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |
+| Patient choisi (« Patient », nom, « +75 ans », « Anciennes ordonnances (3) », « Modifier le patient ») | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |
+
+Constat antérieur au lot (non modifié, signalé au reste à faire) : avec 33 ventes en attente, les boutons « + Prestation », « Attente »,
+« Instance » et « En attente (33) » laissent ≈ 154 px au champ du produit à 1 536 et presque rien à 1 366.
+
 ### Mesures du 2026-12-01 : Finances › Chifa « CHIFA non traitées » et contrôle avant signature (lot B)
 
 Poste compilé à part (`bin\horsvs`), API d'essai sur `pharmacie_test` avec une copie **fabriquée** de STOCK.mdb (25 factures), compte

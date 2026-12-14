@@ -88,6 +88,15 @@
         <!-- Ligne patient : patient, tiers payant, médecin et ordonnance, volet Chifa -->
         <section class="ligne-patient @(PanneauAffiche is not null ? "panneau-ouvert" : null)" aria-label="Patient et tiers payant" data-champ="ligne_patient"
                  inert="@(renvoi is not null || enCours)">
+            @* Distinction des deux zones (2026-12-14) : libellé « Patient » avec la personne devant la zone patient (la zone produit a la boîte) *@
+            @if (patient is null && !nouveauPatient)
+            {
+                <label for="caisse-patient" class="libelle-zone-patient" data-champ="libelle_zone_patient"><IconeMenu Cle="caisse:patient" Classe="icone-zone" />Patient<span class="touche-caisse">F6</span></label>
+            }
+            else
+            {
+                <span class="libelle-zone-patient" data-champ="libelle_zone_patient"><IconeMenu Cle="caisse:patient" Classe="icone-zone" />Patient</span>
+            }
             @if (patient is not null)
             {
                 <button type="button" class="etiquette-caisse etiquette-patient" aria-expanded="@(panneauCaisse == "patient" ? "true" : "false")"
@@ -109,7 +118,8 @@
                 <ChoixPatient @key="cleSaisieClient" Id="caisse-patient" Cadre="false" data-raccourci="patient"
                               aria-label="@(PatientObligatoire ? "Rechercher le patient (obligatoire)" : "Rechercher un patient (facultatif)")"
                               class="@Obligatoire.Classe(PatientManquant)" Invalide="PatientManquant && alerterPatient" OnFocus="() => alerterPatient = false"
-                              TexteInitial="@patientTexte" OnTexte="t => patientTexte = t" OnChoisi="ChoisirPatientAsync" />
+                              TexteInitial="@patientTexte" OnTexte="t => patientTexte = t" OnChoisi="ChoisirPatientAsync"
+                              RenvoiProduit="true" ProduitExiste="ProduitExisteAsync" OnChercherProduit="ChercherProduitDepuisPatientAsync" OnRenvoiProduit="RenvoyerScanPatientAsync" />
                 <button type="button" class="lien-bouton" @onclick="OuvrirNouveauPatient">Nouveau patient</button>
             }
             <span class="separateur-ligne" aria-hidden="true">·</span>
@@ -739,9 +749,14 @@
                 <div class="ligne-scan">
                     <div class="champ recherche">
                         @* Maquette A (2026-12-01) : le nombre de produits et de boîtes passe sous le panier (pied du tableau) *@
-                        <label for="scan">Produit, code-barres ou QR du volet <span class="touche-caisse">F7</span>
+                        <label for="scan"><IconeMenu Cle="caisse:produit" Classe="icone-zone" />Produit, code-barres ou QR du volet <span class="touche-caisse">F7</span>
                             @* Quantité au clavier (2026-11-27) : « 3 * » tapé avant le scan ou la recherche ; + et − sur la dernière ligne, champ vide *@
-                            @if (QuantiteSaisie > 1)
+                            @if (renvoiDepuisPatient)
+                            {
+                                @* Code produit scanné dans la zone patient et renvoyé ici (2026-12-14) : message discret, retiré à la frappe suivante *@
+                                <span class="detail" role="status" data-champ="renvoi_produit">@SaisieZonePatient.MessageRenvoi</span>
+                            }
+                            else if (QuantiteSaisie > 1)
                             {
                                 <strong class="quantite-prefixe" role="status">× @QuantiteSaisie au prochain produit</strong>
                             }
@@ -3196,6 +3211,7 @@
     private async Task RechercherApresSaisieAsync()
     {
         listeActif = null;   // toute frappe (scan compris) annule la proposition mise en avant par les flèches
+        renvoiDepuisPatient = false;   // message « code produit déplacé » : retiré dès la frappe suivante
         // + ou − traité comme quantité de la dernière ligne (ToucheAsync) : le signe ne reste pas dans la recherche
         if (signeAEffacer && texte is "+" or "-")
         {
@@ -3337,8 +3353,16 @@
             finally { scansEnCours.Release(); }
             return;
         }
+        await ValiderSaisieProduitAsync(texte.Trim());
+    }
+
+    /// <summary>
+    /// Saisie validée par Entrée dans la zone produit (scan ou frappe), ou code produit scanné dans la zone patient et renvoyé ici
+    /// (2026-12-14) : un seul chemin, alertes (Data Matrix lu en partie, volet, boîte) comprises.
+    /// </summary>
+    private async Task ValiderSaisieProduitAsync(string saisie)
+    {
         // « 3 * » seul suivi d'Entrée : rien à chercher, la quantité reste tapée pour le scan qui suit
-        var saisie = texte.Trim();
         var (quantite, reste) = LirePrefixeQuantite(saisie);
         if (quantite > 1 && reste.Trim().Length == 0) return;
         // Le code lu est pris et la saisie vidée tout de suite, avant toute attente : le scan suivant peut déjà arriver.
@@ -3350,6 +3374,33 @@
         await scansEnCours.WaitAsync();
         try { await TraiterCodeAsync(code, quantite, saisie); }
         finally { scansEnCours.Release(); }
+    }
+
+    // ---- Produit tapé ou scanné dans la zone patient (2026-12-14) ----
+
+    /// <summary>Message discret après un renvoi automatique (SaisieZonePatient.MessageRenvoi) ; retiré à la frappe suivante.</summary>
+    private bool renvoiDepuisPatient;
+
+    /// <summary>Recherche produit de la caisse pour la proposition « chercher le produit » de la zone patient : au moins un produit ?</summary>
+    private async Task<bool> ProduitExisteAsync(string t)
+    {
+        if (t.Trim().Length < 2) return false;
+        var (trouves, err) = await Api.RechercherAuComptoirAsync(t, 1);
+        return err is null && trouves.Count > 0;
+    }
+
+    /// <summary>« Aucun patient : chercher le produit » choisi (Entrée ou clic) : le texte passe dans la zone produit, ses résultats affichés.</summary>
+    private async Task ChercherProduitDepuisPatientAsync(string t)
+    {
+        (texte, listeActif, renvoiDepuisPatient, focaliserScan) = (t, null, false, true);
+        await RechercherAsync();
+    }
+
+    /// <summary>Code produit scanné dans la zone patient (EAN, Data Matrix, QR du volet) : traité exactement comme un scan de la zone produit.</summary>
+    private async Task RenvoyerScanPatientAsync(string saisie)
+    {
+        (listeActif, actifScan, renvoiDepuisPatient, focaliserScan) = (null, -1, true, true);
+        await ValiderSaisieProduitAsync(saisie.Trim());
     }
 
     // ---- Caisse au clavier (2026-11-27, revue d'ergonomie n° 3) ----
@@ -3376,6 +3427,15 @@
         var l = derniereAjoutee is { } d && lignes.Contains(d) ? d : lignes.LastOrDefault();
         return l is not null && (l.Lot is not null || l.EstPrestation) ? l : null;
     }
+
+    /// <summary>
+    /// Fenêtre de la caisse ouverte (toutes celles de l'écran de vente) ou partie « Annulation ou retour » / « Encaisser une dette »
+    /// affichée : à sa fermeture, le curseur revient dans la zone produit (OnAfterRenderAsync, 2026-12-14).
+    /// </summary>
+    private bool FenetreOuRubriqueOuverte => rubrique != "" || FenetreSurLaVente || (nouveauPatient && patient is null) || nouveauMedecin is not null
+        || ligneAnnulation is not null || receptionConfrere is not null || equivalentAilleurs is not null || instanceOuverte || reprisesOuvertes
+        || restesOuverts || anciennesOuvertes || controleChifaOuvert || listeChifaOuverte;
+    private bool fenetreOuverteAvant;
 
     /// <summary>Une fenêtre est ouverte au-dessus de la vente : les touches de paiement n'agissent pas derrière elle.</summary>
     private bool FenetreSurLaVente => imageAgrandie || cameraOuverte || prestationsOuvert || motifAttenteOuvert || patientsAttenteOuvert
@@ -3842,6 +3902,11 @@
             try { await champPorteurNom.FocusAsync(); }
             catch (Exception e) when (e is InvalidOperationException or Microsoft.JSInterop.JSException) { }   // champ retiré entre-temps
         }
+        // 2026-12-14 : à la fermeture de toute fenêtre de la caisse (ou au retour d'« Annulation ou retour » / « Encaisser une dette »),
+        // le curseur revient dans la zone produit, sauf si la fermeture l'envoie elle-même ailleurs (montant reçu, porteur, fond)
+        var fenetreOuverte = FenetreOuRubriqueOuverte;
+        if (fenetreOuverteAvant && !fenetreOuverte && !focaliserFond && !focaliserRecu && !focaliserPorteur) focaliserScan = true;
+        fenetreOuverteAvant = fenetreOuverte;
         // Ergonomie (2026-11-27) : curseur dans « Fond de caisse » à l'ouverture ; à F12 refusé, sur le champ qui manque (montant reçu,
         // ou recherche produit quand le panier est vide)
         if (focaliserFond || focaliserRecu || focaliserScan)
@@ -4037,6 +4102,7 @@
         EffacerBandeauSiRetire(l.ProduitId);
         SignalerRetrait(l, l.Quantite);
         await AnnulerRepriseSiPanierVideAsync();
+        if (lignes.Count == 0) (focaliserScan, renvoiDepuisPatient) = (true, false);   // 2026-12-14 : dernière ligne retirée (le bouton disparaît) : curseur dans la zone produit
         await RecalculerAsync();
     }
 
@@ -4049,6 +4115,7 @@
         if (l.Quantite <= 0) { lignes.Remove(l); EffacerBandeauSiRetire(l.ProduitId); }
         if (delta < 0) SignalerRetrait(l, -delta);
         await AnnulerRepriseSiPanierVideAsync();
+        if (lignes.Count == 0) (focaliserScan, renvoiDepuisPatient) = (true, false);   // 2026-12-14 : dernière ligne retirée (le bouton disparaît) : curseur dans la zone produit
         await RecalculerAsync();
     }
 
@@ -5691,6 +5758,7 @@
     {
         lignes.Clear();
         alertesLecture.Clear();   // 2026-12-14 : l'alerte de lecture du Data Matrix concerne la vente terminée
+        renvoiDepuisPatient = false;   // 2026-12-14 : message du renvoi depuis la zone patient, propre à la vente terminée
         OublierRetraitQarib();   // lot E3 : le retrait lié à ce panier est terminé (encaissé, vidé ou mis en attente)
         (panneauCaisse, infosOuvertes) = (null, false);   // revue : nouvelle vente, aucun panneau ni détail resté ouvert
         repriseAttenteId = null;   // panier vidé après un encaissement ou une mise en attente : plus de vente reprise ouverte

@@ -2,10 +2,12 @@
    (ou l'infobulle, menu réduit) porte le sens. *@
 @if (IconesMenu.Trace(Cle) is { } trace)
 {
-    <span class="icone-nav" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="@trace" /></svg></span>
+    <span class="@(Classe ?? "icone-nav")" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="@trace" /></svg></span>
 }
 
 @code {
     /// <summary>Clé du picto : adresse de l'écran, « theme:… », « achats:… », « accueil:… ».</summary>
     [Parameter] public string? Cle { get; set; }
+    /// <summary>Classe du picto (« icone-nav » par défaut, menus) ; « icone-zone » devant une zone de saisie de la caisse.</summary>
+    [Parameter] public string? Classe { get; set; }
 }

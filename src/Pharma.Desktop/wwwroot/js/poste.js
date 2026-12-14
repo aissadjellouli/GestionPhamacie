@@ -147,7 +147,10 @@ document.addEventListener('keydown', function (e) {
     var libre = !actif || actif === document.body || actif.tagName === 'A' || actif.tagName === 'BUTTON'
       || (actif.closest && actif.closest('.entete, .nav-laterale, .admin-nav'));
     if (!libre) { dernier = ecran; return; }
-    var champs = document.querySelectorAll('.page input[type="search"]');
+    // Recherche principale désignée par l'écran (autofocus) d'abord : à la caisse, la zone produit et jamais la recherche du patient
+    // placée au-dessus d'elle (2026-12-14 : le produit était tapé dans la zone patient)
+    var champs = Array.prototype.slice.call(document.querySelectorAll('.page input[type="search"][autofocus]'))
+      .concat(Array.prototype.slice.call(document.querySelectorAll('.page input[type="search"]')));
     for (var i = 0; i < champs.length; i++) {
       var c = champs[i];
       if (c.offsetParent !== null && !c.disabled && !c.readOnly && !c.closest('.voile')) { dernier = ecran; c.focus(); return; }
