@@ -175,6 +175,19 @@ public sealed class PasserApiCompteService : CommandeOutil
             }
         }
 
+        // Dossier de l'API : fermé aux utilisateurs depuis le 2026-12-13 (DroitsLivraison.Api) : le nouveau compte du service doit y lire et exécuter,
+        // sinon le service ne redémarre plus (posé avant le changement de compte, aucune coupure)
+        if (Directory.Exists(dossierApi))
+        {
+            if (simulation) Simule($"donner le droit de lecture et d'exécution à {compte}", dossierApi);
+            else
+            {
+                var r = await c.Lanceur.LancerAsync(new DemandeProcessus("icacls.exe", [dossierApi, "/grant", $"{compte}:(OI)(CI)RX", "/T", "/C", "/Q"]), ct);
+                if (r.Code != 0) throw new ExceptionOutil($"Droit de lecture non posé sur {dossierApi} (icacls, code {r.Code}) : {string.Join(' ', r.Lignes)}");
+                c.Sortie.EcrireLigne($"   [OK] lecture et exécution de l'API : {dossierApi}");
+            }
+        }
+
         // Clé de CE serveur pour l'offre : lecture seule (décision du 2026-11-29), posée avant le changement de compte (aucune coupure)
         await DonnerLectureCleOffreAsync();
         await DonnerDescripteurCleOffreAsync();

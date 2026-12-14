@@ -62,6 +62,37 @@ internal static class AuthEndpoints
             })
            .ExigerConnexion(motDePasseProvisoire: true, superAdmin: true);
 
+        // Export protégé (décision C du titulaire, 2026-12-13) : tout export de données redemande le mot de passe de l'employé connecté, même session
+        // ouverte ; jeton à usage unique, valable 2 minutes, lié à l'employé, à sa session et à la famille d'export. Mot de passe faux : compté comme à
+        // la connexion (blocage après 5 refus) et inscrit au journal. Permise en lecture seule de l'offre (préfixe /api/auth).
+        app.MapPost("/api/auth/export/jeton", async (DemandeJetonExportDto req, Pharma.Application.SecuriteBase.DemanderJetonExport demander, ClaimsPrincipal user,
+                HttpRequest requete, CancellationToken ct) =>
+            {
+                var (jeton, expire) = await demander.ExecuterAsync(user.UtilisateurId(), SessionJeton.Identifiant(requete.HttpContext), req.MotDePasse, req.Objet, ct);
+                return Results.Ok(new JetonExportDto(jeton, expire));
+            })
+           .ExigerConnexion()
+           .GererErreursMetier();
+
+        // Export fabriqué par le poste (le serveur ne voit pas le fichier) : déclaré AVANT l'écriture ; consomme le jeton et inscrit l'export au journal
+        app.MapPost("/api/auth/export/declaration", async (DeclarationExportDto req, Pharma.Application.SecuriteBase.JetonsExport jetons,
+                Pharma.Application.Commun.IJournal journal, ClaimsPrincipal user, HttpRequest requete, CancellationToken ct) =>
+            {
+                var id = user.UtilisateurId();
+                if (!Pharma.Application.SecuriteBase.ObjetsExport.Connu(req.Objet)
+                    || jetons.Consommer(req.Jeton, id, SessionJeton.Identifiant(requete.HttpContext), req.Objet) != Pharma.Application.SecuriteBase.IssueJetonExport.Valable)
+                {
+                    await journal.EcrireAsync(id, "export_refuse", null, null, new Dictionary<string, object?> { ["objet"] = req.Objet, ["motif"] = "jeton absent ou refusé" }, null, ct);
+                    return Results.Json(new ErreurDto("Autorisation d’export expirée ou déjà utilisée : saisissez de nouveau votre mot de passe pour exporter.",
+                        null, false, EnteteExport.CodeInvalide), statusCode: StatusCodes.Status403Forbidden);
+                }
+                await journal.EcrireAsync(id, "export_donnees", null, null, new Dictionary<string, object?>
+                    { ["objet"] = req.Objet, ["lignes"] = req.Lignes, ["detail"] = req.Detail is { Length: > 200 } d ? d[..200] : req.Detail, ["origine"] = "poste" }, null, ct);
+                return Results.NoContent();
+            })
+           .ExigerConnexion()
+           .GererErreursMetier();
+
         // L'employé choisit son code comptoir (connexion par mot de passe exigée)
         app.MapPut("/api/auth/code-comptoir", async (CodeComptoirRequete req, DefinirCodeComptoir definir, ClaimsPrincipal user, CancellationToken ct) =>
             {

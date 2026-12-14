@@ -5,12 +5,12 @@ namespace Pharma.Domain.Reglages;
 
 /// <summary>
 /// Réglage fiscal (table parametre_fiscal, ligne unique). Règles aujourd'hui portées par les contraintes SQL (ck_parametre_fiscal_*) :
-/// conservation de 6 à 30 ans, format d'export fixe « csv-v1 », séparateur du CSV. Le fuseau est un identifiant de fuseau
+/// conservation de 10 à 30 ans (CPF art. 64, rédaction de la LF 2025, loi 24-08 art. 99 : 10 ans), format d'export fixe « csv-v1 », séparateur du CSV. Le fuseau est un identifiant de fuseau
 /// (par exemple Africa/Algiers).
 /// </summary>
 public static partial class RegleFiscale
 {
-    public const int ConservationMin = 6;
+    public const int ConservationMin = 10;
     public const int ConservationMax = 30;
     public const string FormatCsvV1 = "csv-v1";
     public const int FuseauLongueurMax = 64;

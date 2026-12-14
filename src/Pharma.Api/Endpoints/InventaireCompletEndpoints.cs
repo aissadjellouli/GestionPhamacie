@@ -64,7 +64,8 @@ internal static class InventaireCompletEndpoints
                 var (contenu, nom) = await gerer.EtatPdfAsync(id, pdf, (await pharmacie.LireAsync(ct)).Nom, user.UtilisateurId(), ct);
                 return Results.File(contenu, "application/pdf", nom);
             })
-         .ExigerTitulaire();
+         .ExigerTitulaire()
+         .ExigerJetonExport(Pharma.Application.SecuriteBase.ObjetsExport.InventaireEtat);
     }
 
     private static CampagneInventaireDto VersDto(CampagneInventaire c) => new(c.Id, c.Mode, c.Statut, c.CommenceLe, c.CommencePar, c.ClotureLe, c.CloturePar,

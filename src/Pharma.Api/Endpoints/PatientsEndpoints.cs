@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Pharma.Api.Securite;
+using Pharma.Application.Commun;
 using Pharma.Application.Patients;
 using Pharma.Domain.Securite;
 using Pharma.Shared;
@@ -23,9 +24,15 @@ internal static class PatientsEndpoints
                     req.Nom, req.Prenom, req.Telephone, req.NumAssure, req.OrganismeId, req.PlafondCredit, req.Email), user.UtilisateurId(), ct))))
            .ExigerPermission(Permissions.CaisseVendre);
 
-        api.MapGet("/patients/{id:long}/fiche", async (long id, LireFichePatient lire, Pharma.Application.Commun.IHorloge horloge, CancellationToken ct) =>
+        // Carnet des opérations (loi 25-11, E2) : chaque ouverture de fiche est tracée (identifiant, écran d'origine, motif de l'écran),
+        // une fois par minute au plus pour le même écran (rafraîchissement)
+        api.MapGet("/patients/{id:long}/fiche", async (long id, string? contexte, LireFichePatient lire, Pharma.Application.Commun.IHorloge horloge,
+                TraceConsultation trace, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var f = await lire.ExecuterAsync(id, ct);
+                var origine = MotifsCarnet.Contexte(contexte ?? "fiche");
+                await trace.NoterAsync(user.UtilisateurId(), ActionsCarnet.FicheOuverte, "patient", id,
+                    new Dictionary<string, object?> { ["contexte"] = origine }, Permissions.CaisseVendre, MotifsCarnet.Motif(origine), ct);
                 var proches = await lire.ProchesAsync(id, ct);
                 // Assuré principal possible : l'actuel, et les fiches de même n° de base qui peuvent l'être (pas ses propres ayants droit)
                 var candidats = proches.Where(p => p.Id == f.AssurePrincipalId
@@ -40,6 +47,17 @@ internal static class PatientsEndpoints
                 static ProchePatientDto Dto(ProchePatient p) => new(p.Id, p.Nom, p.NumAssure, p.Lien);
             })
            .ExigerPermission(Permissions.CaisseVendre);
+
+        // Carnet des opérations (loi 25-11, E2, décision C2) : un patient choisi dans les suggestions est tracé AU CHOIX (jamais à chaque
+        // frappe, jamais le texte tapé) : identifiant, écran d'origine (liste fermée), motif de l'écran. Appel du poste sans attente.
+        api.MapPost("/patients/{id:long}/choix", async (long id, ChoixPatientRequete req, TraceConsultation trace, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var origine = MotifsCarnet.Contexte(req.Contexte);
+                await trace.NoterAsync(user.UtilisateurId(), ActionsCarnet.PatientChoisi, "patient", id,
+                    new Dictionary<string, object?> { ["contexte"] = origine }, null, MotifsCarnet.Motif(origine), ct);
+                return Results.NoContent();
+            })
+           .ExigerPermission(DroitsRecherche);
 
         // Avoir du patient (script 106) : solde (jamais négatif) et mouvements, séparés de sa dette
         api.MapGet("/patients/{id:long}/avoir", async (long id, int? page, int? taille, Pharma.Application.Caisse.ConsulterAvoir consulter, CancellationToken ct) =>
@@ -85,9 +103,12 @@ internal static class PatientsEndpoints
 
         // Patients › « Droits expirés ou bientôt expirés » : paginée, filtrée par état, organisme et période (date de fin)
         api.MapGet("/patients/droits-chifa", async (string? etat, string? organisme, DateOnly? du, DateOnly? au, int? page, int? taille,
-                ListerSuiviDroitsChifa lister, Pharma.Application.Commun.IHorloge horloge, CancellationToken ct) =>
+                ListerSuiviDroitsChifa lister, Pharma.Application.Commun.IHorloge horloge, TraceConsultation trace, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var p = await lister.ExecuterAsync(etat, organisme, du, au, Pharma.Application.Commun.DemandePage.Lire(page, taille), ct);
+                await trace.NoterAsync(user.UtilisateurId(), ActionsCarnet.DroitsChifaConsultes, "patient", null, new Dictionary<string, object?>
+                    { ["etat"] = etat, ["organisme"] = organisme, ["du"] = du, ["au"] = au, ["page"] = p.Numero, ["lignes"] = p.Lignes.Count },
+                    Permissions.CaisseVendre, MotifsCarnet.TiersPayant, ct);
                 return Results.Ok(new PageDto<SuiviDroitChifaDto>(p.Lignes.Select(l => new SuiviDroitChifaDto(l.PatientId, l.Nom, l.NumAssure,
                     RangAssure.Extraire(l.NumAssure), l.Organisme, l.DateFinDroit, DroitsChifa.Expires(l.DateFinDroit, horloge.Aujourdhui) ? "expires" : "bientot",
                     l.DerniereVente)).ToList(), p.Total, p.Numero, p.Taille));
@@ -124,26 +145,40 @@ internal static class PatientsEndpoints
         // Patients › « Fichier des patients » (2026-11-18) : liste paginée et filtrée par le serveur (la recherche rapide GET /patients?q= reste
         // inchangée). organisme : id ou « aucun » ; droits : expires_ou_bientot, expires, bientot ; dette : selon le droit qui la montre déjà
         api.MapGet("/patients/fichier", async (string? texte, string? organisme, bool? chronique, bool? credit, string? droits, bool? sms,
-                int? page, int? taille, ListerFichierPatients lister, ClaimsPrincipal user, CancellationToken ct) =>
+                int? page, int? taille, ListerFichierPatients lister, TraceConsultation trace, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var p = await lister.ExecuterAsync(new SaisieFiltreFichierPatients(texte, organisme, chronique, credit, droits, sms),
                     user.UtilisateurId(), Pharma.Application.Commun.DemandePage.Lire(page, taille), ct);
+                // Carnet (loi 25-11, E2) : une trace par page lue ; filtres fermés seulement, jamais le texte tapé (seulement « texte saisi ») ;
+                // la recherche se relance à chaque frappe : ni le texte ni le nombre de lignes n'entrent dans la clé anti-doublon (une trace par minute)
+                await trace.NoterAsync(user.UtilisateurId(), ActionsCarnet.FichierConsulte, "patient", null, new Dictionary<string, object?>
+                    { ["texte_saisi"] = !string.IsNullOrWhiteSpace(texte), ["organisme"] = organisme, ["chronique"] = chronique, ["credit"] = credit,
+                      ["droits"] = droits, ["sms"] = sms, ["page"] = p.Numero }, Permissions.CaisseVendre, MotifsCarnet.GestionPatients, ct);
                 return Results.Ok(new PageDto<PatientFichierDto>(p.Lignes.Select(l => new PatientFichierDto(l.Id, l.Nom, l.Prenom, l.Telephone,
                     l.NumAssure, l.Organisme, l.DateFinDroit, l.EtatDroits, l.Chronique, l.ConsentementSms, l.SoldeCredit)).ToList(), p.Total, p.Numero, p.Taille));
             })
            .ExigerPermission(Permissions.CaisseVendre);
 
         // sansWilaya : filtre « wilaya à renseigner » de l'écran des médecins (2026-11-16)
-        api.MapGet("/medecins", async (string? q, bool? sansWilaya, RechercherMedecins rechercher, CancellationToken ct) =>
-                Results.Ok((sansWilaya == true ? await rechercher.SansWilayaAsync(q, ct) : await rechercher.ExecuterAsync(q, ct))
-                    .Select(m => new MedecinDto(m.Id, m.Nom, m.Specialite, m.Telephone, m.Adresse, m.Email, m.NumeroOrdre, m.CodeCnas, m.Wilaya))))
+        // Carnet (script 253, E5) : une trace par recherche, une fois par minute au plus ; jamais le texte tapé (seulement « texte saisi »)
+        api.MapGet("/medecins", async (string? q, bool? sansWilaya, RechercherMedecins rechercher, TraceConsultation trace, ClaimsPrincipal user,
+                CancellationToken ct) =>
+            {
+                var liste = sansWilaya == true ? await rechercher.SansWilayaAsync(q, ct) : await rechercher.ExecuterAsync(q, ct);
+                await trace.NoterAsync(user.UtilisateurId(), ActionsCarnet.MedecinsConsultes, "medecin", null, new Dictionary<string, object?>
+                    { ["texte_saisi"] = !string.IsNullOrWhiteSpace(q), ["sans_wilaya"] = sansWilaya == true }, null, MotifsCarnet.GestionPatients, ct);
+                return Results.Ok(liste.Select(m => new MedecinDto(m.Id, m.Nom, m.Specialite, m.Telephone, m.Adresse, m.Email, m.NumeroOrdre, m.CodeCnas, m.Wilaya)));
+            })
            .ExigerPermission(DroitsRechercheMedecins);
 
         // Fiche d'un médecin par son identifiant (même droit que la recherche) : relue avant une correction ciblée (wilaya de la caisse)
-        api.MapGet("/medecins/{id:long}", async (long id, RechercherMedecins rechercher, CancellationToken ct) =>
-                await rechercher.LireAsync(id, ct) is { } m
-                    ? Results.Ok(new MedecinDto(m.Id, m.Nom, m.Specialite, m.Telephone, m.Adresse, m.Email, m.NumeroOrdre, m.CodeCnas, m.Wilaya))
-                    : Results.NotFound())
+        api.MapGet("/medecins/{id:long}", async (long id, RechercherMedecins rechercher, TraceConsultation trace, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                if (await rechercher.LireAsync(id, ct) is not { } m) return Results.NotFound();
+                await trace.NoterAsync(user.UtilisateurId(), ActionsCarnet.MedecinsConsultes, "medecin", id, new Dictionary<string, object?>(), null,
+                    MotifsCarnet.GestionPatients, ct);
+                return Results.Ok(new MedecinDto(m.Id, m.Nom, m.Specialite, m.Telephone, m.Adresse, m.Email, m.NumeroOrdre, m.CodeCnas, m.Wilaya));
+            })
            .ExigerPermission(DroitsRechercheMedecins);
 
         // Référentiel des wilayas (liste bornée : fiche médecin, zone de l'officine)
@@ -152,8 +187,8 @@ internal static class PatientsEndpoints
            // Référentiel public (code et nom) : tout employé connecté, pour afficher partout la wilaya avec son nom (décision du 2026-12-04)
            .ExigerConnexion();
 
-        api.MapPost("/medecins", async (NouveauMedecinDto req, CreerMedecin creer, CancellationToken ct) =>
-                Results.Ok(new IdentifiantDto(await creer.ExecuterAsync(VersSaisie(req), ct))))
+        api.MapPost("/medecins", async (NouveauMedecinDto req, CreerMedecin creer, ClaimsPrincipal user, CancellationToken ct) =>
+                Results.Ok(new IdentifiantDto(await creer.ExecuterAsync(VersSaisie(req), user.UtilisateurId(), ct))))
            .ExigerPermission(Permissions.CaisseVendre);
 
         api.MapPut("/medecins/{id:long}", async (long id, NouveauMedecinDto req, ModifierMedecin modifier, ClaimsPrincipal user, CancellationToken ct) =>

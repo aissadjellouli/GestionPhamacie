@@ -13,7 +13,7 @@ namespace Pharma.Api.Synchronisation;
 /// personnelle dans les messages d'erreur rendus (codes et motifs du serveur central).
 /// </summary>
 public sealed partial class ClientServeurCentralHttp(ICertificatSync certificats, ILogger<ClientServeurCentralHttp> logger) : IClientServeurCentral, IClientChargementCentral,
-    Pharma.Application.Reseau.IClientReseau, IClientReferentiels, Pharma.Application.Reseau.IClientReseauZone, Pharma.Application.Gardes.IClientGardes, Pharma.Application.Reseau.IClientReseauPoste,
+    Pharma.Application.Reseau.IClientReseau, IClientReferentiels, Pharma.Application.Reseau.IClientReseauZone, Pharma.Application.Reseau.IClientReseauStockGroupe, Pharma.Application.Gardes.IClientGardes, Pharma.Application.Reseau.IClientReseauPoste,
     Pharma.Application.Reseau.IClientReseauCascade, Pharma.Application.Vitrine.IClientVitrine
 {
     private static readonly TimeSpan Delai = TimeSpan.FromSeconds(60);
@@ -215,6 +215,15 @@ public sealed partial class ClientServeurCentralHttp(ICertificatSync certificats
         (await PosterAsync<DemandeRetraitCompteDistantDto, ReponseCompteDistantDto>(adresse, "api/v1/acces-distants/retrait",
             new DemandeRetraitCompteDistantDto(compte), ct)).OrdresAnnules;
 
+    /// <summary>Script central 138 : copie CHIFFRÉE du fichier de clé de restauration des sauvegardes (illisible au central).</summary>
+    public async Task DeposerCleRestaurationAsync(string adresse, string empreinte, byte[] fichierCle, CancellationToken ct = default) =>
+        await PosterAsync<DepotCleRestaurationDto, object>(adresse, "api/v1/cle-restauration", new DepotCleRestaurationDto(empreinte, Convert.ToBase64String(fichierCle)), ct);
+
+    /// <summary>Script central 138 : copies gardées au central pour l'officine du certificat, la plus récente d'abord.</summary>
+    public async Task<IReadOnlyList<Pharma.Application.Sauvegardes.CopieCleCentrale>> ClesRestaurationAsync(string adresse, CancellationToken ct = default) =>
+        (await LireGetAsync<List<CleRestaurationCentraleDto>>(adresse, "api/v1/cle-restauration", ct) ?? [])
+            .Select(c => new Pharma.Application.Sauvegardes.CopieCleCentrale(c.Empreinte, Convert.FromBase64String(c.FichierBase64), c.DeposeeLe.UtcDateTime)).ToList();
+
     /// <summary>Lot RS2 : recherche dans le stock du groupe du titulaire (POST /api/v1/reseau/groupe) ; aucun nom de patient, aucun prix.</summary>
     public async Task<Pharma.Application.Reseau.ReponseGroupeSync> RechercherGroupeAsync(string adresse, string? numEnregistrement, string? codeBarre,
         int quantite, CancellationToken ct = default)
@@ -287,7 +296,35 @@ public sealed partial class ClientServeurCentralHttp(ICertificatSync certificats
         var r = await PosterAsync<DemandeReseauZoneDto, ReponseReseauZoneDto>(adresse, "api/v1/reseau/zone",
             new DemandeReseauZoneDto(reseau, numEnregistrement, codeBarre, quantite), ct);
         return new Pharma.Application.Reseau.ReponseZoneSync(r.Statut, (r.Officines ?? []).Select(o => new Pharma.Application.Reseau.OfficineZone(
-            o.Nom, o.Telephone, o.Adresse, o.WilayaCode, o.Commune, o.Zone, o.DistanceKm, o.MajLe?.UtcDateTime)).ToList());
+            o.Nom, o.Telephone, o.Adresse, o.WilayaCode, o.Commune, o.Zone, o.DistanceKm, o.MajLe?.UtcDateTime,
+            string.IsNullOrEmpty(o.Resultat) ? "disponible" : o.Resultat)).ToList());
+    }
+
+    /// <summary>« Go stock réseau » (script central 130) : officines du groupe qui ont ouvert la liste de leur stock (GET /api/v1/reseau/groupe/stock/officines).</summary>
+    public async Task<IReadOnlyList<Pharma.Application.Reseau.OfficineStockOuvert>> OfficinesStockOuvertAsync(string adresse, CancellationToken ct = default)
+    {
+        var r = await LireGetAsync<List<OfficineStockGroupeDto>>(adresse, "api/v1/reseau/groupe/stock/officines", ct);
+        return (r ?? []).Select(o => new Pharma.Application.Reseau.OfficineStockOuvert(o.Officine, o.Nom, o.WilayaCode, o.Commune, o.MajLe?.UtcDateTime)).ToList();
+    }
+
+    /// <summary>Script central 130 : une page de la liste du stock d'une officine du groupe (POST /api/v1/reseau/groupe/stock).</summary>
+    public async Task<Pharma.Application.Reseau.ReponseStockGroupeSync> StockGroupeAsync(string adresse, Guid officine, string? filtre, int page, int taille,
+        CancellationToken ct = default)
+    {
+        var r = await PosterAsync<DemandeStockGroupeDto, ReponseStockGroupeDto>(adresse, "api/v1/reseau/groupe/stock",
+            new DemandeStockGroupeDto(officine, filtre, page, taille), ct);
+        return new Pharma.Application.Reseau.ReponseStockGroupeSync(r.Statut, r.Total, (r.Lignes ?? []).Select(l => new Pharma.Application.Reseau.LigneStockGroupe(
+            l.Nom, l.Dosage, l.Forme, l.Quantite, l.PeremptionProche, l.MajLe?.UtcDateTime)).ToList());
+    }
+
+    /// <summary>Script central 130 : pages de la liste de MON stock vues par les autres officines du groupe (GET /api/v1/reseau/groupe/stock/vues).</summary>
+    public async Task<Pharma.Application.Commun.Page<Pharma.Application.Reseau.VueStockGroupe>> VuesStockGroupeAsync(string adresse,
+        Pharma.Application.Commun.DemandePage page, CancellationToken ct = default)
+    {
+        var r = await LireGetAsync<PageVuesStockGroupeDto>(adresse, $"api/v1/reseau/groupe/stock/vues?page={page.Page}&taille={page.Taille}", ct);
+        return new Pharma.Application.Commun.Page<Pharma.Application.Reseau.VueStockGroupe>((r?.Lignes ?? []).Select(v =>
+            new Pharma.Application.Reseau.VueStockGroupe(v.Le.UtcDateTime, v.Officine, v.Page, v.Filtre)).ToList(),
+            (int)Math.Min(int.MaxValue, r?.Total ?? 0), page.Page, page.Taille);
     }
 
     /// <summary>« Go cascade » (script central 067) : recherche en cascade dans tous les réseaux (POST /api/v1/reseau/cascade) ; groupe en quantité, ailleurs oui/non.</summary>

@@ -210,7 +210,7 @@ public sealed class StockReserveQaribSql(NpgsqlDataSource db, ILogger<StockReser
                 repriseRefusee += refusees.Length;
             }
             if (!vues.Contains(r.ReservationId) && !await JournalQaribSql.ADejaAsync(cx, tx, r.ReservationId, ["reservee"], ct))
-                await JournalQaribSql.NoterAsync(cx, tx, log, r.DossierId, r.ReservationId, "reservee", null, null, null, null, r.MontantAnnonce, ct);
+                await JournalQaribSql.NoterAsync(cx, tx, log, r.DossierId, r.ReservationId, "reservee", null, null, null, null, null, ct);   // aucun montant annoncé (2026-12-13)
         }
         if (listeComplete)
         {
@@ -240,8 +240,7 @@ public sealed class StockReserveQaribSql(NpgsqlDataSource db, ILogger<StockReser
             {
                 if (deja.Contains(reservation) || await JournalQaribSql.ADejaAsync(cx, tx, reservation, ["annulee", "echue", "retiree"], ct)) continue;
                 var fin = RegleStockReserveQarib.ClasserFin(f.Expire, maintenantUtc ?? DateTime.UtcNow, causes is not null && causes.TryGetValue(reservation, out var t) ? t : null);
-                var montant = await JournalQaribSql.MontantAnnonceAsync(cx, tx, reservation, ct);
-                await JournalQaribSql.NoterAsync(cx, tx, log, f.Dossier, reservation, fin.Evenement, null, fin.Auteur, fin.UtilisateurId, null, montant, ct, fin.SurvenuLeUtc);
+                await JournalQaribSql.NoterAsync(cx, tx, log, f.Dossier, reservation, fin.Evenement, null, fin.Auteur, fin.UtilisateurId, null, null, ct, fin.SurvenuLeUtc);
             }
         }
         await tx.CommitAsync(ct);
@@ -278,7 +277,7 @@ public sealed class StockReserveQaribSql(NpgsqlDataSource db, ILogger<StockReser
         }
         // Statistiques : annulation par l'employé, confirmée par le central (le miroir écrit les autres fins)
         if (dossier is not null && utilisateurId is { } employe && !await JournalQaribSql.ADejaAsync(cx, tx, reservationId, ["annulee", "echue", "retiree"], ct))
-            await JournalQaribSql.NoterAsync(cx, tx, log, dossier, reservationId, "annulee", null, "employe", employe, null, await JournalQaribSql.MontantAnnonceAsync(cx, tx, reservationId, ct), ct);
+            await JournalQaribSql.NoterAsync(cx, tx, log, dossier, reservationId, "annulee", null, "employe", employe, null, null, ct);
         await tx.CommitAsync(ct);
     }
 }

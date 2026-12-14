@@ -96,4 +96,18 @@ public static class Permissions
     /// les produits sous registre restent réservés au droit « psychotropes.registre ».
     /// </summary>
     public const string PatientsHistorique = "patients.historique";
+
+    /// <summary>
+    /// Traiter les demandes d'accès et de rectification des patients sur leurs données (loi 18-07, art. 35 ; script 243) : enregistrer la demande,
+    /// éditer le PDF de toutes leurs données, noter la rectification, refuser avec motif. Donnée personnelle et de santé : titulaire seul par
+    /// défaut, délégable ; chaque étape et chaque édition sont journalisées.
+    /// </summary>
+    public const string PatientsDroitsPersonnes = "patients.droits_personnes";
+
+    /// <summary>
+    /// Protection des données (loi 18-07, rédaction de la loi 25-11 ; script 253) : lire le carnet des opérations (journal des actions et
+    /// transmissions au central), en remettre un extrait à l'ANPDP, tenir l'inventaire des violations de données. Titulaire seul par défaut,
+    /// délégable (délégué à la protection des données) ; chaque lecture et chaque extrait sont inscrits au carnet.
+    /// </summary>
+    public const string ProtectionDonnees = "protection.donnees";
 }

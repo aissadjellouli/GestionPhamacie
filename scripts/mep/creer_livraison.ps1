@@ -12,6 +12,9 @@
       - publication sans symboles de débogage, puis scripts\mep\nettoyer_livraison.ps1 (plus de .pdb ni de configuration de
         développement, scripts SQL et PowerShell sans commentaires, contrôles) ;
       - contrôle qu'aucun mot de passe n'est écrit dans Api\appsettings.json ;
+      - refus de fabriquer sans la clé publique de l'éditeur pour les codes d'offre (CleEditeur) : sans elle, aucun code d'activation ne serait
+        exigé (décision du titulaire du 2026-12-12 : code obligatoire, même pour l'offre de base) ;
+      - dossier technique de la version rangé hors de la livraison (-DossierTechnique, jamais effacé : conformité fiscale, 6 ans) ;
       - obfuscation de nos assemblys (lot P2 de la protection du code) par .NET Reactor en version complète (option -licensed : aucun
         fichier de la version d'essai ne peut partir), fichiers de correspondance rangés HORS de la livraison.
     À lancer sur le PC des sources (SDK .NET 10, .NET Reactor installé et activé), depuis le dossier du dépôt. Le dépôt n'est jamais modifié.
@@ -45,6 +48,12 @@
 .PARAMETER SansManifeste
     Fabrique une livraison SANS manifeste signé ni garde des scripts (essai interne) : l'API démarre sans contrôle. Ne se livre pas en officine.
 
+.PARAMETER DossierTechnique
+    Dossier de l'éditeur où se range le dossier technique de chaque version (conformité fiscale, docs\conformite-fiscale.md § 6.1 et F4) : description des
+    traitements fiscaux, extraits des règles métier, schéma de la base, scripts SQL livrés avec leur SHA-256, manifeste. Un sous-dossier par version, hors de
+    la livraison, JAMAIS effacé ni écrasé par ce script ; à garder 6 ans après l'année de la version. Vide : dossier « <Sortie>-dossier-technique » à côté de
+    la livraison (à déplacer dans l'archivage de l'éditeur). Produit par dossier_technique_livraison.ps1 une fois la livraison terminée.
+
 .PARAMETER Certificat
     Empreinte du certificat de signature de code (lot S3) : signe en Authenticode les programmes et les scripts avant le manifeste. Vide : non signé
     (certificat de l'éditeur pas encore acheté).
@@ -63,6 +72,7 @@ param(
     [switch]$Remplacer,
     [string]$Obfuscateur = "",
     [string]$Correspondances = "",
+    [string]$DossierTechnique = "",
     [switch]$SansObfuscation,
     [string]$ClePrivee = "",
     [switch]$CleEssai,
@@ -77,6 +87,8 @@ $racine = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 
 # Manifeste signé (lot S2) : la clé de livraison est contrôlée avant toute publication (pas de livraison fabriquée à moitié)
 . (Join-Path $PSScriptRoot "proteger_livraison.ps1")
+# Code d'activation obligatoire (2026-12-12) : la clé publique de l'éditeur pour les codes d'offre doit être compilée, sans exception
+Assert-CleEditeurOffre $racine
 $editeur = $null; $clePublique = ""
 if ($SansManifeste) {
     Write-Warning "Livraison SANS manifeste signé ni garde des scripts (-SansManifeste) : essai interne seulement, ne pas la livrer en officine."
@@ -106,6 +118,7 @@ if (Test-Path -LiteralPath $Sortie) {
 $Finale = $Sortie
 $Sortie = "$Finale.en-cours"
 if (-not $Correspondances) { $Correspondances = "$Finale-correspondances" }
+if (-not $DossierTechnique) { $DossierTechnique = "$Finale-dossier-technique" }
 if (Test-Path -LiteralPath $Sortie) { Remove-Item -LiteralPath $Sortie -Recurse -Force }
 New-Item -ItemType Directory -Force $Sortie | Out-Null
 try {
@@ -151,6 +164,9 @@ $scriptsLivres = @(
     "mep\creer_dossier_journaux.ps1"
     "mep\migrer-secrets-serveur.ps1"
     "mep\passer-api-compte-service.ps1"
+    "mep\ouvrir-intervention.ps1"
+    "mep\fermer-intervention.ps1"
+    "mep\verifier-administrateurs.ps1"
     "mep\mettre_a_jour_base_officine.ps1"
     "second-serveur\autoriser-lecture-copie-ged.ps1"
     "second-serveur\basculer-second-serveur.ps1"
@@ -213,5 +229,12 @@ catch {
 }
 if (Test-Path -LiteralPath $Finale) { Remove-Item -LiteralPath $Finale -Recurse -Force }
 Move-Item -LiteralPath $Sortie -Destination $Finale
+# Dossier technique de la version (fiscalité, F4) : hors de la livraison, jamais effacé ; la livraison reste en place si sa fabrication échoue
+Write-Host "== Dossier technique de la version" -ForegroundColor Cyan
+$essaiLivraison = [bool]$SansManifeste -or [bool]$CleEssai -or [bool]$CertificatEssai -or [bool]$SansObfuscation
+$paramsTechnique = @{ Livraison = $Finale; Destination = $DossierTechnique; Racine = $racine }
+if ($essaiLivraison) { $paramsTechnique.Essai = $true }
+$dossierTechniqueEcrit = & (Join-Path $PSScriptRoot "dossier_technique_livraison.ps1") @paramsTechnique
 Write-Host ""
 Write-Host "Livraison prête dans $Finale (dernier script : $dernier)." -ForegroundColor Green
+Write-Host "Dossier technique (à garder 6 ans, jamais livré) : $($dossierTechniqueEcrit | Select-Object -Last 1)" -ForegroundColor Green

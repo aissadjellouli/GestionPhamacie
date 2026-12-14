@@ -129,6 +129,13 @@ public interface IDatePlancherFichier
     DateTime? LireSignatureMax() => null;
     /// <summary>Mémorise la plus grande date de signature vue (jamais reculée).</summary>
     void NoterSignatureMax(DateTime utc) { }
+    /// <summary>
+    /// Code obligatoire (décision du titulaire du 2026-12-12) : début de la période d'essai gardé hors base (une base recréée sur ce serveur ne
+    /// rouvre pas l'essai) ; null : jamais noté.
+    /// </summary>
+    DateTime? LireDebutEssai() => null;
+    /// <summary>Mémorise le début de l'essai (jamais avancé : seule une date plus ancienne remplace la date notée).</summary>
+    void NoterDebutEssai(DateTime utc) { }
 }
 
 /// <summary>

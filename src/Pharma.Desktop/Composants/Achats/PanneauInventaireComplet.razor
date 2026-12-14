@@ -1,4 +1,5 @@
 @inject ApiClient Api
+@inject DemandesExport Export
 @inject SessionPoste Session
 
 @* Inventaire complet (annuel) : chaque rayon se compte avec l'outil de l'inventaire tournant ; lancement et clôture par le titulaire. *@
@@ -240,7 +241,11 @@
         await EtatAsync(id);
     }
 
-    private async Task EtatAsync(long id)
+    // Export protégé : le mot de passe est ressaisi avant l'état d'inventaire (fenêtre commune), le serveur refuse sans jeton
+    private Task EtatAsync(long id) =>
+        Export.Demander(FamillesExport.InventaireEtat, "Exporter l’état de l’inventaire", async () => { await EtatInventaireAsync(id); return null; });
+
+    private async Task EtatInventaireAsync(long id)
     {
         var (contenu, nom, e) = await Api.EtatInventaireAsync(id);
         if (e is not null) { erreur = e; return; }

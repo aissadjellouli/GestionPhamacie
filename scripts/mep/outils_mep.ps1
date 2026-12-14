@@ -130,7 +130,7 @@ function Test-NomBase([string]$Nom) {
     }
 }
 
-# Scripts numérotés « NNN_*.sql » (jamais les scripts « 101b », « 111b », « 163b », « 166b » : ils se lancent à part), dans l'ordre des numéros.
+# Scripts numérotés « NNN_*.sql » (jamais les scripts « 101b », « 111b », « 163b », « 166b », « 245b » : ils se lancent à part), dans l'ordre des numéros.
 function Get-ScriptsNumerotes {
     param([Parameter(Mandatory)][string]$Dossier)
     if (-not (Test-Path -LiteralPath $Dossier)) { throw "Dossier de scripts introuvable : $Dossier" }
@@ -141,9 +141,10 @@ function Get-ScriptsNumerotes {
 }
 
 # Numéros de database\migration\officine jamais attribués (docs/base-de-donnees.md, « Numérotation ») : tolérés par Test-SuiteSansTrou.
-# Les scripts « b » (101b, 111b, 163b, 166b) ne sont pas dans la liste numérotée (Get-ScriptsNumerotes les ignore).
+# Les scripts « b » (101b, 111b, 163b, 166b, 245b) ne sont pas dans la liste numérotée (Get-ScriptsNumerotes les ignore).
+# 244 et 245 : jamais attribués (244 : pas créé, lot « export » ; 245 : seul le script d'administrateur 245b existe), constaté le 2026-12-13.
 # 213 : numéro RÉSERVÉ aux promotions Tracodex Qarib (le lot qui crée ce script retire 213 de la liste, ici, dans OutilsPostgres.NumerosNonAttribues et dans RevueBaseScriptsTests).
-$script:NumerosNonAttribues = @(113, 119, 213)
+$script:NumerosNonAttribues = @(113, 119, 213, 244, 245)
 
 # La suite numérotée de l'officine doit être sans trou ni doublon (comme celle du central, 00_creer_base_centrale.ps1), hors numéros non attribués.
 function Test-SuiteSansTrou {

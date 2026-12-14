@@ -25,6 +25,12 @@ public static class JsonRelais
         AllowOutOfOrderMetadataProperties = true,
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
+
+    /// <summary>
+    /// Relecture d'une vue DÉJÀ ENREGISTRÉE (contrôlée à sa réception) : membres inconnus ignorés. Sert aux vues reçues avant le 2026-12-13 qui portaient encore
+    /// un prix par ligne : ce prix reste en base (aucune donnée effacée) mais n'est plus jamais lu ni montré. Jamais pour un message reçu du réseau.
+    /// </summary>
+    public static readonly JsonSerializerOptions OptionsVueEnregistree = new(Options) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Skip };
 }
 
 /// <summary>Motifs de refus d'ordonnance (valeurs stables, communes au poste, au central et au service patient). « illisible » n'est jamais compté.</summary>
@@ -103,8 +109,8 @@ public sealed record OfficineAdherenteV1(string Id, string Nom, string Adresse, 
 // Vue du dossier (événement « dossier ») : ce que la PWA affiche
 // ===================================================================================================================================
 
-/// <summary>Ligne réservée : produit, quantité et prix unitaire annoncé par l'officine (jamais en liste comparative).</summary>
-public sealed record LigneVueV1(string Nom, int Quantite, decimal? Prix);
+/// <summary>Ligne mise de côté : produit et quantité. JAMAIS de prix : Qarib ne donne aucun prix (décision du titulaire du 2026-12-13, loi 18-05 art. 3).</summary>
+public sealed record LigneVueV1(string Nom, int Quantite);
 
 /// <summary>Réservation chez une officine. Rang 1 : code 1 (officine du jugement) ; rang 2 : code 2 (officine du complément, envoyé après sa confirmation).</summary>
 public sealed record ReservationVueV1(string OfficineId, int Rang, string Code, DateTimeOffset LimiteLe, List<LigneVueV1> Lignes);

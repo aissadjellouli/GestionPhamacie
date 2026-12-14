@@ -243,7 +243,7 @@
     {
         if (lignes.Count == 0) { (sensibles, basculer) = (new HashSet<long>(), false); return; }
         // Le contrôle ne regarde que les produits : une quantité encore invalide n'empêche pas de repérer un psychotrope
-        var requete = lignes.Select(l => new LigneQaribRequete(l.ProduitId, Quantite(l.QuantiteTexte) ?? 1, l.EnStock, null)).ToList();
+        var requete = lignes.Select(l => new LigneQaribRequete(l.ProduitId, Quantite(l.QuantiteTexte) ?? 1, l.EnStock)).ToList();
         var (r, e) = await Api.ControlerLignesQaribAsync(DossierId, requete);
         if (r is null) { erreur = e ?? "Contrôle des produits impossible."; return; }
         erreur = null;

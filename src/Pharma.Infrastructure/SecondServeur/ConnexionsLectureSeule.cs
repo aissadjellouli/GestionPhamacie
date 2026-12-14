@@ -29,16 +29,23 @@ public sealed class ConnexionsLectureSeule : IVerrouBase
 
     public void Initialiser(NpgsqlConnection cnx)
     {
-        if (!_actif) return;
-        using var cmd = new NpgsqlCommand("SET default_transaction_read_only = on", cnx);
-        cmd.ExecuteNonQuery();
+        if (_actif)
+        {
+            using var cmd = new NpgsqlCommand("SET default_transaction_read_only = on", cnx);
+            cmd.ExecuteNonQuery();
+        }
+        // Session de l'API : relevée (pid et début) pour que la sonde des connexions hors API ne la prenne pas pour une intruse
+        SecuriteBase.RegistreSessionsApi.NoterConnexion(cnx);
     }
 
     public async Task InitialiserAsync(NpgsqlConnection cnx)
     {
-        if (!_actif) return;
-        await using var cmd = new NpgsqlCommand("SET default_transaction_read_only = on", cnx);
-        await cmd.ExecuteNonQueryAsync();
+        if (_actif)
+        {
+            await using var cmd = new NpgsqlCommand("SET default_transaction_read_only = on", cnx);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        await SecuriteBase.RegistreSessionsApi.NoterConnexionAsync(cnx);
     }
 
     /// <summary>Source de connexions de l'API : fuseau de l'officine, verrou de lecture seule et pas de remise à zéro à la fermeture.</summary>

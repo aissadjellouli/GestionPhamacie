@@ -127,6 +127,33 @@ public sealed class StockInventairesSqlTests(CopieSql copie, ITestOutputHelper s
     }
 
     [FactSql]
+    public async Task Data_matrix_lu_en_partie_lot_et_peremption_non_lus_jamais_deduits()
+    {
+        // 2026-12-14 : AI inconnu sans séparateur (données en plus non lues) : le lot ne se cherche qu'avec ce qui a été lu
+        var d = copie.Donnees;
+        var gtin = $"0{Random.Shared.NextInt64(1_000_000_000_000L, 9_999_999_999_999L)}";
+        var produit = await d.ProduitAsync();
+        await d.ExecuterAsync("UPDATE produit SET code_barre = @c WHERE id = @p", ("c", gtin[1..]), ("p", produit));
+        var mars = await d.LotAsync(produit, 3);
+        var juin = await d.LotAsync(produit, 3);
+        await d.ExecuterAsync("UPDATE lot SET numero_lot = 'LOTAMB', date_peremption = '2027-03-31' WHERE id = @l", ("l", mars));
+        await d.ExecuterAsync("UPDATE lot SET numero_lot = 'LOTAMB', date_peremption = '2027-06-30' WHERE id = @l", ("l", juin));
+        var sut = new InventairesSql(copie.Source);
+        const char gs = (char)29;
+
+        // Lot caché dans l'AI 240 : aucun lot désigné (saisie à la main), même si la péremption lue n'en désigne qu'un
+        var lotCache = $"01{gtin}17270331240REF10LOTAMB";
+        Assert.True(Gs1DataMatrix.DonneesNonLuesDans(lotCache));
+        Assert.Null(await sut.LotParCodeAsync(lotCache));
+        // Péremption cachée : deux lots de ce n° (deux dates) : aucun choisi d'office
+        var peremptionCachee = $"01{gtin}10LOTAMB{gs}240REF17270331";
+        Assert.True(Gs1DataMatrix.DonneesNonLuesDans(peremptionCachee));
+        Assert.Null(await sut.LotParCodeAsync(peremptionCachee));
+        // Péremption lue : le lot de cette date
+        Assert.Equal(mars, await sut.LotParCodeAsync($"01{gtin}17270331" + $"10LOTAMB{gs}240REF"));
+    }
+
+    [FactSql]
     public async Task Script230_deux_employes_sur_la_meme_ligne_total_somme_et_chacun_son_compte()
     {
         // Ligne déjà comptée 4 par A avant le script 230 (sans compte d'employé) : reprise au nom de A, puis B ajoute le sien

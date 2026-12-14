@@ -75,6 +75,17 @@ public interface IStockageSauvegarde
     /// rien n'est supprimé, un document plus récent à la destination est gardé. Renvoie le nombre de documents recopiés.
     /// </summary>
     int RestaurerDocuments(string source, string destination);
+    /// <summary>
+    /// Chiffrement des sauvegardes (script 251) : pg_dump dans un fichier temporaire du SERVEUR (jamais sur le disque externe), chiffré
+    /// pour la clé publique vers « fichier », puis le temporaire est supprimé. Renvoie la taille du fichier chiffré.
+    /// </summary>
+    Task<long> ExporterBaseChiffreeAsync(string fichier, byte[] clePublique, CancellationToken ct = default) => throw new NotSupportedException();
+    /// <summary>Comme CopierDocuments, chaque document étant chiffré (« nom.pochif ») ; nouveaux et modifiés seulement.</summary>
+    int CopierDocumentsChiffres(string source, string destination, string exclure, byte[] clePublique) => throw new NotSupportedException();
+    /// <summary>Restauration de la GED avec la clé de restauration ouverte : les documents chiffrés sont déchiffrés et contrôlés.
+    /// Sans clé : copie chiffrée présente → RegleMetierException.</summary>
+    int RestaurerDocuments(string source, string destination, System.Security.Cryptography.RSA? cle) =>
+        cle is null ? RestaurerDocuments(source, destination) : throw new NotSupportedException();
 }
 
 public sealed record ResultatSauvegarde(string Statut, string? Fichier, long? TailleOctets, string Message);
@@ -87,8 +98,15 @@ public sealed record ResultatSauvegarde(string Statut, string? Fichier, long? Ta
 /// en années. Disque absent ou échec : inscrit au journal et signalé au titulaire (SMS et e-mail).
 /// </summary>
 public sealed class LancerSauvegarde(ISauvegardesDepot depot, IStockageSauvegarde stockage, IAlertesTitulaire alertes, IHorloge horloge,
-    Ged.ReglagesGed? ged = null, ITraceErreurs? trace = null, CopierSauvegardeSecours? secours = null)
+    Ged.ReglagesGed? ged = null, ITraceErreurs? trace = null, CopierSauvegardeSecours? secours = null, ICleSauvegardeDepot? cles = null)
 {
+    public const string MentionNonChiffree =
+        " Sauvegarde NON chiffrée : la clé de restauration n’est pas encore créée (Administration › Sauvegardes › Chiffrement et essais).";
+
+    /// <summary>Base exportée chiffrée si une clé de restauration est en service, sinon en clair (jamais d'arrêt des sauvegardes).</summary>
+    private Task<long> ExporterAsync(string fichier, CleSauvegardeActive? cle, CancellationToken ct) =>
+        cle is null ? stockage.ExporterBaseAsync(fichier, ct) : stockage.ExporterBaseChiffreeAsync(fichier, cle.ClePublique, ct);
+
     public async Task<ResultatSauvegarde> ExecuterAsync(bool automatique, long? utilisateurId, DateTime maintenantLocal, CancellationToken ct = default)
     {
         var r = await depot.ReglagesAsync(ct);
@@ -97,7 +115,10 @@ public sealed class LancerSauvegarde(ISauvegardesDepot depot, IStockageSauvegard
         var declenchement = automatique ? "automatique" : "manuel";
         var debut = horloge.MaintenantUtc;
 
-        var nom = $"pharmacie_{maintenantLocal:yyyyMMdd_HHmmss}.dump";
+        // Clé de restauration en service (script 251) : sauvegardes chiffrées ; sinon en clair avec mention (alerte à part, chaque semaine)
+        var cle = cles is null ? null : await cles.ActiveAsync(ct);
+        var nom = $"pharmacie_{maintenantLocal:yyyyMMdd_HHmmss}.dump" + (cle is null ? "" : ChiffrementSauvegarde.Extension);
+        var mention = cle is null ? (cles is null ? "" : MentionNonChiffree) : $" Sauvegarde chiffrée (clé {CleRestauration.EmpreinteCourte(cle.Empreinte)}).";
         if (!stockage.DisqueDisponible(r.Dossier))
         {
             var message = $"Le disque de sauvegarde ({Path.GetPathRoot(r.Dossier)}) est absent ou inaccessible.";
@@ -106,11 +127,12 @@ public sealed class LancerSauvegarde(ISauvegardesDepot depot, IStockageSauvegard
                 try
                 {
                     var secours = Path.Combine(ged.Dossier(Ged.TypesGed.Sauvegardes), nom);
-                    await stockage.ExporterBaseAsync(secours, ct);
+                    await ExporterAsync(secours, cle, ct);
                     PurgerGed(r, maintenantLocal);
                     message += $" Copie de secours gardée dans la GED : {secours}.";
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException) { message += $" Copie dans la GED impossible : {ex.Message}"; }
+            message += mention;
             await Terminer(new ResultatSauvegarde("disque_absent", null, null, message), debut, declenchement, utilisateurId, ct);
             await Signaler(true, message, ct);
             return new ResultatSauvegarde("disque_absent", null, null, message);
@@ -120,7 +142,7 @@ public sealed class LancerSauvegarde(ISauvegardesDepot depot, IStockageSauvegard
         ResultatSauvegarde resultat;
         try
         {
-            var taille = await stockage.ExporterBaseAsync(fichier, ct);
+            var taille = await ExporterAsync(fichier, cle, ct);
             var supprimes = 0;
             // Jamais le fichier qui vient d'être écrit (revue : horloge du PC en arrière, son nom le classait parmi les plus anciens)
             foreach (var ancien in stockage.Sauvegardes(r.Dossier).Where(f => !string.Equals(Path.GetFullPath(f), Path.GetFullPath(fichier),
@@ -142,8 +164,10 @@ public sealed class LancerSauvegarde(ISauvegardesDepot depot, IStockageSauvegard
                 // Documents de la GED sur le disque externe, avec la base
                 try
                 {
-                    var documents = stockage.CopierDocuments(ged.Racine, Path.Combine(r.Dossier, "GED"), Ged.TypesGed.Sauvegardes);
-                    copie += $" GED : {documents} document(s) nouveau(x) ou modifié(s) copié(s) sur le disque.";
+                    var documents = cle is null
+                        ? stockage.CopierDocuments(ged.Racine, Path.Combine(r.Dossier, "GED"), Ged.TypesGed.Sauvegardes)
+                        : stockage.CopierDocumentsChiffres(ged.Racine, Path.Combine(r.Dossier, "GED"), Ged.TypesGed.Sauvegardes, cle.ClePublique);
+                    copie += $" GED : {documents} document(s) nouveau(x) ou modifié(s) copié(s){(cle is null ? "" : " chiffré(s)")} sur le disque.";
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { copie += $" Copie des documents de la GED impossible : {ex.Message}"; }
                 copie += Nettoyer(r, maintenantLocal);
@@ -153,7 +177,7 @@ public sealed class LancerSauvegarde(ISauvegardesDepot depot, IStockageSauvegard
                 try { copie += await secours.ExecuterAsync(fichier, r.Conservation, ct) ?? ""; }
                 catch (Exception ex) when (ex is not OperationCanceledException) { copie += $" Copie de secours impossible : {ex.Message}"; }
             resultat = new ResultatSauvegarde("reussie", fichier, taille,
-                $"Sauvegarde de {taille / 1024.0 / 1024.0:0.0} Mo" + (supprimes > 0 ? $", {supprimes} ancienne(s) supprimée(s)." : ".") + copie);
+                $"Sauvegarde de {taille / 1024.0 / 1024.0:0.0} Mo" + (supprimes > 0 ? $", {supprimes} ancienne(s) supprimée(s)." : ".") + copie + mention);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

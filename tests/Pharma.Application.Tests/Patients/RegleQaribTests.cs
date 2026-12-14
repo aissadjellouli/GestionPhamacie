@@ -66,6 +66,21 @@ public class RegleQaribTests
         Assert.Equal(attendu, RegleQarib.PsychotropeOuSensible(classe, sensible));
 
     [Theory]
+    [InlineData("libre", false, false, true)]          // seul cas permis en attendant la liste officielle
+    [InlineData("libre", true, false, false)]          // remboursable
+    [InlineData("libre", false, true, false)]          // sensible
+    [InlineData("liste_i", false, false, false)]
+    [InlineData("liste_ii", false, false, false)]
+    [InlineData("psychotrope", false, false, false)]
+    [InlineData("stupefiant", false, false, false)]
+    [InlineData("", false, false, false)]              // classe inconnue : refusé
+    public void Sans_ordonnance_seulement_libre_non_remboursable_et_non_sensible(string classe, bool remboursable, bool sensible, bool attendu)
+    {
+        Assert.Equal(attendu, RegleQarib.ProduitSansOrdonnanceAutorise(classe, remboursable, sensible));
+        if (attendu) Assert.False(RegleQarib.PsychotropeOuSensible(classe, sensible));   // jamais un psychotrope
+    }
+
+    [Theory]
     [InlineData(119, false)]
     [InlineData(120, true)]
     [InlineData(1440, true)]

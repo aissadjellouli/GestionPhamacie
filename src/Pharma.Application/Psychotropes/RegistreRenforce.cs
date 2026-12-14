@@ -57,7 +57,8 @@ public sealed record AlertePsychotrope(string Code, string Libelle, string Messa
 /// Résultat du contrôle : alertes (avertissement), réponse du répertoire national (jamais bloquante) et avis non bloquants
 /// (ex. « wilaya du prescripteur à renseigner »).
 /// </summary>
-public sealed record ControleDelivrance(IReadOnlyList<AlertePsychotrope> Alertes, string? Repertoire, IReadOnlyList<string>? Avis = null);
+public sealed record ControleDelivrance(IReadOnlyList<AlertePsychotrope> Alertes, string? Repertoire, IReadOnlyList<string>? Avis = null,
+    IReadOnlyList<string>? RisqueAvere = null, string? RappelExemplaires = null);   // script 250 : produits « à risque avéré » (art. 26)
 
 public static class EvaluationAlertesPsychotropes
 {
@@ -192,7 +193,7 @@ public interface IRepertoireOrdonnancesConnecteur
 
 /// <summary>Avant l'encaissement d'un produit sous registre : alertes (avertissement) et répertoire national (jamais bloquant).</summary>
 public sealed class ControlerDelivrancePsychotrope(IRegistreRenforceDepot depot, IPermissionService droits,
-    IRepertoireOrdonnancesConnecteur? repertoire = null, ITraceErreurs? trace = null)
+    IRepertoireOrdonnancesConnecteur? repertoire = null, ITraceErreurs? trace = null, IRisqueAvere? risque = null, IHorloge? horloge = null)
 {
     public static readonly TimeSpan DelaiRepertoire = TimeSpan.FromSeconds(3);
 
@@ -202,10 +203,23 @@ public sealed class ControlerDelivrancePsychotrope(IRegistreRenforceDepot depot,
         var (d, produits) = await SousRegistreAsync(depot, demande, ct);
         if (d.Lignes.Count == 0) return new ControleDelivrance([], null);
         var regles = await depot.ReglesAsync(ct);
-        if (!regles.Any(r => r.Active)) return new ControleDelivrance([], await RepertoireAsync(d, ct));
-        var historique = await depot.HistoriqueAsync(d, regles, ct);
-        var alertes = EvaluationAlertesPsychotropes.Evaluer(regles, d, historique, produits);
-        return new ControleDelivrance(alertes, await RepertoireAsync(d, ct), EvaluationAlertesPsychotropes.Avis(d, historique));
+        var alertes = new List<AlertePsychotrope>();
+        var avis = new List<string>();
+        if (regles.Any(r => r.Active))
+        {
+            var historique = await depot.HistoriqueAsync(d, regles, ct);
+            alertes.AddRange(EvaluationAlertesPsychotropes.Evaluer(regles, d, historique, produits));
+            avis.AddRange(EvaluationAlertesPsychotropes.Avis(d, historique));
+        }
+        // Script 250 : quantité selon le mois de présentation (art. 27), toujours contrôlée, quelles que soient les règles réglées
+        var aujourdhui = horloge?.Aujourdhui ?? DateOnly.FromDateTime(DateTime.Today);
+        if (RegleOrdonnancePsychotrope.AlerteQuantite(d, aujourdhui) is { } art27) alertes.Add(art27);
+        if (RegleOrdonnancePsychotrope.AvisPresentation(d, aujourdhui) is { } presentation) avis.Add(presentation);
+        // Art. 26 : produits « à risque avéré » : exemplaires blanc et jaune exigés, sort des exemplaires rappelé
+        var aRisque = risque is null ? [] : (await risque.ParmiAsync(d.Lignes.Select(l => l.ProduitId).ToList(), ct)).Where(p => p.RisqueAvere)
+            .Select(p => p.Produit).ToList();
+        return new ControleDelivrance(alertes, await RepertoireAsync(d, ct), regles.Any(r => r.Active) || avis.Count > 0 ? avis : null,
+            aRisque.Count == 0 ? null : aRisque, aRisque.Count == 0 ? null : RegleOrdonnancePsychotrope.RappelExemplaires);
     }
 
     private async Task<string?> RepertoireAsync(DelivrancePsychotrope d, CancellationToken ct)
@@ -237,11 +251,15 @@ public sealed class ControlerDelivrancePsychotrope(IRegistreRenforceDepot depot,
     }
 
     internal static async Task<IReadOnlyList<AlertePsychotrope>> AlertesAsync(IRegistreRenforceDepot depot, DelivrancePsychotrope d,
-        IReadOnlyDictionary<long, string> produits, CancellationToken ct)
+        IReadOnlyDictionary<long, string> produits, CancellationToken ct, DateOnly? aujourdhui = null)
     {
         var regles = await depot.ReglesAsync(ct);
-        if (!regles.Any(r => r.Active)) return [];
-        return EvaluationAlertesPsychotropes.Evaluer(regles, d, await depot.HistoriqueAsync(d, regles, ct), produits);
+        var alertes = regles.Any(r => r.Active)
+            ? EvaluationAlertesPsychotropes.Evaluer(regles, d, await depot.HistoriqueAsync(d, regles, ct), produits).ToList()
+            : [];
+        // Script 250 : art. 27 (quantité selon le mois de présentation), toujours contrôlé
+        if (RegleOrdonnancePsychotrope.AlerteQuantite(d, aujourdhui ?? DateOnly.FromDateTime(DateTime.Today)) is { } art27) alertes.Add(art27);
+        return alertes;
     }
 }
 
@@ -250,7 +268,7 @@ public sealed class ControlerDelivrancePsychotrope(IRegistreRenforceDepot depot,
 /// psychotropes.forcer_alerte (sinon « Faire autoriser » : code comptoir d'un ayant droit, gardé comme valideur). Journalisé.
 /// </summary>
 public sealed class ForcerAlertesPsychotropes(IRegistreRenforceDepot depot, IPermissionService droits, IJournal? journal = null,
-    AutorisationCourante? autorisation = null)
+    AutorisationCourante? autorisation = null, IHorloge? horloge = null)
 {
     public const string PermissionForcer = Permissions.PsychotropesForcerAlerte;
 
@@ -261,7 +279,7 @@ public sealed class ForcerAlertesPsychotropes(IRegistreRenforceDepot depot, IPer
         if (texte.Length < 5) throw new RegleMetierException("Indiquez le motif du forçage (5 caractères au moins).", "motif");
         if (texte.Length > 500) throw new RegleMetierException("Motif trop long (500 caractères au plus).", "motif");
         var (d, produits) = await ControlerDelivrancePsychotrope.SousRegistreAsync(depot, demande, ct);
-        var alertes = d.Lignes.Count == 0 ? [] : await ControlerDelivrancePsychotrope.AlertesAsync(depot, d, produits, ct);
+        var alertes = d.Lignes.Count == 0 ? [] : await ControlerDelivrancePsychotrope.AlertesAsync(depot, d, produits, ct, horloge?.Aujourdhui);
         if (alertes.Count == 0) return null;   // plus rien à forcer
 
         long? valideur = null;
@@ -287,7 +305,7 @@ public sealed class ForcerAlertesPsychotropes(IRegistreRenforceDepot depot, IPer
 /// Garde de l'encaissement : une délivrance sous registre avec une alerte non forcée (par le même employé, pour le même patient,
 /// prescripteur, n° d'ordonnance et produits, depuis moins de <see cref="Validite"/>) est refusée.
 /// </summary>
-public sealed class ControleAlertesPsychotropes(IRegistreRenforceDepot depot, IHorloge horloge)
+public sealed class ControleAlertesPsychotropes(IRegistreRenforceDepot depot, IHorloge horloge, IRisqueAvere? risque = null)
 {
     public static readonly TimeSpan Validite = TimeSpan.FromMinutes(30);
     public const string Champ = "alerte_psychotrope";
@@ -296,13 +314,18 @@ public sealed class ControleAlertesPsychotropes(IRegistreRenforceDepot depot, IH
     {
         var (d, produits) = await ControlerDelivrancePsychotrope.SousRegistreAsync(depot, demande, ct);
         if (d.Lignes.Count == 0) return;
-        var alertes = await ControlerDelivrancePsychotrope.AlertesAsync(depot, d, produits, ct);
-        if (alertes.Count == 0) return;
+        var alertes = await ControlerDelivrancePsychotrope.AlertesAsync(depot, d, produits, ct, horloge.Aujourdhui);
+        // Script 250, art. 26 : produit « à risque avéré » : exemplaires blanc et jaune attestés à la caisse (même délai que les forçages)
+        var aRisque = risque is not null && (await risque.ParmiAsync(d.Lignes.Select(l => l.ProduitId).ToList(), ct)).Any(p => p.RisqueAvere);
+        if (alertes.Count == 0 && !aRisque) return;
         var forces = await depot.CodesForcesAsync(utilisateurId, d, horloge.MaintenantUtc - Validite, ct);
         var restantes = EvaluationAlertesPsychotropes.NonForcees(alertes, forces);
         if (restantes.Count > 0)
             throw new RegleMetierException("Alerte du registre des psychotropes : " + string.Join(" ", restantes.Select(a => a.Message))
                 + " Forcez la délivrance avec un motif, ou abandonnez-la.", Champ);
+        if (aRisque && !forces.Contains(RegleOrdonnancePsychotrope.CodeExemplaires))
+            throw new RegleMetierException("Psychotrope « à risque avéré » (arrêté du 11/08/2021) : confirmez que les exemplaires blanc et jaune de "
+                + "l’ordonnance sont présentés (décret 19-379, art. 26).", RegleOrdonnancePsychotrope.ChampExemplaires);
     }
 }
 

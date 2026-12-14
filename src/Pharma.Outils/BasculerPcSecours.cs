@@ -13,7 +13,7 @@ public sealed class BasculerPcSecours : CommandeOutil
     public override IReadOnlyList<string> Parametres =>
     [
         "Copies", "Fichier", "Base", "DossierApi", "Service", "PgBin", "HostPg", "Port", "PortApi", "SuperUser", "AppUser", "RoleProprietaire",
-        "Script111b", "Script163b", "Script166b", "SeparerRoles", "Essai",
+        "Script111b", "Script163b", "Script166b", "Script245b", "SeparerRoles", "Essai",
     ];
 
     public override async Task<int> ExecuterAsync(ArgumentsOutil a, ContexteOutil c, CancellationToken ct)
@@ -33,6 +33,7 @@ public sealed class BasculerPcSecours : CommandeOutil
         var script111b = a.Texte("Script111b");
         var script163b = a.Texte("Script163b");
         var script166b = a.Texte("Script166b");
+        var script245b = a.Texte("Script245b");
         var separerRoles = a.Drapeau("SeparerRoles");
         var essai = a.Drapeau("Essai");
 
@@ -51,9 +52,13 @@ public sealed class BasculerPcSecours : CommandeOutil
         if (fichier.Length == 0)
         {
             var dernierFichier = Directory.Exists(copies) ? new DirectoryInfo(copies).GetFiles("pharmacie_*.dump").OrderByDescending(f => f.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault() : null;
+            // Copie chiffrée plus récente (script 251) : jamais de bascule silencieuse sur une copie en clair plus ancienne
+            if (SauvegardesChiffrees.PlusRecente(copies) is { } chiffree && (dernierFichier is null || chiffree.LastWriteTimeUtc >= dernierFichier.LastWriteTimeUtc))
+                throw new ExceptionOutil(SauvegardesChiffrees.MessageBase(chiffree.FullName));
             fichier = dernierFichier?.FullName ?? throw new ExceptionOutil($"Aucune copie pharmacie_*.dump dans {copies}.");
         }
         if (!File.Exists(fichier)) throw new ExceptionOutil($"Copie introuvable : {fichier}");
+        if (SauvegardesChiffrees.EstChiffre(fichier)) throw new ExceptionOutil(SauvegardesChiffrees.MessageBase(fichier));
         var info = new FileInfo(fichier);
         c.Sortie.EcrireLigne(string.Format(CultureInfo.CurrentCulture, "{0}Copie : {1} ({2} Mo, du {3:dd/MM/yyyy 'à' HH:mm})", mode, info.FullName, DonneesProgramme.Mo(info.Length), info.LastWriteTime));
 
@@ -136,6 +141,7 @@ public sealed class BasculerPcSecours : CommandeOutil
         else c.Avertissement($"Séparation des rôles (111b) non en place sur ce PC ({roleProprietaire} absent) : les journaux ne seront pas protégés contre {appUser}. Pour la rétablir : -SeparerRoles.");
         script163b = Trouver(script163b, "05_163b_droit_identifiant_base.sql", "Script 05_163b_droit_identifiant_base.sql introuvable (préciser -Script163b). Rien n'a été modifié.")!;
         script166b = Trouver(script166b, "06_166b_droit_promotion_base.sql", "Script 06_166b_droit_promotion_base.sql introuvable (préciser -Script166b). Rien n'a été modifié.")!;
+        script245b = Trouver(script245b, "07_245b_connexions_visibles_sonde.sql", "Script 07_245b_connexions_visibles_sonde.sql introuvable (préciser -Script245b). Rien n'a été modifié.")!;
 
         await c.Lanceur.LancerAsync(new DemandeProcessus("sc.exe", ["stop", service]), ct);   // service éventuellement démarré : arrêté pendant la bascule
         var horodatage = c.Systeme.Maintenant().ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
@@ -180,6 +186,9 @@ public sealed class BasculerPcSecours : CommandeOutil
         // 166b : droit de promouvoir la base (propre à chaque base ; promotion automatique d'un futur 2e serveur)
         await ScriptAsync(script166b, "166b", null);
         c.Sortie.EcrireLigne($"Droit de promouvoir la base accordé à {appUser} (166b).");
+        // 245b : visibilité des connexions pour la sonde de l'API (propre à chaque base ; superutilisateur)
+        await ScriptAsync(script245b, "245b", null);
+        c.Sortie.EcrireLigne($"Fonction de visibilité des connexions créée pour {appUser} (245b).");
         if (separee)
         {
             var restes = await SuperAsync("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tableowner = :'proprio'", neuve, new Dictionary<string, string> { ["proprio"] = appUser });

@@ -190,6 +190,30 @@ public class ReseauReglagesTests
     }
 
     [Fact]
+    public async Task Voir_tout_mon_stock_exige_le_pack_G_et_part_au_journal_avant_et_apres()
+    {
+        // « Go stock réseau » (2026-12-12, script 239) : réglage du groupe du titulaire, donc pack G ; journal « reseau_regle » avec la valeur
+        var depot = new DepotEnMemoire();
+        var ouvert = Avec(a => a.Cercle == CerclesReseau.Groupe ? a with { Actif = true, VoirToutStock = true } : a);
+        await Assert.ThrowsAsync<Pharma.Application.Offre.OptionNonIncluseException>(() =>
+            new ModifierReseau(depot, new DroitsFactices(Permissions.ReseauRegler), new PacksFactices(false)).ExecuterAsync(ouvert, 7));
+        Assert.False(depot.Etat.Adhesions.Single(a => a.Cercle == CerclesReseau.Groupe).VoirToutStock);
+
+        await new ModifierReseau(depot, new DroitsFactices(Permissions.ReseauRegler), new PacksFactices(true)).ExecuterAsync(ouvert, 7);
+        Assert.True(depot.Etat.Adhesions.Single(a => a.Cercle == CerclesReseau.Groupe).VoirToutStock);
+        var j = Assert.Single(depot.Journal);
+        Assert.Equal(ModifierReseau.Action, j.Action);
+        var json = System.Text.Json.JsonSerializer.Serialize(j.Details);
+        Assert.Contains("\"voir_tout_stock\":false", json);
+        Assert.Contains("\"voir_tout_stock\":true", json);
+
+        // Hors groupe : refusé, rien d'enregistré
+        await Assert.ThrowsAsync<RegleMetierException>(() => new ModifierReseau(depot, new DroitsFactices(Permissions.ReseauRegler), new PacksFactices(true))
+            .ExecuterAsync(Avec(a => a.Cercle == CerclesReseau.Zone ? a with { VoirToutStock = true } : a), 7));
+        Assert.Single(depot.Journal);
+    }
+
+    [Fact]
     public async Task Commune_du_referentiel_reprend_son_nom_et_doit_etre_dans_la_wilaya()
     {
         var depot = new DepotEnMemoire();

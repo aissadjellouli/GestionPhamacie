@@ -11,6 +11,16 @@ public sealed record FicheProduit(
 public static class RegleProduit
 {
     /// <summary>
+    /// TVA (lot « petits correctifs », 2026-12-13 ; code des TCA, art. 9) : un produit à 0 % (exonéré) dont le n° d'enregistrement n'est pas
+    /// dans la nomenclature nationale des produits pharmaceutiques peut ne pas avoir droit à l'exonération. Alerte non bloquante (rien
+    /// n'est imposé) ; null sinon. [À VÉRIFIER avec le comptable] : produits hors médicament (laits infantiles, fauteuils roulants…).
+    /// </summary>
+    public static string? AlerteTvaExoneree(decimal tauxTva, bool dansNomenclature) =>
+        tauxTva == 0 && !dansNomenclature
+            ? "TVA à 0 % pour un produit absent de la nomenclature nationale : l’exonération ne vaut que pour les produits pharmaceutiques qui y figurent. Vérifiez le taux avec votre comptable (enregistré tel quel)."
+            : null;
+
+    /// <summary>
     /// Contrôle et normalise la fiche : espaces retirés, code-barres EAN-13 (un GTIN-14 commençant par 0 est ramené à 13 chiffres).
     /// Obligatoires : nom, DCI, dosage, forme, prix public, classe. <paramref name="prixFacultatif"/> : création par un employé sans le
     /// droit prix.modifier, prix public laissé à 0 (produit invendable jusqu'à ce qu'un ayant droit fixe son prix).

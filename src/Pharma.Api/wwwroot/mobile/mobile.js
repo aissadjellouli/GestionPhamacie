@@ -478,13 +478,19 @@ function ligneComptage(inventaireId, l) {
         el("div", { class: "detail sans-marge" }, `Lot ${l.numeroLot}${l.emplacement ? " · " + l.emplacement : ""}`),
         el("span", { class: "pastille attention" }, `En cours de comptage par ${l.tenuPar}`)));
   const nombre = el("input", { type: "number", min: "0", inputmode: "numeric", value: l.monCompte ?? "", "aria-label": `Vos boîtes comptées, ${l.produit} lot ${l.numeroLot}` });
-  // Toucher la saisie ouvre le produit : en « un seul employé par produit », il est réservé, ou refusé s'il vient d'être pris
+  // Toucher la saisie ouvre le produit : en « un seul employé par produit », il est réservé, ou refusé s'il vient d'être pris ;
+  // dans tous les cas, les ventes du lot sont notées dès cette ouverture (script 238, décision du titulaire du 2026-12-12)
+  let ouvert = false;
   nombre.addEventListener("focus", async () => {
-    if (etat.comptage !== "un_seul" || l.tenuPar) return;
+    if (ouvert || l.tenuPar) return;
+    ouvert = true;
+    const noter = () => api("POST", `/api/inventaires/${inventaireId}/lignes/${l.id}/ouverture`).catch(() => {});
+    if (etat.comptage !== "un_seul") { await noter(); return; }
     try { await api("POST", `/api/inventaires/${inventaireId}/lignes/${l.id}/ouvrir`); }
     catch (err) {
       // Pack « Inventaire » non inclus : pas de réservation à l'ouverture, le serveur réserve au premier comptage
-      if (err.code?.startsWith("option.")) return;
+      if (err.code?.startsWith("option.")) { await noter(); return; }
+      ouvert = false;
       signal(false); statut(err.message, "erreur"); afficherComptage(await api("GET", `/api/inventaires/${inventaireId}`));
     }
   });
@@ -537,8 +543,12 @@ function ligneComptage(inventaireId, l) {
  */
 async function questionsComptage(inventaireId) {
   const liste = await api("GET", `/api/inventaires/${inventaireId}/questions`).catch(() => []);
-  const attente = liste.filter(q => q.reponse === null);
+  // Décision du titulaire du 2026-12-12 : la question est posée à l'employé qui a compté le lot ; les autres voient qui doit répondre
+  const attente = liste.filter(q => q.reponse === null && q.pourMoi !== false);
+  const collegues = liste.filter(q => q.reponse === null && q.pourMoi === false);
   document.querySelector(".voile-question")?.remove();
+  if (attente.length === 0 && collegues.length > 0 && etat.inventaire === inventaireId)
+    statut(`${collegues.length} question(s) sur des boîtes vendues pendant le comptage : réponse attendue de ${[...new Set(collegues.map(q => q.attenduDe))].join(", ")}.`);
   if (attente.length === 0 || etat.inventaire !== inventaireId) return;
   const q = attente[0];
   const erreur = el("p", { class: "statut erreur sans-marge", role: "alert", hidden: true });

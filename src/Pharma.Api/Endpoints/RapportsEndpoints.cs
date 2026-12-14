@@ -116,10 +116,13 @@ internal static class RapportsEndpoints
                     default:
                         return Results.BadRequest(new ErreurDto($"Format d’export inconnu : {format} (pdf, csv ou excel).", "format"));
                 }
-                var (contenu, nom) = await exporter.ExecuterAsync(Periode(periode, date, du, au, horloge), f, user.UtilisateurId(), ct);
+                var choisie = Periode(periode, date, du, au, horloge);
+                Pharma.Application.SecuriteBase.LimitesExport.ExigerPeriode(choisie.Du, choisie.Au, Pharma.Application.SecuriteBase.LimitesExport.JoursMaxRapport, "du rapport");
+                var (contenu, nom) = await exporter.ExecuterAsync(choisie, f, user.UtilisateurId(), ct);
                 return Results.File(contenu, f == FormatExport.Pdf ? "application/pdf" : "text/csv; charset=utf-8", nom);
             })
-           .ExigerPermission(Permissions.RapportsVentes);
+           .ExigerPermission(Permissions.RapportsVentes)
+           .ExigerJetonExport(Pharma.Application.SecuriteBase.ObjetsExport.Rapport);
 
         // TVA d'achat à reverser par motif de sortie sans vente (titulaire)
         rapports.MapPut("/tva-sorties", async (TvaSortiesDto req, ModifierTvaSorties modifier, ClaimsPrincipal user, CancellationToken ct) =>

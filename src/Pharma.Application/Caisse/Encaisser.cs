@@ -137,32 +137,6 @@ public static class ObligationsCaisse
 /// <summary>Réductions d'une ligne (ordre des lignes envoyées) : remise automatique, pourcentage appliqué, montant ; DonPartiel pour un médicament.</summary>
 public sealed record ReductionLigne(decimal RemiseAutoPct, decimal PctApplique, decimal Montant, bool DonPartiel);
 
-/// <summary>
-/// Retrait Qarib : ce qui est appliqué à une ligne du panier (Index : ordre des lignes envoyées). Statut : voir <see cref="Pharma.Domain.Ventes.PrixAnnonceStatut"/> ;
-/// Message : phrase claire pour le bandeau de la caisse. Prix par boîte, SHP compris.
-/// </summary>
-public sealed record PrixQaribLigne(int Index, long ProduitId, string Produit, decimal? PrixAnnonce, decimal PrixCaisse, decimal PrixApplique, int Boites, string Statut, string Message);
-
-/// <summary>Phrases du bandeau et du journal pour le prix annoncé d'un retrait Qarib.</summary>
-public static class MessagesPrixQarib
-{
-    public static string De(string statut, decimal? annonce, decimal caisse, decimal applique, int boites) => statut switch
-    {
-        Pharma.Domain.Ventes.PrixAnnonceStatut.Applique =>
-            $"prix annoncé {annonce:N2} DA (SHP inclus) appliqué (prix de la caisse {caisse:N2} DA){(boites > 0 ? $", {boites} boîte(s) réservée(s)" : "")}",
-        Pharma.Domain.Ventes.PrixAnnonceStatut.HorsShp =>
-            $"prix annoncé {annonce:N2} DA appliqué dans la limite permise : {applique:N2} DA (le SHP n’est jamais réduit)",
-        Pharma.Domain.Ventes.PrixAnnonceStatut.CaisseInferieure =>
-            $"prix de la caisse {caisse:N2} DA conservé : il n’est pas plus élevé que le prix annoncé {annonce:N2} DA",
-        Pharma.Domain.Ventes.PrixAnnonceStatut.TiersPayant =>
-            $"prix de la caisse {caisse:N2} DA conservé : en tiers payant, le prix annoncé {annonce:N2} DA ne s’applique pas (prix réglementé)",
-        Pharma.Domain.Ventes.PrixAnnonceStatut.Remboursable =>
-            $"prix de la caisse {caisse:N2} DA conservé : produit remboursable, prix réglementé (prix annoncé {annonce:N2} DA non appliqué)",
-        Pharma.Domain.Ventes.PrixAnnonceStatut.HorsReservation => "prix de la caisse conservé : boîtes ou produit en plus de la réservation",
-        _ => "prix de la caisse conservé : prix annoncé non vérifié par le serveur (ouvrez de nouveau le retrait avec son code)"
-    };
-}
-
 /// <summary>Remises automatiques en cours (décidées par le titulaire) : pourcentage par produit, celui du produit l'emportant sur sa catégorie.</summary>
 public interface IRemisesAutomatiques
 {
@@ -180,7 +154,7 @@ public sealed record ApercuVente(
     decimal MontantDon = 0, decimal ReductionsAuto = 0, IReadOnlyList<ReductionLigne>? Reductions = null,
     IReadOnlyList<EcartChifaLigne>? EcartsChifa = null, decimal EcartChifaPatient = 0, decimal SeuilEcartChifa = 0,
     MajorationChifaApercu? MajorationChifa = null, int Vignettes = 0, IReadOnlyList<PartLigneVente>? PartsLignes = null,
-    IReadOnlyList<bool>? SousRegistreLignes = null, IReadOnlyList<PrixQaribLigne>? PrixQarib = null);
+    IReadOnlyList<bool>? SousRegistreLignes = null);
 
 /// <summary>EcartChifaPatient : écart Chifa payé par le patient (notre prix au-dessus du prix Chifa), compris dans PartPatient.</summary>
 public sealed record VenteEncaissee(
@@ -268,7 +242,7 @@ public sealed partial class Encaisser(
     IVoletsChifa? voletsChifa = null, Securite.AutorisationCourante? autorisation = null,
     Referentiels.IMotifsReglables? motifs = null, IAvoirs? avoirs = null,
     Psychotropes.ControleAlertesPsychotropes? alertesPsychotropes = null, IIndicateursMajorationChifa? indicateursChifa = null,
-    IMedecins? medecins = null, Patients.Qarib.IPrixRetraitsQarib? prixRetraits = null, IVentesEnInstance? instances = null, IRestesOrdonnance? restes = null,
+    IMedecins? medecins = null, IVentesEnInstance? instances = null, IRestesOrdonnance? restes = null,
     IAnciennesOrdonnances? anciennes = null)
 {
     /// <summary>Totaux recalculés par le serveur (mêmes règles que l'encaissement), sans rien enregistrer.</summary>
@@ -298,15 +272,8 @@ public sealed partial class Encaisser(
             // Part de chaque ligne en tiers payant (2026-12-01) : organisme, patient, majoration Chifa ; sommes = totaux
             vente.Type == TypeVente.TiersPayant ? vente.PartsParLigne() : null,
             // Produit sous registre (psychotrope ou stupéfiant) par ligne, même ordre : fond rouge léger de la ligne à la caisse (2026-12-03)
-            vente.Lignes.Select(l => l.ProduitId is { } pid && produits.TryGetValue(pid, out var p) && p.EstSousRegistre).ToList(),
-            // Retrait Qarib : prix annoncé appliqué ou prix de la caisse conservé, ligne par ligne, avec la raison
-            PrixQarib(vente, produits));
+            vente.Lignes.Select(l => l.ProduitId is { } pid && produits.TryGetValue(pid, out var p) && p.EstSousRegistre).ToList());
     }
-
-    private static List<PrixQaribLigne>? PrixQarib(Vente vente, IReadOnlyDictionary<long, Produit> produits) =>
-        vente.PrixAnnonces.Count == 0 ? null
-            : vente.PrixAnnonces.Select(a => new PrixQaribLigne(a.Index, a.ProduitId, produits.TryGetValue(a.ProduitId, out var p) ? p.NomCommercial : "Produit", a.PrixAnnonce, a.PrixCaisse,
-                a.PrixApplique, a.Boites, a.Statut, MessagesPrixQarib.De(a.Statut, a.PrixAnnonce, a.PrixCaisse, a.PrixApplique, a.Boites))).ToList();
 
     /// <summary>Majoration et FAE Chifa calculés (vente Chifa CNAS ou CASNOS), sinon null.</summary>
     private static MajorationChifaApercu? Apercu(Vente vente) => vente.MajorationChifa is not { } m ? null
@@ -517,12 +484,11 @@ public sealed partial class Encaisser(
 
         // Retrait d'une réservation Tracodex Qarib (lot E3) : droit « patients.retirer » et identifiant valide ; tout le reste de l'encaissement est inchangé
         // (ordonnance, tiers payant, Chifa, registre, remises, lots : mêmes contrôles que pour une vente ordinaire)
-        string? reservationJournal = null;
+        // Aucun prix Qarib (décision du titulaire du 2026-12-13) : le prix est celui de la caisse, comme pour toute vente ; plus de journal « retrait_qarib_prix »
         if (commande.ReservationQarib is { } reservationQarib)
         {
             await droits.ExigerAsync(utilisateurId, Permissions.PatientsRetirer, "encaisser le retrait d’une réservation Tracodex Qarib", ct);
             if (!Patients.Qarib.RegleRetraitQarib.ReservationIdValide(reservationQarib)) throw new RegleMetierException("Réservation Tracodex Qarib invalide.", "reservation");
-            reservationJournal = reservationQarib;   // pour le journal du prix annoncé
         }
 
         var session = await sessions.SessionDuPosteAsync(PosteCaisse.Exiger(poste), ct)
@@ -604,6 +570,9 @@ public sealed partial class Encaisser(
                 throw new RegleMetierException("Image de l’ordonnance introuvable sur le serveur : scannez-la de nouveau.");
             if (o.DatePrescription > horloge.Aujourdhui)
                 throw new RegleMetierException("La date de prescription ne peut pas être dans le futur.");
+            // Script 250 : ordonnance d'un psychotrope valable 3 mois (décret 19-379, art. 27) : refus ferme, sans forçage
+            if (vente.ContientSousRegistre && Psychotropes.RegleOrdonnancePsychotrope.Expiree(o.DatePrescription, horloge.Aujourdhui))
+                throw new RegleMetierException(Psychotropes.RegleOrdonnancePsychotrope.MessageExpiree(o.DatePrescription), "date_prescription");
             // Porteur différent du patient : nom, adresse et pièce d'identité au registre (psychotropes seulement)
             commande = commande with { Ordonnance = o with { Porteur = vente.ContientSousRegistre && o.Porteur is { } p ? VerifierPorteur(p) : null } };
             // Durée du traitement : obligatoire pour un psychotrope ou stupéfiant (décision du titulaire du 2026-11-19, script 153 : base
@@ -752,18 +721,6 @@ public sealed partial class Encaisser(
                     ["valideur"] = autorisation?.AutoriseParNom
                 },
                 ecartsChifa.Any(e => e.Choix is EcartPrixChifa.Aligne or EcartPrixChifa.Garde) ? Permissions.PrixModifier : Permissions.CaisseVendre, autorisePar));
-        // Retrait Qarib : prix annoncé appliqué ou conservé, ligne par ligne (réservation, produit, prix annoncé, prix de la caisse, prix appliqué, raison) ; ni code ni prénom
-        if (reservationJournal is not null && vente.PrixAnnonces.Count > 0 && journal is not null)
-            journaux.Add(new JournalAEcrire(utilisateurId, ActionPrixRetraitQarib, "vente", null,
-                c => new Dictionary<string, object?>
-                {
-                    ["ticket"] = c.Numero, ["reservation"] = reservationJournal,
-                    ["lignes"] = vente.PrixAnnonces.Select(a => new
-                    {
-                        produit_id = a.ProduitId, prix_annonce = a.PrixAnnonce, prix_caisse = a.PrixCaisse, prix_applique = a.PrixApplique, boites = a.Boites, statut = a.Statut
-                    }).ToList(),
-                    ["reduction_totale"] = vente.Lignes.Sum(l => l.ReductionPrixAnnonce)
-                }, Permissions.CaisseVendre, autorisePar));
         // Reste à charge saisi à la main sur une vente avec volet (décision du titulaire, 2026-11-15) : permis, mais journalisé
         // (n° du volet, part de l'organisme calculée sur le prix Chifa, valeur saisie, écart, vendeur et valideur éventuel)
         if (volet is not null && vente.ResteSaisi is { } resteSaisi && journal is not null)
@@ -965,9 +922,6 @@ public sealed partial class Encaisser(
         // Remises automatiques du jour (vente libre, produits non remboursables), puis remise du vendeur
         if (remisesAuto is not null && vente.Type == TypeVente.Libre)
             vente.AppliquerRemisesAutomatiques(await remisesAuto.PourcentagesAsync(produits.Keys.ToList(), aujourdhui, ct));
-        // Retrait d'une réservation Qarib : prix annoncé relu par le serveur (retenu à l'ouverture du retrait, jamais pris du poste), appliqué s'il est plus bas que la caisse
-        if (c.ReservationQarib is { } reservation && Patients.Qarib.RegleRetraitQarib.ReservationIdValide(reservation))
-            vente.AppliquerPrixAnnonces(prixRetraits?.Lire(reservation));
         vente.AppliquerRemise(c.RemisePct, c.RemiseAdditionnee);
 
         // Majoration et FAE Chifa (script 203) : une fois les parts de l'organisme fixées
@@ -979,7 +933,10 @@ public sealed partial class Encaisser(
     /// <summary>Action du journal : reste à charge saisi à la main sur une vente reprise d'un volet Chifa (2026-11-15).</summary>
     public const string ResteChargeManuelVolet = "reste_charge_manuel_volet";
 
-    /// <summary>Action du journal : prix annoncé d'un retrait Tracodex Qarib appliqué ou prix de la caisse conservé (2026-12-05).</summary>
+    /// <summary>
+    /// Action du journal : prix annoncé d'un retrait Tracodex Qarib (2026-12-05 au 2026-12-13). PLUS PRODUITE depuis la décision du titulaire du 2026-12-13
+    /// (Qarib ne donne jamais de prix) ; les entrées déjà écrites restent dans le journal chaîné (ajout seul), sans affichage de leurs montants.
+    /// </summary>
     public const string ActionPrixRetraitQarib = "retrait_qarib_prix";
 
     /// <summary>Action du journal : majoration Chifa 10 % demandée par le vendeur (script 203), montants 20 % et 10 % et majoration retenue.</summary>

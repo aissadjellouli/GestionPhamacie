@@ -116,18 +116,26 @@ internal static class InventaireEndpoints
         inv.MapPost("/{id:long}/scan", async (long id, ScanInventaireRequete req, ScannerBoiteInventaire scanner, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var r = await scanner.ExecuterAsync(id, req.Code, user.UtilisateurId(), ct);
-                return Results.Ok(new ScanInventaireDto(r.LigneId, r.Produit, r.NumeroLot, r.Compte));
+                return Results.Ok(new ScanInventaireDto(r.LigneId, r.Produit, r.NumeroLot, r.Compte, r.DonneesNonLues));
             })
            .ExigerPermission(Permissions.StockAjuster);
 
         // Mouvements de stock pendant le comptage (script 234) : questions « les aviez-vous comptées ? » et réponses (poste et téléphone)
         inv.MapGet("/{id:long}/questions", async (long id, ListerMouvementsComptage lister, ClaimsPrincipal user, CancellationToken ct) =>
-                Results.Ok((await lister.ExecuterAsync(id, user.UtilisateurId(), ct)).Select(QuestionDto).ToList()))
+                Results.Ok((await lister.ExecuterAsync(id, user.UtilisateurId(), ct)).Select(v => QuestionDto(v.Mouvement, v.PourMoi, v.PeutRepondre)).ToList()))
+           .ExigerPermission(Permissions.StockAjuster);
+
+        // Saisie à la main (script 238) : lot ouvert (saisie touchée), ses mouvements sont notés dès maintenant ; sans pack (pas de réservation)
+        inv.MapPost("/{id:long}/lignes/{ligneId:long}/ouverture", async (long id, long ligneId, NoterOuvertureInventaire noter, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                await noter.ExecuterAsync(id, ligneId, user.UtilisateurId(), ct);
+                return Results.NoContent();
+            })
            .ExigerPermission(Permissions.StockAjuster);
 
         inv.MapPost("/{id:long}/questions/{mouvementId:long}", async (long id, long mouvementId, ReponseComptageRequete req,
                 RepondreMouvementComptage repondre, ClaimsPrincipal user, CancellationToken ct) =>
-                Results.Ok(QuestionDto(await repondre.ExecuterAsync(id, mouvementId, req.Reponse, req.Comptees, user.UtilisateurId(), ct))))
+                Results.Ok(QuestionDto(await repondre.ExecuterAsync(id, mouvementId, req.Reponse, req.Comptees, user.UtilisateurId(), ct), true, true)))
            .ExigerPermission(Permissions.StockAjuster);
 
         // Comptage récent d'un collègue (moins de 10 minutes) : refus « … terminer quand même ? » sans ?confirme=true (journalisé avec)
@@ -160,8 +168,9 @@ internal static class InventaireEndpoints
            .ExigerTitulaire().ExigerPack(PacksOffre.Inventaire);
     }
 
-    private static QuestionComptageDto QuestionDto(MouvementPendantComptage m) =>
-        new(m.Id, m.LigneId, m.Produit, m.NumeroLot, m.Quantite, m.Heure, m.Question, m.Reponse, m.Comptees, m.Automatique, m.Correction);
+    private static QuestionComptageDto QuestionDto(MouvementPendantComptage m, bool pourMoi, bool peutRepondre) =>
+        new(m.Id, m.LigneId, m.Produit, m.NumeroLot, m.Quantite, m.Heure, m.Question, m.Reponse, m.Comptees, m.Automatique, m.Correction,
+            m.AttenduDeNoms, pourMoi, peutRepondre, m.AttenduDe?.Select(e => new EmployeInventaireDto(e.Id, e.Nom)).ToList());
 
     private static EcartAValiderDto VersDto(EcartAValider e) =>
         new(e.LigneId, e.InventaireId, e.Rayon, e.Produit, e.NumeroLot, e.Theorique, e.Compte, e.Ecart, e.ValeurEcart, e.ComptePar, e.CompteLe);

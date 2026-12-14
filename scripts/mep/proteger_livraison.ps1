@@ -9,6 +9,7 @@
       Initialize-OutilEditeur     compile Pharma.Editeur dans un dossier provisoire et rend le chemin de sa .dll.
       Get-ClePubliqueLivraison    clé publique (base64) d'une clé privée de livraison.
       Assert-ClePubliqueReelle    refuse une clé qui n'est pas celle écrite dans le programme (CleLivraison), sauf clé d'essai.
+      Assert-CleEditeurOffre      refuse toute fabrication sans clé publique de l'éditeur compilée pour les codes d'offre (CleEditeur).
       Add-GardeScripts            écrit la clé publique dans garde_script.ps1 et ajoute à chaque script livré la ligne qui le contrôle.
       Write-ManifesteLivraison    écrit et signe le manifeste, puis le relit avec deux implémentations (C# et PowerShell).
 #>
@@ -55,6 +56,18 @@ function Assert-ClePubliqueReelle([string]$Racine, [string]$ClePublique) {
         throw "Aucune clé publique de livraison dans le programme (CleLivraison) : générez la paire avec « Pharma.Editeur generer-cle --dossier <dossier hors dépôt> », écrivez la clé publique dans CleLivraison, recompilez. Pour un essai : option d'essai avec une clé de test."
     }
     if ($ecrites -notcontains $ClePublique) { throw "La clé privée donnée ne correspond à aucune clé publique de CleLivraison : livraison refusée." }
+}
+
+# Code d'activation obligatoire (décision du titulaire du 2026-12-12) : sans clé de l'éditeur dans le programme (CleEditeur), l'API livrée
+# n'exigerait aucun code (contrôle inactif, prévu pour le développement seulement). Aucune livraison, même d'essai, ne se fabrique sans elle.
+function Assert-CleEditeurOffre([string]$Racine) {
+    $source = Get-Content -LiteralPath (Join-Path $Racine "src\Pharma.Application\Offre\ActivationOffre.cs") -Raw -Encoding UTF8
+    $classe = [regex]::Match($source, 'public static class CleEditeur\s*\{(?<corps>[\s\S]*?)\n\}')
+    if (-not $classe.Success) { throw "Classe CleEditeur introuvable dans src\Pharma.Application\Offre\ActivationOffre.cs : livraison refusée." }
+    $ecrites = @([regex]::Matches($classe.Groups["corps"].Value, 'public const string (Principale|Secours)Base64 = "(?<c>[^"]*)";') | ForEach-Object { $_.Groups["c"].Value } | Where-Object { $_ })
+    if ($ecrites.Count -eq 0) {
+        throw "Aucune clé publique de l'éditeur pour les codes d'offre dans le programme (CleEditeur.PrincipaleBase64 et SecoursBase64 vides) : la livraison n'exigerait aucun code d'activation. Générez la clé (Pharma.Editeur generer-cle, docs\procedure-cle-editeur.md), écrivez sa clé publique dans CleEditeur, recompilez. Aucune clé d'essai dans les sources."
+    }
 }
 
 function Read-ScriptLivre([string]$Chemin) {

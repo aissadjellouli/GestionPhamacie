@@ -25,7 +25,7 @@ public static class JournalFiscal
 
 public sealed record LigneJournalFiscal(long Rang, long Id, string Evenement, string? NumeroTicket, DateTime SurvenuLe, string? Poste,
     string? Vendeur, decimal Ttc, decimal Ht, decimal Tva, decimal PartPatient, decimal PartOrganisme, string Paiements,
-    decimal MontantMouvement, string? Motif, string Hash);
+    decimal MontantMouvement, string? Motif, string Hash, decimal DroitTimbre = 0);
 
 /// <summary>Une ligne du récapitulatif TVA : taux 0 = ventes exonérées (médicaments), sinon taxées [À VÉRIFIER art. 51 bis].</summary>
 public sealed record LigneRecapTva(decimal Taux, decimal Ttc, decimal Ht, decimal Tva, long Evenements)
@@ -78,6 +78,8 @@ public interface IJournalFiscalDepot
     Task<long> EnregistrerClotureAsync(NouvelleClotureFiscale cloture, CancellationToken ct = default);
     Task<ParametresFiscaux> ParametresAsync(CancellationToken ct = default);
     Task<CompteurTickets> CompteurAsync(CancellationToken ct = default);
+    /// <summary>Droit de timbre de la période (script 247) : tickets de ventes validées et factures non remplacées ; 0 sans timbre.</summary>
+    Task<TotalDroitTimbre> DroitTimbreAsync(DateOnly du, DateOnly au, CancellationToken ct = default) => Task.FromResult(new TotalDroitTimbre(0, 0, 0));
 }
 
 /// <summary>Archivage local des rapports scellés (dossier du PC serveur) : rend le chemin relatif du fichier rangé.</summary>
@@ -88,7 +90,8 @@ public interface IArchivesFiscales
 
 /// <summary>Rapport fiscal d'une période (rapport mensuel scellé, export d'audit).</summary>
 public sealed record RapportFiscal(string Titre, DateOnly Du, DateOnly Au, TotauxFiscaux Totaux, IReadOnlyList<LigneRecapTva> Tva,
-    IReadOnlyList<ClotureFiscale> Sceaux, string FormatSceau, IReadOnlyList<AnomalieNumerotation> Anomalies, string? SceauDuRapport = null);
+    IReadOnlyList<ClotureFiscale> Sceaux, string FormatSceau, IReadOnlyList<AnomalieNumerotation> Anomalies, string? SceauDuRapport = null,
+    TotalDroitTimbre? DroitTimbre = null);
 
 public interface IDocumentsFiscaux
 {
@@ -167,7 +170,8 @@ public sealed class ScellerMois(ScellerJournal sceller, IJournalFiscalDepot depo
         {
             var rapport = new RapportFiscal($"Clôture mensuelle des ventes · {du.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("fr-FR"))}",
                 du, au, totaux, await depot.RecapTvaAsync(du, au, ct), await depot.CloturesAsync(du, au, ct), format,
-                await depot.ContinuiteAsync(ct), TexteSceau.Pour(sceau.Id, sceau.Algorithme, sceau.DernierRang, sceau.EmpreinteCle, sceau.Sceau, format));
+                await depot.ContinuiteAsync(ct), TexteSceau.Pour(sceau.Id, sceau.Algorithme, sceau.DernierRang, sceau.EmpreinteCle, sceau.Sceau, format),
+                await depot.DroitTimbreAsync(du, au, ct));
             var contenu = documents.RapportFiscal(rapport, (await pharmacie.LireAsync(ct)).Nom);
             fichier = await archives.RangerAsync($"{du:yyyy}/{du:MM}", $"cloture_mensuelle_{du:yyyyMM}.pdf", contenu, ct);
             empreinte = SHA256.HashData(contenu);
@@ -239,7 +243,8 @@ public sealed class ControlerNumerotation(IJournalFiscalDepot depot, IIntegriteD
 /// <summary>Écran Administration › Contrôle interne › Journal fiscal (titulaire seul).</summary>
 public sealed record TableauJournalFiscal(Page<LigneJournalFiscal> Lignes, IReadOnlyList<LigneRecapTva> Tva, TotauxFiscaux Totaux,
     IReadOnlyList<ClotureFiscale> Clotures, IReadOnlyList<AnomalieNumerotation> Anomalies, IReadOnlyList<TrouHistorique> TrousHistorique,
-    CompteurTickets Compteur, ParametresFiscaux Parametres, string FormatSceau, DerniereVerification? DerniereVerification);
+    CompteurTickets Compteur, ParametresFiscaux Parametres, string FormatSceau, DerniereVerification? DerniereVerification,
+    TotalDroitTimbre? DroitTimbre = null);
 
 public static class PeriodeFiscale
 {
@@ -267,7 +272,7 @@ public sealed class ObtenirJournalFiscal(IJournalFiscalDepot depot, IIntegriteDe
             await depot.RechercherAsync(d, a, string.IsNullOrWhiteSpace(ticket) ? null : ticket.Trim(), page, ct),
             await depot.RecapTvaAsync(d, a, ct), await depot.TotauxAsync(d, a, ct), await depot.CloturesAsync(d, a, ct),
             await depot.ContinuiteAsync(ct), await depot.TrousHistoriqueAsync(ct), await depot.CompteurAsync(ct), await depot.ParametresAsync(ct),
-            (await integrite.ParametresAsync(ct)).FormatExportSceau, verif);
+            (await integrite.ParametresAsync(ct)).FormatExportSceau, verif, await depot.DroitTimbreAsync(d, a, ct));
     }
 }
 
@@ -288,7 +293,7 @@ public sealed class ExporterJournalFiscal(IJournalFiscalDepot depot, IIntegriteD
         (byte[], string, string) resultat = format switch
         {
             "pdf" => (documents.RapportFiscal(new RapportFiscal("Export d’audit · journal des ventes", d, a, await depot.TotauxAsync(d, a, ct), tva, clotures,
-                formatSceau, await depot.ContinuiteAsync(ct)), (await pharmacie.LireAsync(ct)).Nom), nom + ".pdf", "application/pdf"),
+                formatSceau, await depot.ContinuiteAsync(ct), DroitTimbre: await depot.DroitTimbreAsync(d, a, ct)), (await pharmacie.LireAsync(ct)).Nom), nom + ".pdf", "application/pdf"),
             "csv" or null or "" => (ExportFiscalCsv.Construire(parametres, d, a, await depot.LignesAsync(d, a, ct), tva, clotures, formatSceau),
                 nom + ".csv", "text/csv"),
             _ => throw new RegleMetierException("Format d’export : csv ou pdf.")

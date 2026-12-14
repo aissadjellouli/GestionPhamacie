@@ -1,0 +1,326 @@
+@page "/patients/droits-personnes"
+@inject ApiClient Api
+@inject HistoriqueNavigation Historique
+@inject SessionPoste Session
+
+@* Patients › « Droits des patients » (script 243 ; loi 18-07, art. 35) : accès et rectification des données d'un patient, gratuits, réponse sous 10 jours
+   (jours calendaires, à confirmer). Droit « patients.droits_personnes » (titulaire par défaut). Accès : le PDF de toutes ses données se remet à la
+   personne, puis la demande se clôt. Rectification : la correction se fait dans la fiche du patient (clic sur son nom), puis ce qui a été rectifié se
+   note. Refus : motif obligatoire. Rien ne s'efface. Écran fixe : seul le tableau défile, paginé et filtré par le serveur. *@
+<div class="page avec-menu">
+    <NavDomaine Libelle="Écrans des patients" />
+    <div class="contenu-rubrique page-droits-personnes">
+        <div class="titre-page">
+            <div>
+                <h1>Droits des patients<AideEcran Cle="patients/droits-personnes" /></h1>
+                <p class="sous-titre">Accès et rectification des données d’un patient : gratuits, réponse sous 10 jours.</p>
+            </div>
+            <div class="actions">
+                @* Patients inactifs (script 248) : anonymisation, titulaire seul, désactivée par défaut *@
+                @if (Session.A("role.titulaire"))
+                {
+                    <button type="button" class="btn" data-champ="patients_inactifs" @onclick="OuvrirInactifsAsync">Patients inactifs</button>
+                }
+                <button type="button" class="btn btn-principal" data-champ="nouvelle_demande" @onclick="OuvrirNouvelle">Nouvelle demande</button>
+            </div>
+        </div>
+
+        @if (erreur is not null && fenetre is null) { <div class="erreur" role="alert">@erreur</div> }
+        @if (message is not null) { <div class="succes" role="status">@message</div> }
+
+        <div class="filtres-liste" role="search" aria-label="Filtrer les demandes">
+            <div class="champ filtre-date"><label for="dp-statut">Statut</label>
+                <select id="dp-statut" data-champ="statut" @bind="statut" @bind:after="() => ChargerAsync(1, taille)">
+                    <option value="">Tous</option><option value="recue">À traiter</option><option value="traitee">Traitées</option><option value="refusee">Refusées</option>
+                </select></div>
+            <div class="champ filtre-date"><label for="dp-nature">Nature</label>
+                <select id="dp-nature" data-champ="nature" @bind="nature" @bind:after="() => ChargerAsync(1, taille)">
+                    <option value="">Toutes</option><option value="acces">Accès</option><option value="rectification">Rectification</option>
+                </select></div>
+            <div class="champ filtre-moyen"><label for="dp-patient">Patient</label>
+                <input id="dp-patient" type="search" data-champ="patient" maxlength="80" @bind="patient" @bind:after="() => ChargerAsync(1, taille)" /></div>
+            <div class="champ filtre-date"><label for="dp-du">Reçue du</label><input id="dp-du" type="date" @bind="du" @bind:after="() => ChargerAsync(1, taille)" /></div>
+            <div class="champ filtre-date"><label for="dp-au">au</label><input id="dp-au" type="date" @bind="au" @bind:after="() => ChargerAsync(1, taille)" /></div>
+            <label class="case"><input type="checkbox" data-champ="en_retard" @bind="enRetard" @bind:after="() => ChargerAsync(1, taille)" /><span>En retard seulement</span></label>
+        </div>
+
+        <section class="tableau-cadre" aria-label="Demandes des patients">
+            <table class="tableau">
+                <thead><tr><th scope="col">Reçue le</th><th scope="col">Échéance</th><th scope="col">Patient</th><th scope="col">Demande</th>
+                    <th scope="col">Suite</th><th scope="col"><span class="visuellement-cache">Actions</span></th></tr></thead>
+                <tbody>
+                    @if (liste is null && erreur is null) { <tr><td colspan="6"><Chargement /></td></tr> }
+                    @foreach (var d in liste?.Lignes ?? [])
+                    {
+                        <tr>
+                            <td>@Libelles.Date(d.RecueLe)<br /><span class="detail">@d.CreePar</span></td>
+                            <td class="echeance">@Libelles.Date(d.EcheanceLe)<br />@Delai(d)</td>
+                            <td><LienContact Type="patient" Id="d.PatientId" Nom="@d.Patient" /></td>
+                            <td>@(d.Nature == "acces" ? "Accès à ses données" : "Rectification")
+                                <br /><span class="detail">Identité : @d.IdentiteVerifiee@(d.Objet is { } o ? $" · {o}" : "")</span></td>
+                            <td class="detail">@Suite(d)</td>
+                            <td class="actions-ligne"><span class="actions-demande">
+                                @if (d.Nature == "acces" && d.Statut != "refusee")
+                                {
+                                    <button type="button" class="lien-bouton" data-champ="editer_donnees" disabled="@enCours"
+                                            aria-label="@($"Éditer le PDF des données de {d.Patient}")" @onclick="() => EditerAsync(d)">Données (PDF)</button>
+                                }
+                                @if (d.Statut == "recue")
+                                {
+                                    @if (d.Nature == "acces")
+                                    {
+                                        <button type="button" class="lien-bouton" data-champ="cloturer" disabled="@(d.AccesEditeLe is null)"
+                                                title="@(d.AccesEditeLe is null ? "Éditez d’abord le PDF des données" : null)" @onclick="() => Ouvrir(d, FenetreTraiter)">Clôturer</button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="lien-bouton" data-champ="noter_rectification" @onclick="() => Ouvrir(d, FenetreTraiter)">Noter la rectification</button>
+                                    }
+                                    <button type="button" class="lien-bouton danger" data-champ="refuser" @onclick="() => Ouvrir(d, FenetreRefuser)">Refuser</button>
+                                }
+                            </span></td>
+                        </tr>
+                    }
+                    @if (liste is { Lignes.Count: 0 }) { <tr><td colspan="6" class="vide">Aucune demande pour ces filtres.</td></tr> }
+                </tbody>
+            </table>
+        </section>
+        <Pagination Total="@(liste?.Total ?? 0)" Numero="@(liste?.Numero ?? 1)" Taille="taille" Occupe="enCours"
+                    Libelle="Pages des demandes" OnChange="p => ChargerAsync(p.Numero, p.Taille)" />
+    </div>
+</div>
+
+@if (fenetre is not null)
+{
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-demande-droit">
+        <section class="panneau fenetre-annulation">
+            @if (fenetre == FenetreInactifs)
+            {
+                <h2 id="t-demande-droit">Patients inactifs : anonymisation</h2>
+                @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+                @if (messageInactifs is not null) { <div class="succes" role="status">@messageInactifs</div> }
+                <p class="detail">La fiche d’un patient sans passage depuis le délai choisi est anonymisée, jamais supprimée : nom remplacé par « Patient anonymisé », prénom, date de naissance, téléphone, n° d’assuré et e-mail effacés ; ventes, factures et journaux restent intacts. Jamais touchés : registre des psychotropes et ordonnancier, pièces fiscales encore à conserver, crédit en cours, dossier Chifa non soldé, demande de droit ouverte, lot rappelé. Désactivée par défaut : à valider avec votre juriste.</p>
+                <label class="case"><input type="checkbox" data-champ="anonymisation_active" @bind="inactifsActive" /><span>Anonymiser chaque jour les patients inactifs</span></label>
+                <div class="champ filtre-date"><label for="dp-inactifs-annees" class="requis">Années sans passage</label>
+                    <input id="dp-inactifs-annees" type="number" min="6" max="30" data-champ="annees" @bind="inactifsAnnees" /></div>
+                <p class="detail">@(reglageInactifs?.DerniereExecution is { } x ? $"Dernier passage le {Libelles.DateHeureLocale(x)} : {reglageInactifs.DernierNombre} fiche(s) anonymisée(s)." : "Aucun passage à ce jour.")</p>
+            }
+            else if (fenetre == FenetreNouvelle)
+            {
+                <h2 id="t-demande-droit">Nouvelle demande d’un patient</h2>
+                @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+                <ChoixPatient Id="dp-nv-patient" Contexte="droits_personnes" Libelle="Patient" Requis="true" data-champ="patient_demande"
+                              Choix="@(patientChoisi is null ? null : ChoixPatient.Nom(patientChoisi))" OnChoisi="p => patientChoisi = p" OnEfface="() => patientChoisi = null" />
+                <div class="champ"><label for="dp-nv-nature" class="requis">Nature de la demande</label>
+                    <select id="dp-nv-nature" data-champ="nature_demande" @bind="natureNouvelle">
+                        <option value="acces">Accès : obtenir toutes ses données</option><option value="rectification">Rectification : corriger une donnée</option>
+                    </select></div>
+                <div class="champ filtre-date"><label for="dp-nv-recue" class="requis">Reçue le</label><input id="dp-nv-recue" type="date" data-champ="recue_le" @bind="recueLe" /></div>
+                <div class="champ"><label for="dp-nv-identite" class="requis">Comment l’identité a été vérifiée</label>
+                    <input id="dp-nv-identite" type="text" maxlength="300" data-champ="identite_verifiee" @bind="identite" placeholder="pièce d’identité présentée, par exemple" /></div>
+                <div class="champ"><label for="dp-nv-objet">Objet de la demande</label>
+                    <input id="dp-nv-objet" type="text" maxlength="1000" data-champ="objet" @bind="objet" placeholder="ex. corriger le numéro de téléphone" /></div>
+                <p class="detail">Réponse due sous @DelaiJours jours à compter de la réception : gratuite, aucun paiement ne se demande.</p>
+            }
+            else if (choisie is { } ch)
+            {
+                <h2 id="t-demande-droit">@(fenetre == FenetreRefuser ? "Refuser la demande" : ch.Nature == "acces" ? "Clôturer la demande d’accès" : "Noter la rectification")</h2>
+                <p class="detail">Patient : @ch.Patient · reçue le @Libelles.Date(ch.RecueLe) · échéance le @Libelles.Date(ch.EcheanceLe)</p>
+                @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+                @if (fenetre == FenetreRefuser)
+                {
+                    <div class="champ"><label for="dp-motif" class="requis">Motif du refus</label>
+                        <textarea id="dp-motif" data-champ="refus_motif" rows="4" maxlength="1000" @bind="texte"></textarea></div>
+                    <p class="detail">Un refus doit être motivé. La demande reste visible, close.</p>
+                }
+                else if (ch.Nature == "rectification")
+                {
+                    <p class="detail">La correction se fait dans la fiche du patient (cliquez sur son nom dans le tableau), puis notez ici ce qui a été rectifié.</p>
+                    <div class="champ"><label for="dp-note" class="requis">Ce qui a été rectifié</label>
+                        <textarea id="dp-note" data-champ="rectification" rows="4" maxlength="2000" @bind="texte"></textarea></div>
+                }
+                else
+                {
+                    <p class="detail">Le PDF des données a été édité le @(ch.AccesEditeLe is { } e ? Libelles.DateHeureLocale(e) : "—"). Clôturez quand il a été remis à la personne.</p>
+                }
+            }
+            <div class="actions">
+                @if (fenetre == FenetreInactifs)
+                {
+                    <button type="button" class="btn" disabled="@enCours" data-champ="simuler_anonymisation" @onclick="() => ExecuterInactifsAsync(true)">Compter les patients concernés</button>
+                    @if (reglageInactifs is { Active: true })
+                    {
+                        <button type="button" class="btn btn-danger" disabled="@enCours" data-champ="anonymiser" @onclick="() => ExecuterInactifsAsync(false)">Anonymiser maintenant</button>
+                    }
+                }
+                <button type="button" class="btn @(fenetre == FenetreRefuser ? "btn-danger" : "btn-principal")" disabled="@enCours" data-champ="valider_demande" @onclick="ValiderAsync">@(fenetre == FenetreInactifs ? "Enregistrer le réglage" : "Valider")</button>
+                <button type="button" class="btn" @onclick="Fermer">Fermer</button>
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "statut")] public string? StatutDemande { get; set; }
+    [SupplyParameterFromQuery(Name = "retard")] public string? RetardDemande { get; set; }
+    private const string FenetreNouvelle = "nouvelle", FenetreTraiter = "traiter", FenetreRefuser = "refuser", FenetreInactifs = "inactifs";
+    // Patients inactifs (script 248) : saisie gardée après un refus du serveur
+    private ReglageAnonymisationDto? reglageInactifs;
+    private bool inactifsActive;
+    private int inactifsAnnees = 6;
+    private string? messageInactifs;
+    private const int DelaiJours = 10;
+    private PageDto<DemandeDroitPersonneDto>? liste;
+    private string statut = "", nature = "";
+    private string? patient;
+    private DateOnly? du, au;
+    private bool enRetard;
+    private int taille = Pagination.TailleParDefaut;
+    private bool enCours;
+    private string? erreur, message, fenetre;
+    private DemandeDroitPersonneDto? choisie;
+    // Saisie de la fenêtre : jamais vidée après un refus du serveur
+    private PatientDto? patientChoisi;
+    private string natureNouvelle = "acces";
+    private DateOnly? recueLe = DateOnly.FromDateTime(DateTime.Today);
+    private string? identite, objet, texte;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Historique.Suivre("patients/droits-personnes", e =>
+        {
+            e.Mettre("statut", statut); e.Mettre("nature", nature); e.Mettre("patient", patient); e.Mettre("du", du); e.Mettre("au", au);
+            e.Mettre("retard", enRetard ? "1" : null); e.Mettre("page", liste?.Numero ?? 1); e.Mettre("taille", taille);
+        });
+        var numero = 1;
+        if (Historique.Restaurer("patients/droits-personnes") is { } h)
+        {
+            statut = h.Texte("statut") is "recue" or "traitee" or "refusee" ? h.Texte("statut")! : "";
+            nature = h.Texte("nature") is "acces" or "rectification" ? h.Texte("nature")! : "";
+            (patient, du, au) = (h.Texte("patient"), h.Date("du"), h.Date("au"));
+            enRetard = h.Texte("retard") == "1";
+            (numero, taille) = (h.Entier("page") ?? 1, h.Entier("taille") ?? taille);
+        }
+        // Pastilles de la barre d'état : « ?retard=1 » (échéance dépassée) et « ?statut=recue » (à traiter)
+        if (RetardDemande == "1") (statut, enRetard) = ("recue", true);
+        else if (StatutDemande is "recue" or "traitee" or "refusee") statut = StatutDemande;
+        await ChargerAsync(numero, taille);
+    }
+
+    private async Task ChargerAsync(int numero, int t)
+    {
+        enCours = true;
+        taille = t;
+        (liste, erreur) = await Api.DemandesDroitsPersonnesAsync(Vide(statut), Vide(nature), du, au, enRetard, Vide(patient), numero, t);
+        enCours = false;
+    }
+
+    private static string? Vide(string? t) => string.IsNullOrWhiteSpace(t) ? null : t.Trim();
+
+    /// <summary>Jours restants : vert, orange les 3 derniers jours, rouge une fois dépassé ; sans objet pour une demande close.</summary>
+    private static RenderFragment Delai(DemandeDroitPersonneDto d) => b =>
+    {
+        if (d.Statut != "recue") return;
+        var (classe, texte) = d.Delai switch
+        {
+            "en_retard" => ("pastille urgent", $"en retard de {-d.JoursRestants} j"),
+            "proche" when d.JoursRestants == 0 => ("pastille attention", "dernier jour"),
+            "proche" => ("pastille attention", $"{d.JoursRestants} j restant(s)"),
+            _ => ("pastille ok", $"{d.JoursRestants} j restants")
+        };
+        b.OpenElement(0, "span");
+        b.AddAttribute(1, "class", classe);
+        b.AddContent(2, texte);
+        b.CloseElement();
+    };
+
+    private static string Suite(DemandeDroitPersonneDto d) => d.Statut switch
+    {
+        "traitee" => $"Traitée le {Libelles.DateHeureLocale(d.TraiteeLe!.Value)} par {d.TraiteePar}" + (d.Rectification is { } r ? $" · rectifié : {r}" : ""),
+        "refusee" => $"Refusée le {Libelles.DateHeureLocale(d.TraiteeLe!.Value)} par {d.TraiteePar} · motif : {d.RefusMotif}",
+        _ => d.Nature == "acces"
+            ? (d.AccesEditeLe is { } e ? $"PDF des données édité le {Libelles.DateHeureLocale(e)}" : "PDF des données à éditer")
+            : "Corriger dans la fiche du patient, puis noter la rectification"
+    };
+
+    private void OuvrirNouvelle()
+    {
+        (fenetre, choisie, erreur, message) = (FenetreNouvelle, null, null, null);
+        // Saisie précédente gardée tant que la fenêtre n'a pas abouti ; remise à zéro après un enregistrement réussi (ValiderAsync)
+    }
+
+    private void Ouvrir(DemandeDroitPersonneDto d, string quoi)
+    {
+        (choisie, fenetre, erreur, message, texte) = (d, quoi, null, null, null);
+    }
+
+    private void Fermer() => (fenetre, choisie, erreur, messageInactifs) = (null, null, null, null);
+
+    private async Task OuvrirInactifsAsync()
+    {
+        (fenetre, choisie, erreur, message, messageInactifs) = (FenetreInactifs, null, null, null, null);
+        var (r, e) = await Api.AnonymisationPatientsAsync();
+        erreur = e;
+        if (r is null) return;
+        reglageInactifs = r;
+        (inactifsActive, inactifsAnnees) = (r.Active, r.Annees);
+    }
+
+    private async Task ExecuterInactifsAsync(bool simulation)
+    {
+        (enCours, erreur, messageInactifs) = (true, null, null);
+        try
+        {
+            var (n, e) = await Api.ExecuterAnonymisationPatientsAsync(simulation);
+            if (e is not null) { erreur = e; return; }
+            messageInactifs = simulation ? $"{n!.Nombre} patient(s) concerné(s) avec le réglage enregistré (rien n’a été modifié)." : $"{n!.Nombre} fiche(s) anonymisée(s).";
+            if (!simulation) (reglageInactifs, _) = await Api.AnonymisationPatientsAsync();
+        }
+        finally { enCours = false; }
+    }
+
+    private async Task ValiderAsync()
+    {
+        enCours = true;
+        try
+        {
+            if (fenetre == FenetreInactifs)
+            {
+                erreur = await Api.RegleAnonymisationPatientsAsync(new ReglageAnonymisationRequete(inactifsActive, inactifsAnnees));
+                if (erreur is not null) return;
+                (reglageInactifs, _) = await Api.AnonymisationPatientsAsync();
+                messageInactifs = inactifsActive ? $"Réglage enregistré : anonymisation activée, {inactifsAnnees} ans sans passage." : "Réglage enregistré : anonymisation désactivée.";
+                return;
+            }
+            if (fenetre == FenetreNouvelle)
+            {
+                if (patientChoisi is null) { erreur = "Choisissez le patient."; return; }
+                var (id, e) = await Api.EnregistrerDemandeDroitPersonneAsync(new EnregistrerDemandeDroitRequete(patientChoisi.Id, natureNouvelle, recueLe, identite ?? "", objet));
+                if (e is not null) { erreur = e; return; }
+                message = $"Demande enregistrée pour {ChoixPatient.Nom(patientChoisi)} : réponse due avant le {Libelles.Date((recueLe ?? DateOnly.FromDateTime(DateTime.Today)).AddDays(DelaiJours))}.";
+                (patientChoisi, natureNouvelle, identite, objet) = (null, "acces", null, null);
+                recueLe = DateOnly.FromDateTime(DateTime.Today);
+            }
+            else if (choisie is { } d)
+            {
+                erreur = fenetre == FenetreRefuser ? await Api.RefuserDemandeDroitPersonneAsync(d.Id, texte ?? "") : await Api.TraiterDemandeDroitPersonneAsync(d.Id, texte);
+                if (erreur is not null) return;
+                message = fenetre == FenetreRefuser ? "Demande refusée, motif enregistré." : d.Nature == "acces" ? "Demande d’accès clôturée." : "Rectification notée, demande clôturée.";
+            }
+            (fenetre, choisie, erreur) = (null, null, null);
+        }
+        finally { enCours = false; }
+        await ChargerAsync(liste?.Numero ?? 1, taille);
+    }
+
+    private async Task EditerAsync(DemandeDroitPersonneDto d)
+    {
+        enCours = true;
+        var (contenu, nom, err) = await Api.DonneesPatientPdfAsync(d.Id);
+        enCours = false;
+        if (err is not null) { (erreur, message) = (err, null); return; }
+        try { Documents.OuvrirSurCePoste("Droits des patients", nom!, contenu!); (erreur, message) = (null, null); }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { (erreur, message) = ($"PDF non enregistré : {ex.Message}", null); }
+        await ChargerAsync(liste?.Numero ?? 1, taille);
+    }
+}

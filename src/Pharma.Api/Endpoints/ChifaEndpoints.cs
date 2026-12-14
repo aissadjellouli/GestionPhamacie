@@ -281,7 +281,7 @@ internal static class ChifaEndpoints
                 var (bo, lignes, versements) = await gerer.FicheAsync(id, user.UtilisateurId(), ct);
                 var nom = $"bordereau_{bo.Organisme}_{string.Concat(bo.Numero.Where(char.IsLetterOrDigit))}.pdf";
                 return Results.File(documents.Bordereau(bo, lignes, versements, (await pharmacie.LireAsync(ct))?.Nom), "application/pdf", nom);
-            }).GererErreursMetier();
+            }).GererErreursMetier().JournaliserExportNominatif("bordereau_chifa");
 
         b.MapPost("", async (BordereauSaisie s, GererBordereaux gerer, ClaimsPrincipal user, CancellationToken ct) =>
                 Results.Ok(Dto(await gerer.CreerAsync(s.OrganismeId, s.CentrePayeurId, s.Numero, s.PeriodeDebut, s.PeriodeFin, s.MontantDeclare,

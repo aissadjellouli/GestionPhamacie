@@ -14,12 +14,16 @@ namespace Pharma.Infrastructure.Caisse;
 public sealed class AnciennesOrdonnancesSql(NpgsqlDataSource db, Pharma.Application.Securite.AutorisationCourante? autorisation = null) : IAnciennesOrdonnances
 {
     /// <summary>
-    /// Délivrances comptées sur une ancienne ordonnance (décision du titulaire du 2026-12-11) : seulement celles dont la vente est validée ;
-    /// une vente annulée ne compte plus. Une vente rendue (retour client, avoir) reste validée et reste comptée (option restrictive, à
-    /// confirmer par le titulaire). Même règle pour le compteur affiché, la dernière délivrance et le contrôle du maximum à l'écriture.
+    /// Délivrances comptées sur une ancienne ordonnance (décisions du titulaire du 2026-12-11 et du 2026-12-12) : seulement celles dont la
+    /// vente est validée (une vente annulée ne compte plus) et dont au moins une boîte n'est pas revenue : une vente rendue par avoir
+    /// (retour client) dont TOUTES les boîtes sont revenues ne compte plus ; un retour partiel reste compté. Même règle pour le compteur
+    /// affiché, la dernière délivrance et le contrôle du maximum à l'écriture.
     /// </summary>
     internal const string DelivrancesComptees = """
         delivrance_ancienne_ordonnance d JOIN vente dv ON dv.id = d.vente_id AND dv.statut = 'validee'
+            AND (NOT EXISTS (SELECT 1 FROM ligne_vente lv WHERE lv.vente_id = dv.id AND lv.produit_id IS NOT NULL)
+                 OR EXISTS (SELECT 1 FROM ligne_vente lv WHERE lv.vente_id = dv.id AND lv.produit_id IS NOT NULL
+                            AND lv.quantite > coalesce((SELECT sum(rl.quantite) FROM retour_client_ligne rl WHERE rl.ligne_vente_id = lv.id), 0)))
         """;
 
     // Vente d'origine : la plus ancienne vente validée qui porte l'ordonnance (une vente annulée ne compte pas)

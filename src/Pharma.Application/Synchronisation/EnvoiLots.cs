@@ -238,6 +238,11 @@ public interface IClientServeurCentral
     /// <summary>Lot S7.3 : retrait d'un compte rattaché (POST /api/v1/acces-distants/retrait, effet immédiat) ; rend le nombre d'ordres
     /// ouverts annulés. Compte non rattaché : ServeurCentralException 422. Sans implémentation : NotSupportedException.</summary>
     Task<int> RetirerCompteDistantAsync(string adresse, string compte, CancellationToken ct = default) => throw new NotSupportedException();
+    /// <summary>Script central 138 : dépôt de la copie CHIFFRÉE du fichier de clé de restauration des sauvegardes (POST /api/v1/cle-restauration) ;
+    /// le central ne peut pas la lire. Sans implémentation : NotSupportedException.</summary>
+    Task DeposerCleRestaurationAsync(string adresse, string empreinte, byte[] fichierCle, CancellationToken ct = default) => throw new NotSupportedException();
+    /// <summary>Script central 138 : copies gardées pour l'officine du certificat (GET /api/v1/cle-restauration), la plus récente d'abord.</summary>
+    Task<IReadOnlyList<Sauvegardes.CopieCleCentrale>> ClesRestaurationAsync(string adresse, CancellationToken ct = default) => throw new NotSupportedException();
 }
 
 /// <summary>Code de rattachement délivré par le serveur central (montré une fois, jamais gardé) et son échéance (UTC).</summary>

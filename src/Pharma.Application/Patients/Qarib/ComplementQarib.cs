@@ -22,7 +22,6 @@ public static class RegleComplementQarib
     public const string PrefixeQr = "QARIB-ACT:";
     public const int LongueurJetonQr = 22;
     public const int LignesReponseMax = 30;
-    public const decimal PrixMax = 9_999_999.99m;
     public const int BilletMinutes = 10, BilletsMax = 200;
 
     public static readonly IReadOnlyList<string> MotifsRefusComplement = ["rupture", "ferme", "autre"];
@@ -41,7 +40,6 @@ public static class RegleComplementQarib
 
     public static bool QuatreDerniersValides(string? q) => q is { Length: 4 } && q.All(char.IsAsciiDigit);
     public static bool WilayaCodeValide(string? c) => c is { Length: 2 } && c.All(char.IsAsciiDigit);
-    public static bool PrixValide(decimal p) => p is >= 0 and <= PrixMax && p == Math.Round(p, 2);
 }
 
 // ---- Formes du central (à la forme des fonctions cloud_poste_patient_*, scripts 091 et 092) ----
@@ -62,10 +60,10 @@ public sealed record ResultatProposerCentral(string Statut, string? EtatCompleme
 /// <summary>Un complément à confirmer (type « complement » de <c>cloud_poste_patient_file</c> + <c>cloud_poste_patient_complement_detail</c>) : prénom, jamais la photo.</summary>
 public sealed record ComplementCentral(long ComplementId, string Prenom, string Etat, DateTime RecuLeUtc, DateTime? EcheanceUtc, IReadOnlyList<LigneComplementCentrale> Lignes, string? DossierId = null);
 
-/// <summary>Ligne mise de côté (tableau [{ligne, produit_id, prix}] de <c>cloud_poste_patient_complement_repondre</c>).</summary>
-public sealed record LigneReponseCentrale(int Ligne, long ProduitId, decimal Prix);
+/// <summary>Ligne mise de côté (tableau [{ligne, produit_id}] de <c>cloud_poste_patient_complement_repondre</c>, script central 137) : jamais de prix (2026-12-13).</summary>
+public sealed record LigneReponseCentrale(int Ligne, long ProduitId);
 
-/// <summary>Statuts : ok, format, inconnu, etat, ligne, prix, psychotrope.</summary>
+/// <summary>Statuts : ok, format, inconnu, etat, ligne, psychotrope.</summary>
 public sealed record ResultatReponseCentral(string Statut, string? EtatDossier);
 
 /// <summary>Ce que le comptoir voit (événement relais « activation_resume », Q2). Statut : ok, ou le code d'erreur stable (code_inconnu, code_expire, code_utilise, compte_non_activable).</summary>
@@ -74,8 +72,8 @@ public sealed record ActivationLueCentrale(string Statut, string? Prenom, string
 /// <summary>Résultat de « activation_confirmer » (Q2) : ok, ou le code d'erreur stable.</summary>
 public sealed record ResultatActivationCentral(string Statut);
 
-/// <summary>Produit du catalogue retrouvé par sa clé commune (N:&lt;n° d'enregistrement&gt; ou C:&lt;code-barres&gt;) et son prix public.</summary>
-public sealed record ProduitParCleQarib(string Cle, long ProduitId, decimal? Prix);
+/// <summary>Produit du catalogue retrouvé par sa clé commune (N:&lt;n° d'enregistrement&gt; ou C:&lt;code-barres&gt;). Jamais de prix (2026-12-13).</summary>
+public sealed record ProduitParCleQarib(string Cle, long ProduitId);
 
 /// <summary>Retrouve les produits du catalogue de l'officine à partir de la clé produit commune (même formule que le central, script 045).</summary>
 public interface IProduitsParCleQarib
@@ -92,8 +90,8 @@ public sealed record ResultatProposerQarib(string Statut, string? EtatComplement
     public const string Ok = "ok", CentralIndisponible = "central_indisponible";
 }
 
-/// <summary>Ligne d'un complément rendue au poste : produit local retrouvé (null si la clé ne correspond à aucun produit) et prix public local (préremplissage).</summary>
-public sealed record LigneComplementLocale(int Ligne, string Libelle, int Quantite, long? ProduitId, decimal? Prix);
+/// <summary>Ligne d'un complément rendue au poste : produit local retrouvé (null si la clé ne correspond à aucun produit). Jamais de prix (2026-12-13).</summary>
+public sealed record LigneComplementLocale(int Ligne, string Libelle, int Quantite, long? ProduitId);
 
 public sealed record ComplementLocal(long ComplementId, string Prenom, string Etat, DateTime RecuLeUtc, DateTime? EcheanceUtc, IReadOnlyList<LigneComplementLocale> Lignes, string? DossierId = null);
 
@@ -234,7 +232,7 @@ public sealed class ProposerOfficineQarib(IQaribDepot depot, IEnvoiSyncDepot syn
 
 /// <summary>
 /// Compléments à confirmer, de l'échéance la plus proche à la plus lointaine (droit « patients.completer »). Chaque ligne est rapprochée du catalogue
-/// de l'officine par la clé produit commune ; le prix prérempli est le prix public local (modifiable avant de confirmer).
+/// de l'officine par la clé produit commune. Aucun prix (Qarib ne donne jamais de prix, décision du titulaire du 2026-12-13).
 /// </summary>
 public sealed class ListerComplementsQarib(IEnvoiSyncDepot sync, ICertificatSync certificat, IClientQaribCentral client, IProduitsParCleQarib produits, IPermissionService droits,
     IHorloge horloge)
@@ -255,15 +253,14 @@ public sealed class ListerComplementsQarib(IEnvoiSyncDepot sync, ICertificatSync
         var trouves = new Dictionary<string, ProduitParCleQarib>();
         if (cles.Count > 0) foreach (var p in await produits.LireAsync(cles, ct)) trouves.TryAdd(p.Cle, p);
         var lignes = visibles.Select(c => new ComplementLocal(c.ComplementId, c.Prenom, c.Etat, c.RecuLeUtc, c.EcheanceUtc, c.Lignes.Select(l =>
-            new LigneComplementLocale(l.Ligne, l.Libelle, l.Quantite, l.Cle is not null && trouves.TryGetValue(l.Cle, out var p) ? p.ProduitId : null,
-                l.Cle is not null && trouves.TryGetValue(l.Cle, out var q) ? q.Prix : null)).ToList(), c.DossierId)).ToList();
+            new LigneComplementLocale(l.Ligne, l.Libelle, l.Quantite, l.Cle is not null && trouves.TryGetValue(l.Cle, out var p) ? p.ProduitId : null)).ToList(), c.DossierId)).ToList();
         return new(new Page<ComplementLocal>(lignes, total, page.Page, page.Taille), null);
     }
 }
 
 /// <summary>
-/// Réponse de l'officine retenue (droit « patients.completer ») : confirmation avec les lignes qu'elle met de côté (produit du catalogue, prix de CETTE
-/// officine ; jamais un produit psychotrope ou sensible) ou refus avec son motif (rupture, ferme, autre). Le code de retrait du patient est tiré au central
+/// Réponse de l'officine retenue (droit « patients.completer ») : confirmation avec les lignes qu'elle met de côté (produit du catalogue, SANS prix ;
+/// jamais un produit psychotrope ou sensible) ou refus avec son motif (rupture, ferme, autre). Le code de retrait du patient est tiré au central
 /// après la confirmation. Journal « patient_complement_confirme » ou « patient_complement_refuse » : numéro du complément, nombre de lignes, motif.
 /// </summary>
 public sealed class RepondreComplementQarib(IEnvoiSyncDepot sync, ICertificatSync certificat, IClientQaribCentral client, IClasseProduitsQarib classes, IJournal journal,
@@ -314,7 +311,6 @@ public sealed class RepondreComplementQarib(IEnvoiSyncDepot sync, ICertificatSyn
                 case "inconnu": throw new RegleMetierException(RefusInconnu);
                 case "etat": throw new RegleMetierException(RefusEtat);
                 case "ligne": throw new RegleMetierException("Une ligne ne fait pas partie de ce complément.", "lignes");
-                case "prix": throw new RegleMetierException("Prix invalide.", "lignes");
                 case "psychotrope": throw new RegleMetierException("Un produit psychotrope ou sensible ne peut pas être confirmé : Qarib ne le traite pas.", "lignes");
                 default: throw new RegleMetierException("Le serveur central a refusé la réponse.");
             }
@@ -331,15 +327,13 @@ public sealed class RepondreComplementQarib(IEnvoiSyncDepot sync, ICertificatSyn
         {
             if (l.Ligne is < 0 or > 99) throw new RegleMetierException("Ligne invalide.", "lignes");
             if (l.ProduitId <= 0) throw new RegleMetierException("Produit invalide.", "lignes");
-            if (!RegleComplementQarib.PrixValide(l.Prix)) throw new RegleMetierException($"Prix de 0 à {RegleComplementQarib.PrixMax.ToString("0.##", CultureInfo.InvariantCulture)} DA, deux décimales au plus.", "lignes");
         }
         var lues = await classes.LireAsync(lignes.Select(l => l.ProduitId).Distinct().ToList(), ct);
         if (lues.Count != lignes.Select(l => l.ProduitId).Distinct().Count()) throw new RegleMetierException("Un produit désigné est introuvable dans le catalogue.", "lignes");
         if (lues.Any(p => RegleQarib.PsychotropeOuSensible(p.Classe, p.Sensible)))
             throw new RegleMetierException("Un produit psychotrope ou sensible ne peut pas être confirmé : Qarib ne le traite pas.", "lignes");
-        // Prix annoncé au patient SHP INCLUS (décision du titulaire du 2026-12-05) : le prix saisi est hors SHP, le SHP du produit est ajouté ici
-        var classeDe = lues.ToDictionary(p => p.Id, p => p.Classe);
-        return lignes.Select(l => l with { Prix = l.Prix + Pharma.Domain.Achats.RegleShp.ParBoite(classeDe[l.ProduitId]) }).ToList();
+        // Aucun prix n'est annoncé au patient (décision du titulaire du 2026-12-13) : le prix se décide au comptoir
+        return lignes;
     }
 }
 

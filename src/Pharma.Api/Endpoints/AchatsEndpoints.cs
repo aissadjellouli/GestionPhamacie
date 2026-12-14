@@ -121,7 +121,7 @@ internal static class AchatsEndpoints
         achats.MapPost("/datamatrix", async (DataMatrixRequete req, LireDataMatrix lire, CancellationToken ct) =>
             {
                 var b = await lire.ExecuterAsync(req.Code, ct);
-                return Results.Ok(new BoiteLueDto(b.Gtin, b.NumeroLot, b.Peremption, b.NumeroSerie, b.ProduitId, b.Produit));
+                return Results.Ok(new BoiteLueDto(b.Gtin, b.NumeroLot, b.Peremption, b.NumeroSerie, b.ProduitId, b.Produit, b.DonneesNonLues));
             })
            .ExigerPermission(Lecture);
 

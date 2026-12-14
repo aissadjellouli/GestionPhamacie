@@ -213,9 +213,10 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     // ---- Restauration (super admin ; chaque restauration validée par code) ----
     public Task<(ChoixRestaurationDto?, string?)> ChoixRestaurationAsync() => GetAsync<ChoixRestaurationDto?>("api/super-admin/restauration", null);
     public Task<(EtatRestaurationDto?, string?)> EtatRestaurationAsync() => GetAsync<EtatRestaurationDto?>("api/super-admin/restauration/etat", null);
-    public Task<(EtatRestaurationDto?, string?)> RestaurerBaseAsync(string fichier) =>
-        PostAsync<RestaurationBaseRequete, EtatRestaurationDto>("api/super-admin/restauration/base", new(fichier));
-    public Task<(EtatRestaurationDto?, string?)> RestaurerGedAsync() => PostAsync<object, EtatRestaurationDto>("api/super-admin/restauration/ged", new());
+    public Task<(EtatRestaurationDto?, string?)> RestaurerBaseAsync(string fichier, string? fichierCleBase64 = null, string? secret = null) =>
+        PostAsync<RestaurationBaseRequete, EtatRestaurationDto>("api/super-admin/restauration/base", new(fichier, fichierCleBase64, secret));
+    public Task<(EtatRestaurationDto?, string?)> RestaurerGedAsync(string? fichierCleBase64 = null, string? secret = null) =>
+        PostAsync<RestaurationGedRequete, EtatRestaurationDto>("api/super-admin/restauration/ged", new(fichierCleBase64, secret));
 
     // Code saisi : joint à la requête suivante seulement (en-tête X-Pharma-Validation), puis oublié
     private string? validationEnAttente;
@@ -604,6 +605,89 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
             + (string.IsNullOrWhiteSpace(prescripteur) ? "" : $"&prescripteur={Uri.EscapeDataString(prescripteur.Trim())}"),
             $"registre_psychotropes.{format}");
 
+    // ---- Registre conforme au décret 19-379 (script 250) -----------------------
+
+    public Task<(IdentiteReglementaireDto?, string?)> IdentiteReglementaireAsync() =>
+        GetAsync<IdentiteReglementaireDto?>("api/registre-legal/identite", null);
+
+    public async Task<string?> EnregistrerIdentiteReglementaireAsync(string? agrement, string? ordre) =>
+        (await EnvoyerCorpsAsync<IdentiteReglementaireDto, object>(HttpMethod.Put, "api/registre-legal/identite", new(agrement, ordre))).Item2;
+
+    public Task<(ParametresRegistreLegalDto?, string?)> ReglagesRegistreLegalAsync() =>
+        GetAsync<ParametresRegistreLegalDto?>("api/registre-legal/reglages", null);
+
+    public async Task<string?> EnregistrerReglagesRegistreLegalAsync(ParametresRegistreLegalDto p) =>
+        (await EnvoyerCorpsAsync<ParametresRegistreLegalDto, object>(HttpMethod.Put, "api/registre-legal/reglages", p)).Item2;
+
+    public Task<(ObligationsPsychotropesDto?, string?)> ObligationsPsychotropesAsync() =>
+        GetAsync<ObligationsPsychotropesDto?>("api/registre-legal/obligations", null);
+
+    public Task<(PageDto<EditionLegaleDto>?, string?)> EditionsLegalesAsync(string? nature, DateOnly du, DateOnly au, int page, int taille) =>
+        GetAsync<PageDto<EditionLegaleDto>?>($"api/registre-legal/editions?du={du:yyyy-MM-dd}&au={au:yyyy-MM-dd}&page={page}&taille={taille}"
+            + (string.IsNullOrEmpty(nature) ? "" : $"&nature={Uri.EscapeDataString(nature)}"), null);
+
+    public Task<(byte[]?, string?, string?)> EditionRegistreLegalAsync(string nature, DateOnly du, DateOnly au) =>
+        FichierAsync(HttpMethod.Get, $"api/registre-legal/edition.pdf?nature={Uri.EscapeDataString(nature)}&du={du:yyyy-MM-dd}&au={au:yyyy-MM-dd}",
+            $"registre_{nature}.pdf");
+
+    public Task<(PageDto<ProduitRisqueAvereDto>?, string?)> RisqueAvereAsync(string? texte, bool seulement, int page, int taille) =>
+        GetAsync<PageDto<ProduitRisqueAvereDto>?>($"api/registre-legal/risque-avere?seulement={seulement}&page={page}&taille={taille}"
+            + (string.IsNullOrWhiteSpace(texte) ? "" : $"&texte={Uri.EscapeDataString(texte.Trim())}"), null);
+
+    public async Task<string?> MarquerRisqueAvereAsync(long produitId, bool? choix, string? motif) =>
+        (await EnvoyerCorpsAsync<MarqueRisqueAvereRequete, object>(HttpMethod.Put, $"api/registre-legal/risque-avere/{produitId}", new(choix, motif))).Item2;
+
+    public async Task<string?> AttesterExemplairesPsychotropeAsync(DelivrancePsychotropeDto d) =>
+        (await PostAsync<DelivrancePsychotropeDto, IdentifiantDto>("api/registre-legal/exemplaires", d)).Item2;
+
+    public Task<(IdentifiantDto?, string?)> CommencerInventairePsychotropesAsync() =>
+        PostAsync<object, IdentifiantDto>("api/registre-legal/inventaire", new());
+
+    public Task<(PageDto<EcartPsychotropeDto>?, string?)> EcartsPsychotropesAsync(bool aJustifier, int page, int taille) =>
+        GetAsync<PageDto<EcartPsychotropeDto>?>($"api/registre-legal/ecarts?aJustifier={aJustifier}&page={page}&taille={taille}", null);
+
+    public async Task<string?> JustifierEcartPsychotropeAsync(long ligneId, string justification) =>
+        (await PostAsync<JustificationEcartRequete, object>($"api/registre-legal/ecarts/{ligneId}/justification", new(justification))).Item2;
+
+    public Task<(byte[]?, string?, string?)> InventaireTrimestrielAsync(int annee, int trimestre) =>
+        FichierAsync(HttpMethod.Get, $"api/registre-legal/inventaire/{annee}/{trimestre}.pdf", $"inventaire_psychotropes_{annee}_T{trimestre}.pdf");
+
+    public async Task<string?> NoterDepotTrimestreAsync(int annee, int trimestre, DateOnly le) =>
+        (await PostAsync<DepotTrimestreRequete, object>("api/registre-legal/inventaire/depot", new(annee, trimestre, le))).Item2;
+
+    public Task<(PageDto<SuiviDechargeDto>?, string?)> DechargesPsychotropesAsync(bool enAttente, int page, int taille) =>
+        GetAsync<PageDto<SuiviDechargeDto>?>($"api/registre-legal/decharges?enAttente={enAttente}&page={page}&taille={taille}", null);
+
+    public Task<(byte[]?, string?, string?)> DechargePdfAsync(long echangeId) =>
+        FichierAsync(HttpMethod.Get, $"api/registre-legal/decharges/{echangeId}/decharge.pdf", $"decharge_{echangeId}.pdf");
+
+    public Task<(byte[]?, string?, string?)> NotificationCommissionPdfAsync(long echangeId) =>
+        FichierAsync(HttpMethod.Get, $"api/registre-legal/decharges/{echangeId}/notification.pdf", $"notification_{echangeId}.pdf");
+
+    public Task<(byte[]?, string?, string?)> RecapitulatifEchangesPdfAsync(int annee, int mois) =>
+        FichierAsync(HttpMethod.Get, $"api/registre-legal/decharges/recapitulatif/{annee}/{mois}.pdf", $"recapitulatif_echanges_{annee}-{mois:00}.pdf");
+
+    public async Task<string?> SignerDechargeAsync(long echangeId, DateOnly le) =>
+        (await PostAsync<DateRequete, object>($"api/registre-legal/decharges/{echangeId}/signature", new(le))).Item2;
+
+    public Task<(PageDto<ReceptionPsychotropesDto>?, string?)> ReceptionsPsychotropesAsync(bool sansServiceFait, int page, int taille) =>
+        GetAsync<PageDto<ReceptionPsychotropesDto>?>($"api/registre-legal/receptions?sansServiceFait={sansServiceFait}&page={page}&taille={taille}", null);
+
+    public async Task<string?> NoterServiceFaitAsync(long receptionId, ServiceFaitRequete req) =>
+        (await PostAsync<ServiceFaitRequete, object>($"api/registre-legal/receptions/{receptionId}/service-fait", req)).Item2;
+
+    public Task<(PageDto<SignalementDspDto>?, string?)> SignalementsDspAsync(bool nonTransmis, int page, int taille) =>
+        GetAsync<PageDto<SignalementDspDto>?>($"api/registre-legal/signalements?nonTransmis={nonTransmis}&page={page}&taille={taille}", null);
+
+    public Task<(IdentifiantDto?, string?)> CreerSignalementDspAsync(SignalementDspRequete req) =>
+        PostAsync<SignalementDspRequete, IdentifiantDto>("api/registre-legal/signalements", req);
+
+    public Task<(byte[]?, string?, string?)> SignalementDspPdfAsync(long id) =>
+        FichierAsync(HttpMethod.Get, $"api/registre-legal/signalements/{id}/signalement.pdf", $"signalement_dsp_{id}.pdf");
+
+    public async Task<string?> NoterTransmissionDspAsync(long id, DateOnly le, string mode) =>
+        (await PostAsync<TransmissionDspRequete, object>($"api/registre-legal/signalements/{id}/transmission", new(le, mode))).Item2;
+
     // ---- Registre renforcé (lot 8) ---------------------------------------------
 
     public async Task<string?> AnnulerEcritureRegistreAsync(long numero, string motif) =>
@@ -836,7 +920,18 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         PostAsync<NouveauMedecinDto, IdentifiantDto>("api/medecins", medecin);
 
     public Task<(List<ProchePatientDto>?, string?)> ProchesPatientAsync(long id) => GetAsync<List<ProchePatientDto>?>($"api/patients/{id}/proches", null);
-    public Task<(FichePatientDto?, string?)> FichePatientAsync(long id) => GetAsync<FichePatientDto?>($"api/patients/{id}/fiche", null);
+    /// <summary>Fiche d'un patient ; contexte : écran d'origine (caisse, fiche…), inscrit au carnet des opérations avec l'ouverture.</summary>
+    public Task<(FichePatientDto?, string?)> FichePatientAsync(long id, string? contexte = null) =>
+        GetAsync<FichePatientDto?>($"api/patients/{id}/fiche" + (contexte is null ? "" : $"?contexte={Uri.EscapeDataString(contexte)}"), null);
+    /// <summary>
+    /// Carnet des opérations (loi 25-11) : patient choisi dans les suggestions, noté au choix (jamais le texte tapé). Appelé sans attendre
+    /// par l'écran : une erreur n'empêche jamais le choix.
+    /// </summary>
+    public async Task NoterChoixPatientAsync(long id, string contexte)
+    {
+        try { await EnvoyerCorpsAsync<ChoixPatientRequete, object>(HttpMethod.Post, $"api/patients/{id}/choix", new(contexte)); }
+        catch (Exception) { /* trace au mieux : le serveur trace aussi l'ouverture de la fiche */ }
+    }
     public async Task<string?> ModifierPatientAsync(FichePatientDto f) =>
         (await EnvoyerCorpsAsync<FichePatientDto, object>(HttpMethod.Put, $"api/patients/{f.Id}", f)).Item2;
     /// <summary>Date de fin de droits Chifa du patient (journalisée, patient_modifie).</summary>
@@ -988,6 +1083,34 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         return erreur;
     }
 
+    // ---- Export protégé (décision C du titulaire, 2026-12-13) ---------------------------------
+
+    private string? jetonExportEnAttente;
+
+    /// <summary>Mot de passe de l'employé connecté, ressaisi : le serveur rend un jeton d'export à usage unique (2 minutes) pour cette famille d'export.</summary>
+    public Task<(JetonExportDto?, string?)> DemanderJetonExportAsync(string famille, string motDePasse) =>
+        PostAsync<DemandeJetonExportDto, JetonExportDto>("api/auth/export/jeton", new(motDePasse, famille));
+
+    /// <summary>Le jeton est joint à la prochaine requête (export fait par le serveur).</summary>
+    public void PreparerExport(string jeton) => jetonExportEnAttente = jeton;
+
+    /// <summary>Export fabriqué par le poste : déclaré au serveur (jeton consommé, journal) AVANT l'écriture du fichier. Rend le message d'erreur, ou null.</summary>
+    public async Task<string?> DeclarerExportAsync(string jeton, string famille, int lignes, string? detail = null) =>
+        (await PostAsync<DeclarationExportDto, object>("api/auth/export/declaration", new(jeton, famille, lignes, detail))).Item2;
+
+    // ---- Sécurité de la base (titulaire) ---------------------------------
+
+    public Task<(EtatSecuriteBaseDto?, string?)> EtatSecuriteBaseAsync() => GetAsync<EtatSecuriteBaseDto?>("api/admin/securite-base/etat", null);
+    public Task<(PageDto<ConnexionExterneDto>?, string?)> ConnexionsHorsApiAsync(DateOnly? du, DateOnly? au, bool? vues, bool? outil, int page, int taille) =>
+        GetAsync<PageDto<ConnexionExterneDto>?>("api/admin/securite-base/connexions?" + Requete(("du", du), ("au", au),
+            ("vues", vues is { } v ? (v ? "true" : "false") : null), ("outil", outil is { } o ? (o ? "true" : "false") : null), ("page", page), ("taille", taille)), null);
+    public async Task<string?> MarquerConnexionVueAsync(long id) =>
+        (await PostAsync<object, object>($"api/admin/securite-base/connexions/{id}/vue", new())).Item2;
+    public Task<(PageDto<InterventionTechniqueDto>?, string?)> InterventionsTechniquesAsync(int page, int taille) =>
+        GetAsync<PageDto<InterventionTechniqueDto>?>("api/admin/securite-base/interventions?" + Requete(("page", page), ("taille", taille)), null);
+    public Task<(InterventionTechniqueDto?, string?)> InterventionTechniqueAsync(long id) =>
+        GetAsync<InterventionTechniqueDto?>($"api/admin/securite-base/interventions/{id}", null);
+
     // ---- Notifications (titulaire) et sauvegardes ---------------------------------
 
     public Task<(ReglagesNotificationDto?, string?)> ReglagesNotificationAsync() => GetAsync<ReglagesNotificationDto?>("api/admin/notifications/reglages", null);
@@ -1032,6 +1155,16 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         (await EnvoyerCorpsAsync<ReglagesCopieSecoursDto, object>(HttpMethod.Put, "api/admin/sauvegardes/secours", r)).Item2;
     public Task<(ResultatTestRestaurationDto?, string?)> TesterRestaurationCopieAsync() =>
         PostAsync<object, ResultatTestRestaurationDto>("api/admin/sauvegardes/secours/tester", new());
+    // Chiffrement des sauvegardes (script 251) : clé de restauration du titulaire, copies, essais trimestriels
+    public Task<(ChiffrementSauvegardesDto?, string?)> ChiffrementSauvegardesAsync() => GetAsync<ChiffrementSauvegardesDto?>("api/admin/sauvegardes/chiffrement", null);
+    public Task<(CleSauvegardeCreeeDto?, string?)> CreerCleSauvegardeAsync(CreationCleSauvegardeRequete r) =>
+        PostAsync<CreationCleSauvegardeRequete, CleSauvegardeCreeeDto>("api/admin/sauvegardes/chiffrement/cle", r);
+    public async Task<string?> ConfirmerCopiesCleAsync() => (await PostAsync<object, object>("api/admin/sauvegardes/chiffrement/copies-confirmees", new())).Item2;
+    public Task<(MessageCleSauvegardeDto?, string?)> DeposerCleAuCentralAsync(string fichierBase64) =>
+        PostAsync<FichierCleSauvegardeRequete, MessageCleSauvegardeDto>("api/admin/sauvegardes/chiffrement/central", new(fichierBase64));
+    public Task<(List<CopieCleCentraleDto>?, string?)> CopiesCleCentralAsync() => GetAsync<List<CopieCleCentraleDto>?>("api/admin/sauvegardes/chiffrement/central", null);
+    public Task<(ResultatEssaiRestaurationDto?, string?)> EssayerRestaurationAsync(EssaiRestaurationRequete r) =>
+        PostAsync<EssaiRestaurationRequete, ResultatEssaiRestaurationDto>("api/admin/sauvegardes/chiffrement/essai", r);
 
     // ---- 2e serveur (titulaire, script 122) ----
     // Synchronisation (lot S2) : écran Admin › Synchronisation
@@ -1079,6 +1212,19 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         (await EnvoyerCorpsAsync<TauxTvaModificationRequete, object>(HttpMethod.Put, $"api/fiscal/taux-tva/{id}", r)).Item2;
     public async Task<string?> DefinirTauxTvaCategorieAsync(string code, decimal? taux) =>
         (await EnvoyerCorpsAsync<TauxTvaDefautRequete, object>(HttpMethod.Put, $"api/fiscal/taux-tva/categories/{Uri.EscapeDataString(code)}", new(taux))).Item2;
+    public Task<(ReglageAnonymisationDto?, string?)> AnonymisationPatientsAsync() => GetAsync<ReglageAnonymisationDto?>("api/patients/inactifs/anonymisation", null);
+
+    public async Task<string?> RegleAnonymisationPatientsAsync(ReglageAnonymisationRequete r) =>
+        (await EnvoyerCorpsAsync<ReglageAnonymisationRequete, object>(HttpMethod.Put, "api/patients/inactifs/anonymisation", r)).Item2;
+
+    public Task<(NombreAnonymisesDto?, string?)> ExecuterAnonymisationPatientsAsync(bool simulation) =>
+        EnvoyerCorpsAsync<object, NombreAnonymisesDto>(HttpMethod.Post, $"api/patients/inactifs/anonymisation/executer?simulation={(simulation ? "true" : "false")}", new { });
+
+    public Task<(DroitTimbreReglageDto?, string?)> DroitTimbreAsync() => GetAsync<DroitTimbreReglageDto?>("api/fiscal/droit-timbre", null);
+
+    public async Task<string?> EnregistrerDroitTimbreAsync(DroitTimbreRequete d) =>
+        (await EnvoyerCorpsAsync<DroitTimbreRequete, object>(HttpMethod.Put, "api/fiscal/droit-timbre", d)).Item2;
+
     public async Task<string?> EnregistrerParametreFiscalAsync(ParametreFiscalDto d) =>
         (await EnvoyerCorpsAsync<ParametreFiscalDto, object>(HttpMethod.Put, "api/fiscal/parametres", d)).Item2;
     // Réseau d'officines, stock du groupe (lot RS2) : recherche et journal des consultations
@@ -1089,6 +1235,13 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         (await GetAsync<List<StockGroupeDto>>($"api/reseau/groupe/gardee?produitId={produitId}&quantite={quantite}", [])).Item1?.FirstOrDefault();
     public Task<(PageDto<ConsultationReseauDto>?, string?)> ConsultationsReseauAsync(int page, int taille) =>
         GetAsync<PageDto<ConsultationReseauDto>?>($"api/reseau/consultations?page={page}&taille={taille}", null);
+    // « Go stock réseau » (scripts 239 et central 130) : liste du stock d'une officine du groupe qui l'a ouverte, pages vues de mon stock
+    public Task<(List<OfficineStockGroupeDto>, string?)> OfficinesStockGroupeAsync() =>
+        GetAsync<List<OfficineStockGroupeDto>>("api/reseau/groupe/stock/officines", []);
+    public Task<(PageDto<LigneStockGroupeDto>?, string?)> ListeStockGroupeAsync(Guid officine, string? filtre, int page, int taille) =>
+        GetAsync<PageDto<LigneStockGroupeDto>?>($"api/reseau/groupe/stock?officine={officine}&filtre={Uri.EscapeDataString(filtre ?? "")}&page={page}&taille={taille}", null);
+    public Task<(PageDto<VueStockGroupeDto>?, string?)> VuesStockGroupeAsync(int page, int taille) =>
+        GetAsync<PageDto<VueStockGroupeDto>?>($"api/reseau/groupe/stock/vues?page={page}&taille={taille}", null);
 
     // Recherche dans les réseaux par défaut et d'entraide, orientation des patients (lot RS4, désactivée par l'interrupteur de l'éditeur)
     public Task<(EtatZonePosteDto?, string?)> EtatZoneAsync() => GetAsync<EtatZonePosteDto?>("api/reseau/zone/etat", null);
@@ -1371,6 +1524,9 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         (await EnvoyerCorpsAsync<ParametresEquipeInventaireDto, object>(HttpMethod.Put, "api/inventaires/equipe/parametres", p)).Item2;
     public async Task<string?> OuvrirProduitInventaireAsync(long id, long ligneId) =>
         (await PostAsync<object, object>($"api/inventaires/{id}/lignes/{ligneId}/ouvrir", new())).Item2;
+    /// <summary>Saisie à la main (script 238) : lot ouvert, ses mouvements sont notés dès maintenant (sans réservation).</summary>
+    public async Task<string?> NoterOuvertureInventaireAsync(long id, long ligneId) =>
+        (await PostAsync<object, object>($"api/inventaires/{id}/lignes/{ligneId}/ouverture", new())).Item2;
     public async Task<string?> LibererProduitInventaireAsync(long id, long ligneId) =>
         (await PostAsync<object, object>($"api/inventaires/{id}/lignes/{ligneId}/liberer", new())).Item2;
     /// <summary>Produit libéré (un seul employé par produit) : comptes remis à zéro, boîtes identifiées déjà scannées gardées.</summary>
@@ -1487,6 +1643,41 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         PostAsync<PriseInstanceRequete, PriseInstanceDto>("api/caisse/instances", r);
     public Task<(byte[]?, string?, string?)> BonInstanceAsync(long id) =>
         FichierAsync(HttpMethod.Get, $"api/caisse/instances/{id}/bon.pdf", $"bon_instance_{id}.pdf");
+    // ---- Droits des patients : accès et rectification (script 243, loi 18-07 art. 35) ----
+    /// <summary>Demandes (droit « patients.droits_personnes ») ; statut : recue, traitee, refusee ; nature : acces, rectification ; enRetard : reçues dont l'échéance est dépassée.</summary>
+    public Task<(PageDto<DemandeDroitPersonneDto>?, string?)> DemandesDroitsPersonnesAsync(string? statut, string? nature, DateOnly? du, DateOnly? au, bool enRetard,
+        string? q, int page, int taille) =>
+        GetAsync<PageDto<DemandeDroitPersonneDto>?>("api/patients/droits-personnes?" + Requete(("statut", statut), ("nature", nature), ("du", du?.ToString("yyyy-MM-dd")),
+            ("au", au?.ToString("yyyy-MM-dd")), ("enRetard", enRetard ? "true" : null), ("q", q), ("page", page), ("taille", taille)), null);
+    public Task<(IdentifiantDto?, string?)> EnregistrerDemandeDroitPersonneAsync(EnregistrerDemandeDroitRequete r) =>
+        PostAsync<EnregistrerDemandeDroitRequete, IdentifiantDto>("api/patients/droits-personnes", r);
+    public Task<(byte[]?, string?, string?)> DonneesPatientPdfAsync(long demandeId) =>
+        FichierAsync(HttpMethod.Get, $"api/patients/droits-personnes/{demandeId}/donnees.pdf", $"donnees_patient_demande_{demandeId}.pdf");
+    public async Task<string?> TraiterDemandeDroitPersonneAsync(long id, string? rectification) =>
+        (await EnvoyerCorpsAsync<TraiterDemandeDroitRequete, object>(HttpMethod.Post, $"api/patients/droits-personnes/{id}/traiter", new(rectification))).Item2;
+    public async Task<string?> RefuserDemandeDroitPersonneAsync(long id, string motif) =>
+        (await EnvoyerCorpsAsync<RefuserDemandeDroitRequete, object>(HttpMethod.Post, $"api/patients/droits-personnes/{id}/refuser", new(motif))).Item2;
+    // ---- Protection des données : carnet des opérations et violations de données (script 253, droit « protection.donnees ») ----
+    private static string FiltresCarnet(DateOnly? du, DateOnly? au, string? motif, string? destinataire, long? employe, string? source) =>
+        Requete(("du", du?.ToString("yyyy-MM-dd")), ("au", au?.ToString("yyyy-MM-dd")), ("motif", motif), ("destinataire", destinataire),
+            ("employe", employe), ("source", source));
+    public Task<(PageDto<LigneCarnetDto>?, string?)> CarnetOperationsAsync(DateOnly? du, DateOnly? au, string? motif, string? destinataire, long? employe,
+        string? source, int page, int taille) =>
+        GetAsync<PageDto<LigneCarnetDto>?>("api/protection-donnees/carnet?" + FiltresCarnet(du, au, motif, destinataire, employe, source) + "&"
+            + Requete(("page", page), ("taille", taille)), null);
+    public Task<(ReferentielCarnetDto?, string?)> ReferentielCarnetAsync() => GetAsync<ReferentielCarnetDto?>("api/protection-donnees/carnet/referentiel", null);
+    public Task<(ExtraitCarnetDto?, string?)> ExtraitCarnetAsync(string format, DateOnly? du, DateOnly? au, string? motif, string? destinataire, long? employe,
+        string? source) =>
+        PostAsync<object, ExtraitCarnetDto>("api/protection-donnees/carnet/extrait?" + Requete(("format", format)) + "&"
+            + FiltresCarnet(du, au, motif, destinataire, employe, source), new());
+    public Task<(PageDto<ViolationDonneesDto>?, string?)> ViolationsDonneesAsync(string? etat, DateOnly? du, DateOnly? au, int page, int taille) =>
+        GetAsync<PageDto<ViolationDonneesDto>?>("api/protection-donnees/violations?" + Requete(("etat", etat), ("du", du?.ToString("yyyy-MM-dd")),
+            ("au", au?.ToString("yyyy-MM-dd")), ("page", page), ("taille", taille)), null);
+    public Task<(ViolationDetailDto?, string?)> ViolationDonneesAsync(long id) => GetAsync<ViolationDetailDto?>($"api/protection-donnees/violations/{id}", null);
+    public Task<(IdentifiantDto?, string?)> InscrireViolationAsync(InscrireViolationRequete r) =>
+        PostAsync<InscrireViolationRequete, IdentifiantDto>("api/protection-donnees/violations", r);
+    public Task<(IdentifiantDto?, string?)> AjouterSuiviViolationAsync(long id, SuiviViolationRequete r) =>
+        PostAsync<SuiviViolationRequete, IdentifiantDto>($"api/protection-donnees/violations/{id}/suivis", r);
     public async Task<string?> ProlongerInstanceAsync(long id, int jours) =>
         (await EnvoyerCorpsAsync<ProlongationInstanceRequete, object>(HttpMethod.Put, $"api/caisse/instances/{id}/prolongation", new(jours))).Item2;
     public async Task<string?> RendreInstanceAsync(long id, IReadOnlyList<long> intactes, string? motif) =>
@@ -1557,6 +1748,10 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         (await PostAsync<DemandeRelationLegereRequete, object>($"api/echanges/confreres/{id}/relation-legere", new(agrement))).Item2;
     public async Task<string?> RetirerRelationLegereAsync(long id) =>
         (await PostAsync<object, object>($"api/echanges/confreres/{id}/relation-legere/retrait", new())).Item2;
+    // Script central 131 : relations reprises de la version légère (ancienne officine légère), retrait depuis la fiche
+    public Task<(List<OfficineGroupePosteDto>, string?)> RelationsPasseesAsync() => GetAsync<List<OfficineGroupePosteDto>>("api/echanges/relations-passees", []);
+    public async Task<string?> RetirerRelationPasseeAsync(long id) =>
+        (await PostAsync<object, object>($"api/echanges/confreres/{id}/relation-passee/retrait", new())).Item2;
 
     // ---- Motifs réglables (script 094) ----
     /// <summary>Motifs actifs d'une liste (tiroir, attente, charge, sortie_stock, retour_fournisseur), proposés à la saisie.</summary>
@@ -1673,8 +1868,11 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         GetAsync<RappelLotDto?>($"api/tracabilite/rappels?produit={produitId}&lot={Uri.EscapeDataString(numeroLot.Trim())}", null);
 
     /// <summary>Le 404 n'est pas une erreur ici : il signifie « aucun lot vendable » et liste les lots écartés.</summary>
-    /// <summary>Boîte scannée : null si le code ne désigne pas de lot (code-barres du fabricant).</summary>
-    public Task<(BoiteCaisseDto?, string?)> BoiteCaisseAsync(string code) => PostAsync<CodeRequete, BoiteCaisseDto>("api/caisse/boite", new(code));
+    /// <summary>
+    /// Boîte scannée : Boite null si le code ne désigne pas de lot (code-barres du fabricant) ; DonneesNonLues : alerte de lecture du
+    /// Data Matrix (2026-12-14). Réponse null (204) : ni boîte ni alerte.
+    /// </summary>
+    public Task<(ScanBoiteCaisseDto?, string?)> BoiteCaisseAsync(string code) => PostAsync<CodeRequete, ScanBoiteCaisseDto>("api/caisse/boite", new(code));
 
     /// <param name="lotsExclus">Lots déjà au panier : le serveur renvoie le lot suivant dans l'ordre FEFO.</param>
     public async Task<ReponseLotFefo> LotFefoAsync(long produitId, IEnumerable<long>? lotsExclus = null)
@@ -2329,6 +2527,9 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         var droits = new List<string>();
         var validation = validationEnAttente;
         validationEnAttente = null;
+        // Export protégé : le jeton à usage unique ne part qu'avec la requête qui suit (en-tête X-Jeton-Export)
+        var jetonExport = jetonExportEnAttente;
+        jetonExportEnAttente = null;
         var detail = proposer ? detailEnAttente : null;
         if (proposer) detailEnAttente = null;
         // Lectures (proposer = false) : l'autorisation d'avance attend l'écriture suivante
@@ -2343,6 +2544,7 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
             var req = creer();
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.Jeton);
             if (validation is not null) req.Headers.Add("X-Pharma-Validation", validation);
+            if (jetonExport is not null) req.Headers.Add(EnteteExport.Jeton, jetonExport);
             if (accord is { } a)
             {
                 req.Headers.Add("X-Pharma-Autorise-Par", Uri.EscapeDataString(a.Identifiant));

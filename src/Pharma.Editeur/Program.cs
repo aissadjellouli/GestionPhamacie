@@ -27,6 +27,8 @@ public static class Program
                 "lire" => Lire(Exiger(args, "--code"), Option(args, "--cle-publique")),
                 "signer-livraison" => await SignerLivraisonAsync(args),
                 "verifier-livraison" => await VerifierLivraisonAsync(args),
+                "engagement-ajouter" => EngagementAjouter(args),
+                "engagement-lister" => EngagementLister(Exiger(args, "--registre")),
                 _ => Aide()
             };
         }
@@ -63,6 +65,14 @@ public static class Program
                   correctif qu'il a validé (docs/protection-du-code.md § 10). --essai : manifeste marqué « essai » (clé de test, jamais livrable).
               verifier-livraison --dossier <livraison> [--cle-publique <base64>]
                   Contrôle les fichiers d'une livraison contre son manifeste (sans clé publique : celle du programme, CleLivraison).
+
+              engagement-ajouter --registre <fichier> --officine <nom> --agrement <n°> --version <version> --signataire <nom> [--date AAAA-MM-JJ]
+                  Ajoute au registre des engagements de l'éditeur délivrés (conformité fiscale) une ligne : officine, n° d'agrément, version, date
+                  (aujourd'hui par défaut), signataire. Chaque ligne porte le SHA-256 de la précédente. Le registre est créé s'il n'existe pas ;
+                  un registre dont la chaîne est rompue n'est jamais complété. Fichier de l'éditeur, à sauvegarder hors du PC, jamais livré.
+              engagement-lister --registre <fichier>
+                  Liste le registre et contrôle la chaîne (code de retour 1 si elle est rompue). Noter l'empreinte de tête affichée ailleurs : la
+                  suppression de la dernière ligne ne se voit que par elle.
 
             Mot de passe : demandé au clavier, ou variable d'environnement PHARMA_EDITEUR_MDP.
             """);
@@ -187,6 +197,32 @@ public static class Program
         var r = await ControleLivraison.ControlerAsync(dossier, sousDossiers, cles);
         Console.WriteLine(r.Conforme ? $"Conforme : {r.Resume()}" : $"NON CONFORME : {r.Resume(50)}");
         return r.Conforme ? 0 : 1;
+    }
+
+    private static int EngagementAjouter(string[] args)
+    {
+        var date = Option(args, "--date") is { } d
+            ? DateOnly.TryParseExact(d, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var v) ? v : throw new ArgumentException("Date invalide (AAAA-MM-JJ).")
+            : DateOnly.FromDateTime(DateTime.UtcNow);
+        var e = RegistreEngagements.Ajouter(Exiger(args, "--registre"), Exiger(args, "--officine"), Exiger(args, "--agrement"), Exiger(args, "--version"), date, Exiger(args, "--signataire"));
+        Console.WriteLine($"Engagement n° {e.Rang} ajouté : {e.Officine} · agrément {e.Agrement} · version {e.Version} · {e.Date:yyyy-MM-dd} · {e.Signataire}");
+        Console.WriteLine($"Empreinte de tête : {e.Empreinte}");
+        return 0;
+    }
+
+    private static int EngagementLister(string registre)
+    {
+        var lignes = RegistreEngagements.Lire(registre);
+        foreach (var e in lignes)
+            Console.WriteLine($"{e.Rang,4}  {e.Date:yyyy-MM-dd}  {e.Officine}  agrément {e.Agrement}  version {e.Version}  signataire {e.Signataire}  {e.Empreinte[..12]}…");
+        var controle = RegistreEngagements.Verifier(lignes);
+        if (controle.Intacte)
+        {
+            Console.WriteLine(lignes.Count == 0 ? "Registre vide (aucun engagement délivré)." : $"Chaîne intacte : {lignes.Count} engagement(s). Empreinte de tête : {controle.EmpreinteDeTete}");
+            return 0;
+        }
+        Console.Error.WriteLine($"CHAÎNE ROMPUE au rang {controle.RangEnDefaut} : {controle.Motif}. Ne pas compléter ce registre ; le comparer à sa sauvegarde.");
+        return 1;
     }
 
     private static int Lire(string code, string? clePublique)

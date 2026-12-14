@@ -2,8 +2,9 @@ namespace Pharma.Shared;
 
 // Vente en instance d'ordonnance (script 229, décisions du titulaire du 2026-12-09, V1 à V4, Q1 à Q6)
 
-/// <summary>Boites : boîtes identifiées scannées (Data Matrix ou étiquette de la pharmacie), gardées avec la ligne d'instance (script 234).</summary>
-public sealed record LignePriseInstanceRequete(long ProduitId, long LotId, int Quantite, IReadOnlyList<long>? Boites = null);
+/// <summary>Boites : boîtes identifiées scannées (Data Matrix ou étiquette de la pharmacie), gardées avec la ligne d'instance (script 234).
+/// RaisonLot : raison du lot servi quand un lot plus ancien est en stock, comme à la vente (script 238).</summary>
+public sealed record LignePriseInstanceRequete(long ProduitId, long LotId, int Quantite, IReadOnlyList<long>? Boites = null, string? RaisonLot = null);
 
 /// <summary>Prise : patient, lignes du panier, délai (nouvelle instance), instance où ajouter (facultatif), nouvelle instance forcée.</summary>
 /// RepriseAttenteId : vente en attente reprise par ce poste dont le panier est pris en instance ; supprimée par le serveur dans la

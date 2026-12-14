@@ -12,6 +12,14 @@ public interface IJournal
     /// </summary>
     Task EcrireSansUtilisateurAsync(string action, string? tableCible, long? enregistrementId, IReadOnlyDictionary<string, object?> details,
         CancellationToken ct = default) => Task.CompletedTask;
+
+    /// <summary>
+    /// Entrée avec un motif donné par l'écran (carnet des opérations, script 252 : code de journal_motif) ; null = motif déduit de
+    /// l'action par la base. Sans implémentation propre (doublures de tests) : entrée ordinaire.
+    /// </summary>
+    Task EcrireAvecMotifAsync(long utilisateurId, string action, string? tableCible, long? enregistrementId,
+        IReadOnlyDictionary<string, object?> details, string? permissionCode, string? motifCode, CancellationToken ct = default) =>
+        EcrireAsync(utilisateurId, action, tableCible, enregistrementId, details, permissionCode, ct);
 }
 
 /// <summary>
@@ -22,7 +30,8 @@ public sealed record JournalDansTransaction(string Action, string? TableCible, l
     IReadOnlyDictionary<string, object?> Details, string? PermissionCode);
 
 public sealed record EntreeJournal(
-    DateTime Date, string Employe, string Action, string? DetailsJson, string? AutorisePar, string? Permission, long? EmployeId = null, long? AutoriseParId = null);
+    DateTime Date, string Employe, string Action, string? DetailsJson, string? AutorisePar, string? Permission, long? EmployeId = null, long? AutoriseParId = null,
+    string? Motif = null, string? Poste = null);
 
 /// <summary>Filtres du journal : période (dates incluses), employé (partie du nom), catégorie d'actions (CategoriesJournal).</summary>
 public sealed record FiltreJournal(DateOnly? Du, DateOnly? Au, string? Employe, IReadOnlyList<string>? Actions = null);
@@ -56,4 +65,6 @@ public interface IJournalLecture
     Task<Page<EntreeJournal>> PageAsync(FiltreJournal filtre, DemandePage page, CancellationToken ct = default);
     /// <summary>Employés présents dans le journal (auteurs et personnes qui ont autorisé), pour préremplir le filtre « Employé ».</summary>
     Task<IReadOnlyList<string>> EmployesAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<string>>([]);
+    /// <summary>Une action existe déjà au journal pour cet enregistrement (réimpression d'un document nominatif, script 253).</summary>
+    Task<bool> ExisteAsync(string action, string tableCible, long enregistrementId, CancellationToken ct = default) => Task.FromResult(false);
 }

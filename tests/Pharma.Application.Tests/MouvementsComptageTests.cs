@@ -23,8 +23,14 @@ internal sealed class MouvementsComptageEnMemoire : IMouvementsComptage
         return Task.CompletedTask;
     }
 
-    public static MouvementPendantComptage Vente(long id, long ligne, int quantite, string? reponse = null, int? comptees = null, bool auto = false) =>
-        new(id, ligne, 1, "Amlodipine", "L102", quantite, quantite < 0 ? ["vente"] : ["retour_client"], "10:42", reponse, comptees, auto);
+    public static MouvementPendantComptage Vente(long id, long ligne, int quantite, string? reponse = null, int? comptees = null, bool auto = false,
+        IReadOnlyList<EmployeInventaire>? attenduDe = null) =>
+        new(id, ligne, 1, "Amlodipine", "L102", quantite, quantite < 0 ? ["vente"] : ["retour_client"], "10:42", reponse, comptees, auto, attenduDe);
+
+    /// <summary>Lots ouverts (script 238) : (ligne, employé).</summary>
+    public List<(long Ligne, long Utilisateur)> Ouvertures { get; } = [];
+    public Task NoterOuvertureAsync(long ligneId, long utilisateurId, CancellationToken ct = default)
+    { Ouvertures.Add((ligneId, utilisateurId)); return Task.CompletedTask; }
 }
 
 /// <summary>
@@ -116,5 +122,56 @@ public class MouvementsComptageTests
         await Assert.ThrowsAsync<RegleMetierException>(() => new RepondreMouvementComptage(depot, mouvements, new DroitsFactices("stock.ajuster"))
             .ExecuterAsync(5, 40, RegleMouvementsComptage.Comptees, null, 2));
         Assert.Null(mouvements.Liste.Single().Reponse);
+    }
+    /// <summary>
+    /// Décision du titulaire du 2026-12-12 (recommandation 9 des lots 3 à 5) : la question n'est posée qu'à l'employé qui a compté la ligne ;
+    /// un collègue voit « réponse attendue de … » et ne peut pas répondre ; le titulaire peut répondre à sa place (noté au journal).
+    /// </summary>
+    [Fact]
+    public async Task Question_posee_seulement_a_l_employe_qui_a_compte_le_titulaire_peut_repondre_a_sa_place()
+    {
+        var depot = new InventairesEnMemoire();
+        depot.Detail = depot.Detail with { Lignes = [InventairesEnMemoire.Ligne(2, 102, "Amlodipine", compte: 8, theorique: 6, prix: 200)] };
+        var mouvements = new MouvementsComptageEnMemoire();
+        mouvements.Liste.Add(MouvementsComptageEnMemoire.Vente(40, 2, -2, attenduDe: [new EmployeInventaire(7, "Ahmed B.")]));
+
+        var vues = await new ListerMouvementsComptage(depot, mouvements, new DroitsFactices("stock.ajuster")).ExecuterAsync(5, 8);
+        Assert.False(vues.Single().PourMoi);
+        Assert.False(vues.Single().PeutRepondre);
+        Assert.Equal("Ahmed B.", vues.Single().Mouvement.AttenduDeNoms);
+        Assert.True((await new ListerMouvementsComptage(depot, mouvements, new DroitsFactices("stock.ajuster")).ExecuterAsync(5, 7)).Single().PourMoi);
+        Assert.True((await new ListerMouvementsComptage(depot, mouvements, new DroitsFactices("stock.ajuster") { Titulaire = true }).ExecuterAsync(5, 1))
+            .Single().PeutRepondre);
+
+        var refus = await Assert.ThrowsAsync<RegleMetierException>(() => new RepondreMouvementComptage(depot, mouvements,
+            new DroitsFactices("stock.ajuster")).ExecuterAsync(5, 40, RegleMouvementsComptage.Comptees, null, 8));
+        Assert.Contains("Réponse attendue de Ahmed B.", refus.Message);
+        Assert.Null(mouvements.Liste.Single().Reponse);
+
+        await new RepondreMouvementComptage(depot, mouvements, new DroitsFactices("stock.ajuster") { Titulaire = true })
+            .ExecuterAsync(5, 40, RegleMouvementsComptage.Comptees, null, 1);
+        Assert.Equal("Ahmed B.", mouvements.Journal!.Details!["a_la_place_de"]);
+
+        // Ligne comptée avant le script 230 (personne de connu) : tout employé qui compte répond, comme avant
+        var sans = new MouvementsComptageEnMemoire();
+        sans.Liste.Add(MouvementsComptageEnMemoire.Vente(41, 2, -1));
+        await new RepondreMouvementComptage(depot, sans, new DroitsFactices("stock.ajuster")).ExecuterAsync(5, 41, RegleMouvementsComptage.NonComptees, null, 8);
+        Assert.Null(sans.Journal!.Details!["a_la_place_de"]);
+    }
+
+    /// <summary>Recommandation 8 des lots 3 à 5 (script 238) : saisie à la main, le lot ouvert est noté (ventes vues dès l'ouverture).</summary>
+    [Fact]
+    public async Task Saisie_a_la_main_le_lot_ouvert_est_note_inventaire_en_cours_seulement()
+    {
+        var depot = new InventairesEnMemoire();
+        depot.Detail = depot.Detail with { Lignes = [InventairesEnMemoire.Ligne(2, 102, "Amlodipine", compte: null, theorique: null, prix: 200)] };
+        var mouvements = new MouvementsComptageEnMemoire();
+        await new NoterOuvertureInventaire(depot, mouvements, new DroitsFactices("stock.ajuster")).ExecuterAsync(5, 2, 7);
+        Assert.Equal([(2L, 7L)], mouvements.Ouvertures);
+        await Assert.ThrowsAsync<RegleMetierException>(() => new NoterOuvertureInventaire(depot, mouvements, new DroitsFactices("stock.ajuster")).ExecuterAsync(5, 99, 7));
+        await Assert.ThrowsAsync<DroitRefuseException>(() => new NoterOuvertureInventaire(depot, mouvements, new DroitsFactices()).ExecuterAsync(5, 2, 7));
+        depot.Detail = depot.Detail with { Statut = "termine" };
+        await Assert.ThrowsAsync<RegleMetierException>(() => new NoterOuvertureInventaire(depot, mouvements, new DroitsFactices("stock.ajuster")).ExecuterAsync(5, 2, 7));
+        Assert.Single(mouvements.Ouvertures);
     }
 }

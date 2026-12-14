@@ -18,13 +18,15 @@ public sealed class EchangesOfficinesSql(NpgsqlDataSource db, Pharma.Application
 
     private const string ColonnesConfrere = """
         c.id, c.nom, c.pharmacien, c.adresse, c.wilaya_code, w.nom, c.commune_id, co.nom, c.telephone, c.email, c.equipe_tracodex, c.note, c.actif,
-        echange_solde(c.id, 'infinity'), c.officine_reseau, c.officine_legere, c.relation_etat, c.relation_legere
+        echange_solde(c.id, 'infinity'), c.officine_reseau, c.officine_legere, c.relation_etat, c.relation_legere,
+        (SELECT x.nom FROM confrere x WHERE x.id = (to_jsonb(c) ->> 'relation_conflit_id')::bigint),
+        c.numero_agrement, c.numero_ordre
         """;
     private const string DepuisConfrere = "FROM confrere c LEFT JOIN wilaya w ON w.code = c.wilaya_code LEFT JOIN commune co ON co.id = c.commune_id";
 
     private static Confrere LireConfrere(NpgsqlDataReader r) => new(r.GetInt64(0), r.GetString(1), Texte(r, 2), Texte(r, 3), Texte(r, 4), Texte(r, 5),
         r.IsDBNull(6) ? null : r.GetInt32(6), Texte(r, 7), Texte(r, 8), Texte(r, 9), r.GetBoolean(10), Texte(r, 11), r.GetBoolean(12), r.GetDecimal(13),
-        r.IsDBNull(14) ? null : r.GetGuid(14), r.GetBoolean(15), Texte(r, 16), r.IsDBNull(17) ? null : r.GetGuid(17));
+        r.IsDBNull(14) ? null : r.GetGuid(14), r.GetBoolean(15), Texte(r, 16), r.IsDBNull(17) ? null : r.GetGuid(17), Texte(r, 18), Texte(r, 19), Texte(r, 20));
 
     private static string? Texte(NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
 
@@ -43,7 +45,7 @@ public sealed class EchangesOfficinesSql(NpgsqlDataSource db, Pharma.Application
         cmd.Parameters.Add(P(texte, NpgsqlDbType.Text));
         cmd.Parameters.Add(P(inactifs, NpgsqlDbType.Boolean));
         PaginationSql.Parametres(cmd, page);
-        return await PaginationSql.LireAsync(cmd, page, 18, LireConfrere, ct);   // colonne du total après les 18 colonnes de la fiche (script 235)
+        return await PaginationSql.LireAsync(cmd, page, 21, LireConfrere, ct);   // colonne du total après les 21 colonnes de la fiche (scripts 235, 238 et 250)
     }
 
     public async Task<Confrere?> ConfrereAsync(long id, CancellationToken ct = default)
@@ -63,12 +65,13 @@ public sealed class EchangesOfficinesSql(NpgsqlDataSource db, Pharma.Application
         {
             await using var cmd = new NpgsqlCommand(id is null
                 ? """
-                  INSERT INTO confrere (nom, pharmacien, adresse, wilaya_code, commune_id, telephone, email, equipe_tracodex, note, cree_par)
-                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id
+                  INSERT INTO confrere (nom, pharmacien, adresse, wilaya_code, commune_id, telephone, email, equipe_tracodex, note, cree_par,
+                      numero_agrement, numero_ordre)
+                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $12, $13) RETURNING id
                   """
                 : """
                   UPDATE confrere SET nom = $1, pharmacien = $2, adresse = $3, wilaya_code = $4, commune_id = $5, telephone = $6, email = $7,
-                         equipe_tracodex = $8, note = $9, modifie_par = $10, modifie_le = now()
+                         equipe_tracodex = $8, note = $9, modifie_par = $10, modifie_le = now(), numero_agrement = $12, numero_ordre = $13
                   WHERE id = $11 RETURNING id
                   """, cx, tx);
             cmd.Parameters.Add(P(s.Nom, NpgsqlDbType.Text));
@@ -81,7 +84,9 @@ public sealed class EchangesOfficinesSql(NpgsqlDataSource db, Pharma.Application
             cmd.Parameters.Add(P(s.EquipeTracodex, NpgsqlDbType.Boolean));
             cmd.Parameters.Add(P(s.Note, NpgsqlDbType.Text));
             cmd.Parameters.Add(P(utilisateurId, NpgsqlDbType.Bigint));
-            if (id is not null) cmd.Parameters.Add(P(id, NpgsqlDbType.Bigint));
+            cmd.Parameters.Add(P(id, NpgsqlDbType.Bigint));   // $11 : sans objet à la création
+            cmd.Parameters.Add(P(s.NumeroAgrement, NpgsqlDbType.Text));
+            cmd.Parameters.Add(P(s.NumeroOrdre, NpgsqlDbType.Text));
             cle = (long)(await cmd.ExecuteScalarAsync(ct) ?? throw new RegleMetierException("Confrère introuvable."));
         }
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
@@ -201,7 +206,15 @@ public sealed class EchangesOfficinesSql(NpgsqlDataSource db, Pharma.Application
             await bl.ExecuteNonQueryAsync(ct);
         }
 
-        var reference = $"Échange {numero} : {e.Confrere}";
+        // Script 250 (décret 19-379, art. 29) : échange de psychotropes = décharge numérotée DEC-AAAA-NNNN (sans trou), reprise au registre
+        string? decharge = null;
+        if (e.SousRegistre)
+        {
+            await using var dec = new NpgsqlCommand("INSERT INTO decharge_psychotrope (echange_id) VALUES ($1) RETURNING numero", cx, tx);
+            dec.Parameters.AddWithValue(id);
+            decharge = (string)(await dec.ExecuteScalarAsync(ct))!;
+        }
+        var reference = decharge is null ? $"Échange {numero} : {e.Confrere}" : $"Échange {numero} · décharge {decharge} : {e.Confrere}";
         reference = reference.Length > 200 ? reference[..200] : reference;
         foreach (var l in e.Lignes)
         {
@@ -370,6 +383,12 @@ public sealed class EchangesOfficinesSql(NpgsqlDataSource db, Pharma.Application
             await using var rd = await cmd.ExecuteReaderAsync(ct);
             if (!await rd.ReadAsync(ct)) throw new RegleMetierException("Ce règlement vient d’être annulé.");
             (tiroirOrigine, poste) = (rd.IsDBNull(0) ? null : rd.GetInt64(0), Texte(rd, 1));
+        }
+        // Revue du 2026-12-13 : relu sous le verrou (la relève a pu noter le passage de la légère depuis l'affichage)
+        await using (var fige = new NpgsqlCommand(FigeLegereSql, cx, tx))
+        {
+            fige.Parameters.AddWithValue(o.Id);
+            if (await fige.ExecuteScalarAsync(ct) is true) throw new RegleMetierException(MessageFigeLegere);
         }
         var inverse = o.Sens == "verse" ? "recu" : "verse";
         var (tiroir, coffre) = o.Source is { } source
@@ -562,8 +581,22 @@ public sealed class EchangesOfficinesSql(NpgsqlDataSource db, Pharma.Application
     private const string ColonnesReglement = """
         SELECT r.id, r.cree_le, r.confrere_id, c.nom, r.sens, r.mode, r.montant, r.reference, u.nom_complet, r.source, r.part_tiroir, r.session_caisse_id,
                COALESCE(s.fermee_le IS NULL, false), r.annule_id, r.motif_annulation, EXISTS (SELECT 1 FROM echange_reglement x WHERE x.annule_id = r.id),
-               mt.numero
+               mt.numero, (c.relation_legere IS NOT NULL AND c.relation_etat = 'acceptee' AND NOT c.officine_legere
+                           AND EXISTS (SELECT 1 FROM legere_mouvement lm WHERE lm.reglement_id = r.id AND lm.etat = 'annonce'))
         """;
+
+    /// <summary>
+    /// Règlement annoncé à une officine légère, encore « à confirmer » au serveur central, alors que cette légère est passée au logiciel
+    /// complet (fiche reliée, acceptée, plus « officine légère » : relève du script central 129) : il ne s'annule plus (revue du 2026-12-13 ;
+    /// le central refuse aussi, script central 136). Même condition relue sous le verrou de l'annulation.
+    /// </summary>
+    private const string FigeLegereSql = """
+        SELECT c.relation_legere IS NOT NULL AND c.relation_etat = 'acceptee' AND NOT c.officine_legere
+               AND EXISTS (SELECT 1 FROM legere_mouvement lm WHERE lm.reglement_id = r.id AND lm.etat = 'annonce')
+        FROM echange_reglement r JOIN confrere c ON c.id = r.confrere_id WHERE r.id = $1
+        """;
+
+    private const string MessageFigeLegere = RegleEchanges.MessageFigeLegere;
     private const string SourceReglement = """
         FROM echange_reglement r JOIN confrere c ON c.id = r.confrere_id JOIN utilisateur u ON u.id = r.utilisateur_id
         LEFT JOIN session_caisse s ON s.id = r.session_caisse_id LEFT JOIN mouvement_tiroir mt ON mt.id = r.mouvement_tiroir_id
@@ -571,7 +604,7 @@ public sealed class EchangesOfficinesSql(NpgsqlDataSource db, Pharma.Application
 
     private static ReglementEchange LireReglement(NpgsqlDataReader r) => new(r.GetInt64(0), r.GetDateTime(1), r.GetInt64(2), r.GetString(3),
         r.GetString(4), r.GetString(5), r.GetDecimal(6), Texte(r, 7), r.GetString(8), Texte(r, 9), r.GetDecimal(10), r.IsDBNull(11) ? null : r.GetInt64(11),
-        r.GetBoolean(12), r.IsDBNull(13) ? null : r.GetInt64(13), Texte(r, 14), r.GetBoolean(15), Texte(r, 16));
+        r.GetBoolean(12), r.IsDBNull(13) ? null : r.GetInt64(13), Texte(r, 14), r.GetBoolean(15), Texte(r, 16), FigeLegere: r.GetBoolean(17));
 
     public async Task<ReglementEchange?> ReglementAsync(long id, CancellationToken ct = default)
     {

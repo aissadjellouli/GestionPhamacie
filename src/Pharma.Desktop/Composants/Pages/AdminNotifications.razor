@@ -31,7 +31,17 @@
                 <div class="achats-ligne">
                     <div class="champ" style="flex: 2 1 220px"><label for="n-serveur" class="@(string.IsNullOrWhiteSpace(r.SmtpExpediteur) ? null : "requis")">Serveur SMTP</label><input id="n-serveur" type="text" placeholder="ex. smtp.fournisseur.dz" @ref="champServeur" @bind="r.SmtpServeur" @bind:event="oninput"
                         class="@Obligatoire.Classe(ServeurManquant)" aria-invalid="@Obligatoire.Aria(ServeurManquant)" />
-                        @if (ServeurManquant) { <span class="message-champ">Avec une adresse d’expéditeur, le serveur SMTP est obligatoire.</span> }</div>
+                        @if (ServeurManquant) { <span class="message-champ">Avec une adresse d’expéditeur, le serveur SMTP est obligatoire.</span> }
+                        @* Script 253 (étude loi 25-11, C5) : hébergement du serveur d'e-mail, signalé sans rien bloquer *@
+                        @switch (HebergementCourriel.Evaluer(r.SmtpServeur))
+                        {
+                            case HebergementCourriel.HorsDz:
+                                <span class="message-champ avertissement-hebergement" role="note" data-champ="avertissement_hebergement" title="@HebergementCourriel.MessageHorsDz">Serveur non connu pour être hébergé en Algérie (données personnelles : transfert possible hors d’Algérie, envoi non bloqué).</span>
+                                break;
+                            case HebergementCourriel.ADomaineDz:
+                                <span class="detail" role="note" data-champ="avertissement_hebergement" title="@HebergementCourriel.MessageDomaineDz">Hébergement en Algérie à confirmer auprès du fournisseur.</span>
+                                break;
+                        }</div>
                     <div class="champ" style="flex: 0 0 110px"><label for="n-port">Port</label><input id="n-port" data-champ="smtp_port" type="number" min="1" max="65535" @bind="r.SmtpPort" /></div>
                     <label class="case" style="flex: 0 0 auto; align-self: center"><input type="checkbox" @bind="r.SmtpTls" /><span>Connexion chiffrée (TLS)</span></label>
                 </div>

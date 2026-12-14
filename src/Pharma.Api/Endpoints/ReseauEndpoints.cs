@@ -28,7 +28,7 @@ internal static class ReseauEndpoints
                 await m.ExecuterAsync(new ReglagesReseau(
                     new LocalisationPharmacie(d.Localisation.WilayaCode, d.Localisation.Commune, d.Localisation.Adresse, d.Localisation.CommuneId),
                     d.Adhesions.Select(a => new AdhesionReseau(a.Cercle, a.Actif, a.Niveau, a.ExclurePsychotropes, a.ExclureSensibles,
-                        a.PlafondBoites, a.ReserveBoites, a.RecherchesJour)).ToList()), user.UtilisateurId(), ct);
+                        a.PlafondBoites, a.ReserveBoites, a.RecherchesJour, a.VoirToutStock)).ToList()), user.UtilisateurId(), ct);
                 return Results.NoContent();
             })
            .ExigerPermission(Permissions.ReseauRegler);
@@ -131,7 +131,7 @@ internal static class ReseauEndpoints
                 var r = await c.ExecuterAsync(produitId, reseau, quantite ?? 1, user.UtilisateurId(), ct, req.Poste());
                 return Results.Ok(new ZoneReseauDto(r.Produit, r.Quantite, r.Reseau, r.Officines.Select(o => new OfficineZoneDto(o.Nom, o.Telephone, o.Adresse,
                     o.WilayaCode, o.Commune, o.Zone, o.DistanceKm,
-                    o.MajLeUtc is { } m ? new DateTimeOffset(DateTime.SpecifyKind(m, DateTimeKind.Utc)) : null)).ToList(),
+                    o.MajLeUtc is { } m ? new DateTimeOffset(DateTime.SpecifyKind(m, DateTimeKind.Utc)) : null, o.Resultat)).ToList(),
                     DateTime.SpecifyKind(r.ReponduLeUtc, DateTimeKind.Utc)));
             })
            .ExigerPermission(Permissions.ReseauConsulter)
@@ -188,6 +188,35 @@ internal static class ReseauEndpoints
             })
            .ExigerPermission(Permissions.ReseauConsulter)
            .ExigerPack(PacksOffre.MultiOfficines);
+
+        // « Go stock réseau » (scripts 239 et central 130) : liste du stock d'une officine du groupe du titulaire qui l'a ouverte (réglage
+        // « Les officines du groupe peuvent voir tout mon stock ») ; jamais hors groupe. Filtre et pagination faits par le serveur central,
+        // chaque page vue notée et montrée à l'officine consultée.
+        g.MapGet("/groupe/stock/officines", async (ListerOfficinesStockGroupe l, ClaimsPrincipal user, CancellationToken ct) =>
+                Results.Ok((await l.ExecuterAsync(user.UtilisateurId(), ct)).Select(o => new OfficineStockGroupeDto(o.Officine, o.Nom, o.WilayaCode, o.Commune,
+                    o.MajLeUtc is { } m ? new DateTimeOffset(DateTime.SpecifyKind(m, DateTimeKind.Utc)) : null)).ToList()))
+           .ExigerPermission(Permissions.ReseauConsulter)
+           .ExigerPack(PacksOffre.MultiOfficines);
+
+        g.MapGet("/groupe/stock", async (Guid officine, string? filtre, int? page, int? taille, ConsulterListeStockGroupe c, ClaimsPrincipal user,
+                CancellationToken ct) =>
+            {
+                var p = await c.ExecuterAsync(officine, filtre, page, taille, user.UtilisateurId(), ct);
+                return Results.Ok(new PageDto<LigneStockGroupeDto>(p.Lignes.Select(l => new LigneStockGroupeDto(l.Nom, l.Dosage, l.Forme, l.Quantite,
+                    l.PeremptionProche, l.MajLeUtc is { } m ? new DateTimeOffset(DateTime.SpecifyKind(m, DateTimeKind.Utc)) : null)).ToList(),
+                    p.Total, p.Numero, p.Taille));
+            })
+           .ExigerPermission(Permissions.ReseauConsulter)
+           .ExigerPack(PacksOffre.MultiOfficines);
+
+        g.MapGet("/groupe/stock/vues", async (int? page, int? taille, ConsulterVuesStockGroupe c, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var p = await c.ExecuterAsync(Pharma.Application.Commun.DemandePage.Lire(page, Math.Clamp(taille ?? 20, 10, 100)), user.UtilisateurId(), ct);
+                return Results.Ok(new PageDto<VueStockGroupeDto>(p.Lignes.Select(l => new VueStockGroupeDto(
+                    new DateTimeOffset(DateTime.SpecifyKind(l.LeUtc, DateTimeKind.Utc)), l.Officine, l.Page, l.Filtre)).ToList(), p.Total, p.Numero, p.Taille));
+            })
+           .ExigerPermission(Permissions.ReseauConsulter)
+           .ExigerPack(PacksOffre.MultiOfficines);
     }
 
     private static MesReseauxDto VersDto(ResultatMesReseaux r)
@@ -217,5 +246,5 @@ internal static class ReseauEndpoints
     private static ReglagesReseauDto VersDto(ReglagesReseau r) => new(
         new LocalisationPharmacieDto(r.Localisation.WilayaCode, r.Localisation.Commune, r.Localisation.Adresse, r.Localisation.CommuneId),
         r.Adhesions.Select(a => new AdhesionReseauDto(a.Cercle, a.Actif, a.Niveau, a.ExclurePsychotropes, a.ExclureSensibles,
-            a.PlafondBoites, a.ReserveBoites, a.RecherchesJour)).ToList());
+            a.PlafondBoites, a.ReserveBoites, a.RecherchesJour, a.VoirToutStock)).ToList());
 }

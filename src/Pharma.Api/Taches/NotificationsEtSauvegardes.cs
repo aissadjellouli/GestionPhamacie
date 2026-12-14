@@ -81,6 +81,10 @@ public sealed class SauvegardesAutomatiques(IServiceProvider services, ILogger<S
                 // Aucune sauvegarde réussie sur le disque externe depuis N jours : titulaire prévenu (une alerte par période)
                 if (await scope.ServiceProvider.GetRequiredService<SurveillerSauvegardeDisque>().ExecuterAsync(stoppingToken))
                     logger.LogWarning("Aucune sauvegarde sur disque externe depuis le délai réglé : titulaire prévenu");
+                // Sauvegardes non chiffrées (clé de restauration pas encore créée) et essai de restauration trimestriel : une alerte par semaine (script 251)
+                var (nonChiffree, essai) = await scope.ServiceProvider.GetRequiredService<SurveillerChiffrementSauvegardes>().ExecuterAsync(stoppingToken);
+                if (nonChiffree) logger.LogWarning("Sauvegardes non chiffrées (clé de restauration absente) : titulaire prévenu");
+                if (essai) logger.LogWarning("Essai de restauration trimestriel en retard : titulaire prévenu");
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

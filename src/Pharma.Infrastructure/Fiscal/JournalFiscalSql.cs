@@ -13,7 +13,8 @@ public sealed class JournalFiscalSql(NpgsqlDataSource db) : IJournalFiscalDepot
 
     private const string Colonnes = """
         j.rang, j.id, j.evenement, j.numero_ticket, j.survenu_le, j.poste, u.nom_complet, j.montant_ttc, j.montant_ht, j.montant_tva,
-        j.part_patient, j.part_organisme, j.paiements, j.montant_mouvement, j.motif, encode(j.hash, 'hex')
+        j.part_patient, j.part_organisme, j.paiements, j.montant_mouvement, j.motif, encode(j.hash, 'hex'),
+        COALESCE((SELECT dt.droit_timbre FROM journal_droit_timbre dt WHERE j.evenement = 'vente' AND dt.nature = 'ticket' AND dt.vente_id = j.vente_id), 0)
         """;
 
     public async Task<Page<LigneJournalFiscal>> RechercherAsync(DateOnly du, DateOnly au, string? ticket, DemandePage page, CancellationToken ct = default)
@@ -44,6 +45,16 @@ public sealed class JournalFiscalSql(NpgsqlDataSource db) : IJournalFiscalDepot
         cmd.Parameters.AddWithValue(du);
         cmd.Parameters.AddWithValue(au);
         return await LireLignesAsync(cmd, ct);
+    }
+
+    public async Task<TotalDroitTimbre> DroitTimbreAsync(DateOnly du, DateOnly au, CancellationToken ct = default)
+    {
+        await using var cmd = db.CreateCommand("SELECT pieces, especes, droit FROM droit_timbre_total($1, $2)");
+        cmd.Parameters.AddWithValue(du);
+        cmd.Parameters.AddWithValue(au);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return new TotalDroitTimbre(r.GetInt64(0), r.GetDecimal(1), r.GetDecimal(2));
     }
 
     public async Task<IReadOnlyList<LigneRecapTva>> RecapTvaAsync(DateOnly du, DateOnly au, CancellationToken ct = default)
@@ -184,7 +195,7 @@ public sealed class JournalFiscalSql(NpgsqlDataSource db) : IJournalFiscalDepot
         while (await r.ReadAsync(ct))
             liste.Add(new LigneJournalFiscal(r.GetInt64(0), r.GetInt64(1), r.GetString(2), Texte(r, 3), r.GetDateTime(4), Texte(r, 5), Texte(r, 6),
                 r.GetDecimal(7), r.GetDecimal(8), r.GetDecimal(9), r.GetDecimal(10), r.GetDecimal(11), r.GetString(12), r.GetDecimal(13), Texte(r, 14),
-                r.GetString(15)));
+                r.GetString(15), r.GetDecimal(16)));
         return liste;
     }
 

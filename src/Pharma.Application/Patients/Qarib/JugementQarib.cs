@@ -102,8 +102,8 @@ public sealed class OuvrirOrdonnanceQarib(IQaribDepot depot, IMagasinCleQarib ma
         poste is { Length: >= 1 and <= 64 } && !poste.Any(c => char.IsControl(c) || c is '<' or '>') ? poste : null;
 }
 
-/// <summary>Ligne proposée par le pharmacien (produit du catalogue, quantité, en stock ou non, prix de cette officine).</summary>
-public sealed record LigneProposee(long ProduitId, int Quantite, bool EnStock, decimal? Prix);
+/// <summary>Ligne proposée par le pharmacien (produit du catalogue, quantité, en stock ou non). Jamais de prix : Qarib ne donne aucun prix (décision du titulaire du 2026-12-13).</summary>
+public sealed record LigneProposee(long ProduitId, int Quantite, bool EnStock);
 
 /// <summary>Résultat du contrôle des lignes : produits psychotropes ou sensibles repérés. Basculer = refuser l'ordonnance entière (T5, D6).</summary>
 public sealed record ControleLignes(bool Basculer, IReadOnlyList<ClasseProduitQarib> Sensibles, IReadOnlyList<ClasseProduitQarib>? Lues = null)
@@ -132,7 +132,6 @@ public sealed class ControlerLignesQarib(IClasseProduitsQarib classes, IPermissi
         {
             if (l.ProduitId <= 0) throw new RegleMetierException("Produit invalide.", "lignes");
             if (l.Quantite is < 1 or > RegleQarib.QuantiteMax) throw new RegleMetierException($"Quantité de 1 à {RegleQarib.QuantiteMax}.", "lignes");
-            if (l.Prix is < 0 or > 100_000_000m) throw new RegleMetierException("Prix invalide.", "lignes");
         }
         return lignes;
     }
@@ -178,8 +177,6 @@ public sealed class JugerDemandeQarib(IQaribDepot depot, IClasseProduitsQarib cl
             var controle = await ControlerLignesQarib.ControlerAsync(verifiees, classes, ct);
             if (controle.Basculer) throw new RegleMetierException(RefusBascule, "lignes");
             var noms = (controle.Lues ?? []).ToDictionary(p => p.Id, p => p.Nom);
-            // Prix annoncé au patient SHP INCLUS (décision du titulaire du 2026-12-05) : le pharmacien saisit le prix hors SHP, le SHP du produit est ajouté ici
-            var shp = (controle.Lues ?? []).ToDictionary(p => p.Id, p => Pharma.Domain.Achats.RegleShp.ParBoite(p.Classe));
             if (await CentralVitrine.AdresseAsync(sync, certificat, horloge, ct) is not { } adresse) return new(ResultatJugementQarib.CentralIndisponible, false, false, CentralVitrine.NonActivee);
 
             // Nouvel essai après un échec : le central a peut-être déjà accepté le jugement (patient prévenu). S'il reste une trace d'un essai précédent (une mise de côté de ce
@@ -215,7 +212,7 @@ public sealed class JugerDemandeQarib(IQaribDepot depot, IClasseProduitsQarib cl
             try
             {
                 await client.EnvoyerJugementAsync(adresse, new JugementCentral(dossierId, RegleQarib.Conforme, null,
-                    verifiees.Select(l => new LigneJugee(l.ProduitId, l.Quantite, l.EnStock, l.Prix is { } p && l.EnStock ? p + shp.GetValueOrDefault(l.ProduitId) : l.Prix, noms.GetValueOrDefault(l.ProduitId))).ToList(), utilisateurId), ct);
+                    verifiees.Select(l => new LigneJugee(l.ProduitId, l.Quantite, l.EnStock, noms.GetValueOrDefault(l.ProduitId))).ToList(), utilisateurId), ct);
             }
             catch (Exception e)
             {

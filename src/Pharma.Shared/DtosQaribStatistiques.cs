@@ -11,7 +11,8 @@ public sealed record StatistiquesQaribDto(DateOnly Du, DateOnly Au, DateOnly? Do
 public sealed record EntonnoirQaribDto(int Recues, int Conformes, int NonConformes, int Signalees, int Declinees, int Reservees, int Retirees, int Annulees, int Echues);
 
 /// <summary>Réservations non honorées : annulées ou échues sans retrait. Le montant est « annoncé non vendu » (indicatif, la boîte reste en stock), jamais une perte.</summary>
-public sealed record ReservationsNonHonoreesDto(int Annulees, int Echues, decimal MontantAnnonceNonVendu);
+/// <summary>Réservations annulées ou échues ; aucun montant (Qarib ne donne jamais de prix, 2026-12-13).</summary>
+public sealed record ReservationsNonHonoreesDto(int Annulees, int Echues);
 
 /// <summary>Code : « non_conforme:&lt;motif&gt;», « declinee:&lt;motif&gt;» pour les rejets (« sans_motif » quand le motif est absent) ; patient, employe, central, signalement, compte_supprime, echeance ou inconnu pour les annulations.</summary>
 public sealed record CompteMotifDto(string Code, string Libelle, int Nombre);

@@ -67,7 +67,7 @@ public sealed partial class ClientServeurCentralHttp : IClientQaribCentral, ICli
         if (j.Statut != "ok" && !dejaFait) throw new RegleMetierException(MessageJugement(j.Statut));
         if (!conforme) return;
 
-        var lignes = (jugement.Lignes ?? []).Select(l => new LigneQaribCentralRequete(string.IsNullOrWhiteSpace(l.Libelle) ? $"Produit {l.ProduitId}" : l.Libelle!, l.Quantite, l.ProduitId, l.EnStock, l.Prix)).ToList();
+        var lignes = (jugement.Lignes ?? []).Select(l => new LigneQaribCentralRequete(string.IsNullOrWhiteSpace(l.Libelle) ? $"Produit {l.ProduitId}" : l.Libelle!, l.Quantite, l.ProduitId, l.EnStock)).ToList();
         var d = await PosterAsync<DesignerLignesQaribRequete, DesignerLignesQaribCentralDto>(adresse, $"{Racine}/dossiers/{dossier}/lignes", new(lignes, jugement.EmployeId), ct);
         // Lignes déjà désignées lors d'un essai précédent : le dossier a quitté « juge_conforme »
         var lignesDejaFaites = d.Statut == "etat" && d.EtatDossier is not (null or "juge_conforme");
@@ -120,7 +120,7 @@ public sealed partial class ClientServeurCentralHttp : IClientQaribCentral, ICli
         long employeId, CancellationToken ct = default)
     {
         var r = await PosterAsync<RepondreComplementQaribRequete, RepondreComplementQaribCentralDto>(adresse, $"{Racine}/complements/{complementId}/repondre",
-            new(confirme, motif, lignes?.Select(l => new LigneReponseQaribRequete(l.Ligne, l.ProduitId, l.Prix)).ToList(), employeId), ct);
+            new(confirme, motif, lignes?.Select(l => new LigneReponseQaribRequete(l.Ligne, l.ProduitId)).ToList(), employeId), ct);
         return new ResultatReponseCentral(r.Statut, r.EtatDossier);
     }
 
@@ -143,7 +143,7 @@ public sealed partial class ClientServeurCentralHttp : IClientQaribCentral, ICli
     {
         var r = await PosterAsync<RetraitOuvrirQaribRequete, RetraitOuvrirQaribCentralDto>(adresse, Racine + "/retrait/ouvrir", new(code), ct);
         return new RetraitOuvertCentral(r.Statut, r.ReservationId?.ToString("D"), r.Role, r.Prenom, r.ExpireLe?.UtcDateTime,
-            (r.Lignes ?? []).Select(l => new LigneRetraitCentrale(l.Ligne, l.ProduitId, l.Quantite, l.Prix)).ToList());
+            (r.Lignes ?? []).Select(l => new LigneRetraitCentrale(l.Ligne, l.ProduitId, l.Quantite)).ToList());
     }
 
     public async Task<string> ConsommerRetraitAsync(string adresse, string reservationId, string reference, long employeId, CancellationToken ct = default)
@@ -173,7 +173,7 @@ public sealed partial class ClientServeurCentralHttp : IClientQaribCentral, ICli
         var r = await LireGetAsync<ReservationsQaribCentralDto>(adresse, chemin, ct)
             ?? throw new ServeurCentralException("réponse du serveur central vide (réservations Tracodex Qarib)");
         return (r.Reservations ?? []).Select(x => new ReservationCentrale(x.ReservationId.ToString("D"), x.DossierId.ToString("D"), x.Role, x.Prenom, x.CodeFin, x.ExpireLe.UtcDateTime,
-            (x.Lignes ?? []).Select(l => new LigneRetraitCentrale(l.Ligne, l.ProduitId, l.Quantite, l.Prix)).ToList())).ToList();
+            (x.Lignes ?? []).Select(l => new LigneRetraitCentrale(l.Ligne, l.ProduitId, l.Quantite)).ToList())).ToList();
     }
 
     /// <summary>Réservations annulées ou échues (script central 101) : l'auteur de la fin pour le journal statistique ; le central ancien répond 404 (ServeurCentralException).</summary>
@@ -203,7 +203,8 @@ public sealed partial class ClientServeurCentralHttp : IClientQaribCentral, ICli
     private static string MessageLignes(string statut) => statut switch
     {
         "psychotrope" => "Un produit désigné est psychotrope ou sensible : Qarib ne traite pas cette ordonnance.",
-        "prix" => "Le serveur central a refusé un prix : vérifiez les prix des lignes.",
+        // Qarib ne donne jamais de prix (2026-12-13) : un central qui en exige encore n'est pas à jour (script central 137)
+        "prix" => "Le serveur central n'est pas à jour (il attend encore un prix) : prévenez l'éditeur.",
         "etat" => "Ce dossier n'attend plus la désignation des lignes.",
         "inconnu" => "Ce dossier n'est plus connu du serveur central.",
         _ => "Le serveur central a refusé les lignes (forme invalide)."

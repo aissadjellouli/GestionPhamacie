@@ -1052,7 +1052,8 @@ else
             ligne.SansSerie++;
             ligne.Quantite = Math.Max(ligne.Quantite, ligne.Series.Count + ligne.SansSerie);
         }
-        infoScan = $"{b.Produit} · lot {b.NumeroLot ?? "?"} · boîte {b.NumeroSerie ?? "sans série"} ({ligne.Series.Count + ligne.SansSerie} scannée(s)).";
+        infoScan = $"{b.Produit} · lot {b.NumeroLot ?? "?"} · boîte {b.NumeroSerie ?? "sans série"} ({ligne.Series.Count + ligne.SansSerie} scannée(s))."
+            + (b.DonneesNonLues ? " " + LectureDataMatrix.AlerteDonneesNonLues : "");
     }
 
     // Champs obligatoires en rouge après un premier essai de validation

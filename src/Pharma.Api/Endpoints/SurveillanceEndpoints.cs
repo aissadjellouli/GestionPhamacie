@@ -152,7 +152,8 @@ internal static class SurveillanceEndpoints
             {
                 var (contenu, nom, type) = await exporter.ExecuterAsync(user.UtilisateurId(), du, au, format, ct);
                 return Results.File(contenu, type, nom);
-            });
+            })
+           .ExigerJetonExport(Pharma.Application.SecuriteBase.ObjetsExport.JournalFiscal);
     }
 
     private static JournalFiscalDto JournalFiscal(Pharma.Application.Fiscal.TableauJournalFiscal t)
@@ -160,7 +161,7 @@ internal static class SurveillanceEndpoints
         static string Ticket(Pharma.Application.Fiscal.CompteurTickets c, long n) => c.Prefixe + n.ToString().PadLeft(6, '0');
         return new JournalFiscalDto(
             new PageDto<LigneJournalFiscalDto>(t.Lignes.Lignes.Select(l => new LigneJournalFiscalDto(l.Rang, l.Evenement, l.NumeroTicket, l.SurvenuLe,
-                l.Poste, l.Vendeur, l.Ttc, l.Ht, l.Tva, l.PartPatient, l.PartOrganisme, l.Paiements, l.MontantMouvement, l.Motif, l.Hash)).ToList(),
+                l.Poste, l.Vendeur, l.Ttc, l.Ht, l.Tva, l.PartPatient, l.PartOrganisme, l.Paiements, l.MontantMouvement, l.Motif, l.Hash, l.DroitTimbre)).ToList(),
                 t.Lignes.Total, t.Lignes.Numero, t.Lignes.Taille),
             t.Tva.Select(x => new LigneRecapTvaDto(x.Taux, x.Exoneree, x.Ttc, x.Ht, x.Tva, x.Evenements)).ToList(),
             t.Totaux.Evenements, t.Totaux.Ttc, t.Totaux.Ht, t.Totaux.Tva,
@@ -170,7 +171,8 @@ internal static class SurveillanceEndpoints
             t.TrousHistorique.Select(h => h.Du == h.Au ? $"{Ticket(t.Compteur, h.Du)}" : $"{Ticket(t.Compteur, h.Du)} à {Ticket(t.Compteur, h.Au)} ({h.Manquants})").ToList(),
             Ticket(t.Compteur, t.Compteur.DernierNumero), Ticket(t.Compteur, t.Compteur.PremierNumeroContinu), t.Compteur.MisEnServiceLe,
             t.Parametres.ConservationAnnees, t.Parametres.FormatExport,
-            t.DerniereVerification?.Statut, t.DerniereVerification?.VerifieLe, t.DerniereVerification?.Motif);
+            t.DerniereVerification?.Statut, t.DerniereVerification?.VerifieLe, t.DerniereVerification?.Motif,
+            t.DroitTimbre?.Droit ?? 0, t.DroitTimbre?.Pieces ?? 0);
     }
 
     private static TableauIntegriteDto TableauIntegrite(Pharma.Application.Integrite.TableauIntegrite t)

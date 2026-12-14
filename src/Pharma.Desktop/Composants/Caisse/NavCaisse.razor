@@ -101,7 +101,7 @@
                                 break;
                             case "patient":
                                 @* Propositions pendant la frappe (composant commun, 2026-11-18) ; trop-payé d'une régularisation : patient imposé, sans « Changer » *@
-                                <ChoixPatient Id="ti-patient" Libelle="Patient remboursé" Requis="true" data-champ="patient"
+                                <ChoixPatient Id="ti-patient" Contexte="caisse" Libelle="Patient remboursé" Requis="true" data-champ="patient"
                                               Choix="@(patientTiroir is null ? null : ChoixPatient.Nom(patientTiroir))" ChangerPermis="@(remboursement is null)"
                                               OnChoisi="p => patientTiroir = p" OnEfface="() => patientTiroir = null" />
                                 <div class="champ"><label for="ti-raison" class="requis">Raison du remboursement</label>

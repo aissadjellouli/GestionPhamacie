@@ -1155,9 +1155,11 @@ public sealed class OutilsSecondServeurTests : IDisposable
         Assert.Equal(0, await Copier(b, e, null, "--Installer"));
         Assert.Equal(mdp, b.Comptes.Crees["PharmaGedCopie"]);
         var droits = b.Lanceur.De("icacls.exe").Select(a => a.Arguments).ToList();
-        Assert.Equal(2, droits.Count);
+        Assert.Equal(3, droits.Count);
         Assert.Equal([e.Destination, "/grant", "PharmaGedCopie:(OI)(CI)M"], droits[0]);
         Assert.Equal([e.Journaux, "/grant", "PharmaGedCopie:(OI)(CI)M"], droits[1]);
+        // Le dossier de l'API est fermé aux utilisateurs (2026-12-13) : la tâche lit et exécute Tracodex.Api.exe par ce droit explicite
+        Assert.Equal([Path.GetDirectoryName(b.Exe)!, "/grant", "PharmaGedCopie:(OI)(CI)RX"], droits[2]);
         var (tache, motDePasse) = Assert.Single(b.Planificateur.Taches).Value;
         Assert.Equal(mdp, motDePasse);
         Assert.Equal(b.Exe, tache.Executable);

@@ -74,6 +74,45 @@ public partial class EchangesOfficinesTests
         Assert.Equal(true, depot.RelationRetiree.Value.J.Details!["deja_close_au_central"]);
     }
 
+    // ---- Script central 131 (décision du titulaire du 2026-12-12) : l'ancienne légère retire une relation reprise depuis la fiche ----
+
+    [Fact]
+    public async Task Ancienne_legere_retire_une_relation_reprise_au_central_puis_delie_la_fiche()
+    {
+        var (cas, depot, central, b) = CreerRelations();
+        var relation = Guid.NewGuid();
+        central.Passees.Add(new RelationPasseeCentrale(Guid.NewGuid(), OfficineGroupeA, "Autre", "16", null));
+        central.Passees.Add(new RelationPasseeCentrale(relation, OfficineLegereA, "Pharmacie A", "16", "Alger-Centre"));
+        b.Confreres[10] = b.Confreres[10] with { OfficineReseau = OfficineLegereA };   // fiche reprise : reliée sans mise en relation
+        central.StatutEcriture = "ok";
+        Assert.Equal(2, (await cas.RelationsPasseesAsync(Assistant)).Count);
+        await cas.RetirerRelationPasseeAsync(10, Assistant);
+        Assert.Equal(relation, central.PasseeRetiree);   // relation retrouvée au central par l'officine de la fiche
+        Assert.Equal((10L, OfficineLegereA), (depot.RelationPasseeRetiree!.Value.Confrere, depot.RelationPasseeRetiree.Value.Officine));
+        Assert.Equal("confrere_relation_passee_retiree", depot.RelationPasseeRetiree.Value.J.Action);
+        Assert.Equal(Pharma.Domain.Securite.Permissions.StockEchanger, depot.RelationPasseeRetiree.Value.J.PermissionCode);
+    }
+
+    [Fact]
+    public async Task Retrait_d_une_relation_reprise_refuse_sans_relation_passee_ou_sans_droit()
+    {
+        var (cas, depot, central, b) = CreerRelations();
+        await Assert.ThrowsAsync<RegleMetierException>(() => cas.RetirerRelationPasseeAsync(10, Assistant));   // fiche non reliée
+        Assert.Empty(central.Appels);
+        b.Confreres[10] = b.Confreres[10] with { OfficineReseau = OfficineGroupeA };
+        // Reliée à une officine sans relation reprise (groupe) : refusé, rien retiré
+        Assert.Contains("version légère", (await Assert.ThrowsAsync<RegleMetierException>(() => cas.RetirerRelationPasseeAsync(10, Assistant))).Message);
+        Assert.DoesNotContain("retrait_relation_passee", central.Appels);
+        // Le central ne la reconnaît plus (déjà retirée ailleurs) : refusé, fiche gardée
+        central.Passees.Add(new RelationPasseeCentrale(Guid.NewGuid(), OfficineGroupeA, "Autre", "16", null));
+        central.StatutEcriture = "inconnu";
+        await Assert.ThrowsAsync<RegleMetierException>(() => cas.RetirerRelationPasseeAsync(10, Assistant));
+        Assert.Null(depot.RelationPasseeRetiree);
+        // Sans le droit des échanges : refusé avant le central
+        await Assert.ThrowsAnyAsync<Exception>(() => cas.RetirerRelationPasseeAsync(10, Vendeur));
+        await Assert.ThrowsAnyAsync<Exception>(() => cas.RelationsPasseesAsync(Vendeur));
+    }
+
     [Fact]
     public async Task Liste_du_groupe_sans_les_officines_legeres_et_lien_groupe_refuse_pour_une_fiche_legere()
     {

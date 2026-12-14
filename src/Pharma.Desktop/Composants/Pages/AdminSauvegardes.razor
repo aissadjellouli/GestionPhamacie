@@ -1,6 +1,9 @@
 @page "/admin/sauvegardes"
+@using System.IO
 @inject ApiClient Api
 @inject HistoriqueNavigation Historique
+@inject IJSRuntime JS
+@inject SessionPoste Session
 
 <div class="page admin">
     <NavAdmin Actif="admin/sauvegardes" Rubrique="@Rubrique" />
@@ -107,6 +110,71 @@
         </section>
         }
 
+        @if (rubrique == "chiffrement" && chiffrement is { } ch)
+        {
+        @* Chiffrement des sauvegardes (script 251) : clé PUBLIQUE sur le serveur, clé de restauration au titulaire (clé USB, feuille du code
+           de secours, copie chiffrée au central) ; essai de restauration trimestriel. Sans clé : sauvegardes NON chiffrées, jamais arrêtées. *@
+        @if (ch.Cle is null)
+        {
+            <div class="bandeau-attention" role="status" data-champ="non_chiffrees">Sauvegardes NON chiffrées : la clé de restauration n’est pas encore créée. Les sauvegardes continuent sans chiffrement ; le titulaire est prévenu chaque semaine.</div>
+        }
+        @if (ch.EssaiEnRetard)
+        {
+            <div class="bandeau-attention" role="status" data-champ="essai_en_retard">Essai de restauration à faire : aucun essai réussi depuis plus de @ch.RappelEssaiJours jours (rappel trimestriel).</div>
+        }
+        <div class="cadre-defilant cadre-empile" data-hauteur-min="200">
+        <section class="panneau" aria-labelledby="t-cle">
+            <h2 id="t-cle">Clé de restauration</h2>
+            @if (ch.Cle is { } k)
+            {
+                <p class="chiffrement-ligne">Sauvegardes chiffrées · clé <strong>@k.EmpreinteCourte</strong> créée le @Libelles.DateHeureLocale(k.CreeeLe)@(k.CreeePar is null ? "" : $" par {k.CreeePar}").</p>
+                <p class="detail chiffrement-ligne">Clé USB et feuille du code de secours : @(k.CopiesConfirmeesLe is { } cc ? $"rangées (confirmé le {Libelles.DateHeureLocale(cc)})" : "rangement pas encore confirmé")
+                    · copie au serveur central : @(k.CopieCentraleLe is { } cl ? $"gardée depuis le {Libelles.DateHeureLocale(cl)}" : ch.CopieCentraleIndisponible is { } r ? $"non faite ({r})" : "non faite")</p>
+            }
+            else
+            {
+                <p class="chiffrement-ligne">Le serveur ne garde que la clé publique ; la clé de restauration reste au titulaire en trois copies : clé USB au coffre, feuille imprimée du code de secours, copie chiffrée au serveur central.</p>
+            }
+            <div class="chiffrement-actions">
+                <button type="button" class="btn @(ch.Cle is null ? "btn-principal" : null)" data-champ="creer_cle" disabled="@(enCours)" @onclick="OuvrirCreation">@(ch.Cle is null ? "Créer la clé de restauration" : "Remplacer la clé")</button>
+                @if (ch.Cle is { CopiesConfirmeesLe: null })
+                {
+                    <button type="button" class="btn" disabled="@(enCours)" @onclick="ConfirmerCopiesAsync">J’ai rangé la clé USB et la feuille</button>
+                }
+                <span class="detail">Réservé au titulaire.</span>
+            </div>
+            <div class="achats-ligne">
+                <div class="champ chiffrement-champ-large"><label for="k-fichier">Fichier de clé sur ce poste (.porest, clé USB)</label>
+                    <input id="k-fichier" data-champ="fichier_cle" type="text" placeholder="ex. E:\cle-restauration-sauvegardes-….porest" @bind="fichierCle" @bind:event="oninput" /></div>
+                <div class="champ chiffrement-champ"><label for="k-dossier">Dossier pour récupérer la copie du central</label>
+                    <input id="k-dossier" data-champ="dossier_recuperation" type="text" placeholder="ex. E:\" @bind="dossierRecuperation" @bind:event="oninput" /></div>
+            </div>
+            <div class="chiffrement-actions">
+                <button type="button" class="btn" disabled="@(enCours || ch.Cle is null || ch.Cle.CopieCentraleLe is not null)" @onclick="DeposerCentralAsync">Déposer la copie au serveur central</button>
+                <button type="button" class="btn" disabled="@(enCours)" @onclick="RecupererCentralAsync">Récupérer la copie du serveur central</button>
+            </div>
+        </section>
+        <section class="panneau" aria-labelledby="t-essai">
+            <h2 id="t-essai">Essai de restauration (tous les trois mois)</h2>
+            <p class="detail chiffrement-ligne">Dernier essai : @(ch.DernierEssai is { } de ? $"{Libelles.DateHeureLocale(de.FaitLe)}{(de.FaitPar is null ? "" : $" par {de.FaitPar}")} · {(de.Reussi ? "réussi" : "échoué")} · {de.Fichier}" : "jamais")
+                · dernier essai réussi : @(ch.DernierEssaiReussi is { } dr ? Libelles.DateHeureLocale(dr) : "aucun")</p>
+            <div class="achats-ligne">
+                <div class="champ chiffrement-champ-court"><label for="e-lieu">Sauvegarde essayée</label>
+                    <select id="e-lieu" data-champ="emplacement" @bind="emplacementEssai">
+                        <option value="disque">Dernière du disque externe</option>
+                        <option value="secours">Dernière copie de secours</option>
+                    </select></div>
+                <div class="champ chiffrement-champ"><label for="e-secret">Mot de passe de la clé ou code de secours</label>
+                    <input id="e-secret" data-champ="secret" type="password" autocomplete="off" @bind="secretEssai" @bind:event="oninput" /></div>
+            </div>
+            <div class="chiffrement-actions">
+                <button type="button" class="btn btn-principal" data-champ="faire_essai" disabled="@(enCours)" @onclick="EssayerAsync">Faire un essai de restauration</button>
+                <span class="detail">Fichier de clé ci-dessus si la sauvegarde est chiffrée. Restauration dans une base temporaire, supprimée ensuite ; la base en service n’est pas touchée.</span>
+            </div>
+        </section>
+        </div>
+        }
+
         @if (rubrique == "journal")
         {
         @* Journal complet, filtré et paginé par le serveur (règle des listes) *@
@@ -144,6 +212,70 @@
         }
     </div>
 </div>
+
+@if (creation is { } cr)
+{
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-creation">
+        <section class="panneau fenetre-cle-restauration">
+            <h2 id="t-creation">@(cr.Remplacer ? "Remplacer la clé de restauration" : "Créer la clé de restauration")</h2>
+            <div class="bandeau-attention" role="alert">@chiffrement?.AvertissementPerte</div>
+            <div class="achats-ligne">
+                <div class="champ chiffrement-champ"><label for="c-mdp" class="requis">Mot de passe de la clé (12 caractères au moins)</label>
+                    <input id="c-mdp" data-champ="mot_de_passe" type="password" autocomplete="new-password" @bind="cr.MotDePasse" @bind:event="oninput" /></div>
+                <div class="champ chiffrement-champ"><label for="c-conf" class="requis">Confirmation</label>
+                    <input id="c-conf" data-champ="confirmation" type="password" autocomplete="new-password" @bind="cr.Confirmation" @bind:event="oninput" /></div>
+            </div>
+            <div class="achats-ligne">
+                <div class="champ chiffrement-champ"><label for="c-dossier" class="requis">Écrire le fichier de clé dans (clé USB)</label>
+                    <input id="c-dossier" data-champ="dossier_cle" type="text" placeholder="ex. E:\" @bind="cr.Dossier" @bind:event="oninput" /></div>
+                <div class="champ chiffrement-champ"><label for="c-titulaire" class="requis">Votre mot de passe de connexion (titulaire)</label>
+                    <input id="c-titulaire" data-champ="mot_de_passe_titulaire" type="password" autocomplete="current-password" @bind="cr.MotDePasseTitulaire" @bind:event="oninput" /></div>
+            </div>
+            <label class="case"><input type="checkbox" data-champ="compris" @bind="cr.Compris" /><span>J’ai compris : mot de passe ET code de secours oubliés = sauvegardes chiffrées définitivement illisibles.</span></label>
+            @if (cr.Remplacer)
+            {
+                <p class="detail chiffrement-ligne">Les sauvegardes déjà faites restent lisibles avec l’ancien fichier de clé : gardez-le.</p>
+            }
+            @if (cr.Erreur is not null) { <div class="erreur" role="alert">@cr.Erreur</div> }
+            <div class="chiffrement-actions">
+                <button type="button" class="btn btn-principal" data-champ="valider_creation" disabled="@enCours" @onclick="CreerAsync">@(enCours ? "Création…" : "Créer la clé")</button>
+                <button type="button" class="btn" disabled="@enCours" @onclick="() => creation = null">Annuler</button>
+            </div>
+        </section>
+    </div>
+}
+
+@if (creee is { } ce)
+{
+    @* Code de secours montré UNE fois : à imprimer tout de suite (la feuille ne s'enregistre nulle part) ; le fichier de clé reste en mémoire
+       de cet écran tant qu'il n'est pas écrit sur la clé USB *@
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-creee">
+        <section class="panneau fenetre-cle-restauration">
+            <h2 id="t-creee">Clé de restauration créée</h2>
+            <div class="feuille-secours">
+                <p class="feuille-secours-titre">Tracodex Officine · Code de secours des sauvegardes</p>
+                <p>Clé de restauration <strong>@ce.Cle.EmpreinteCourte</strong> créée le @DateTime.Now.ToString("dd/MM/yyyy à HH:mm").</p>
+                <p class="code-secours" data-champ="code_secours">@ce.Cle.CodeSecours</p>
+                <p>Ce code ouvre le fichier de clé (clé USB) ou sa copie au serveur central si le mot de passe est oublié. Rangez cette feuille à part de la clé USB.</p>
+                <p><strong>Mot de passe ET code de secours perdus = sauvegardes définitivement illisibles.</strong></p>
+            </div>
+            <p class="detail chiffrement-ligne">@(ce.Ecrit is { } chemin ? $"Fichier de clé écrit et relu : {chemin}" : "Fichier de clé PAS ENCORE écrit : indiquez un dossier (clé USB) et réessayez.") · @ce.Cle.MessageCentral</p>
+            @if (ce.Ecrit is null)
+            {
+                <div class="achats-ligne">
+                    <div class="champ chiffrement-champ"><label for="c-dossier2" class="requis">Écrire le fichier de clé dans</label>
+                        <input id="c-dossier2" data-champ="dossier_cle_reessai" type="text" @bind="ce.Dossier" @bind:event="oninput" /></div>
+                </div>
+            }
+            @if (ce.Erreur is not null) { <div class="erreur" role="alert">@ce.Erreur</div> }
+            <div class="chiffrement-actions">
+                @if (ce.Ecrit is null) { <button type="button" class="btn btn-principal" @onclick="EcrireDeNouveau">Écrire le fichier de clé</button> }
+                <button type="button" class="btn btn-principal" data-champ="imprimer_feuille" @onclick="ImprimerFeuilleAsync">Imprimer la feuille du code de secours</button>
+                <button type="button" class="btn" disabled="@(ce.Ecrit is null)" @onclick="FermerCreeeAsync">Fermer</button>
+            </div>
+        </section>
+    </div>
+}
 
 @code {
     /// <summary>Sous-rubrique dans l'adresse (admin/sauvegardes?rubrique=…) : une partie à la fois, l'écran reste fixe.</summary>
@@ -223,6 +355,7 @@
         journalAJour = false;
         await ChargerJournalSiAfficheAsync();   // journal complet, par page (et non les 30 dernières)
         await ChargerSecoursAsync();
+        await ChargerChiffrementAsync();
     }
 
     // ---- Copie de secours ----
@@ -253,6 +386,157 @@
         await ChargerSecoursAsync();
         if (res!.Reussi) { message = res.Message; return null; }
         return res.Message;
+    });
+
+    // ---- Chiffrement des sauvegardes (script 251) ----
+    private ChiffrementSauvegardesDto? chiffrement;
+    private string? fichierCle, dossierRecuperation, secretEssai;
+    private string emplacementEssai = "disque";
+
+    private sealed class Creation
+    {
+        public bool Remplacer { get; init; }
+        public string? MotDePasse { get; set; }
+        public string? Confirmation { get; set; }
+        public string? MotDePasseTitulaire { get; set; }
+        public string? Dossier { get; set; }
+        public bool Compris { get; set; }
+        public string? Erreur { get; set; }
+    }
+    private Creation? creation;
+
+    private sealed class Creee
+    {
+        public required CleSauvegardeCreeeDto Cle { get; init; }
+        public string? Dossier { get; set; }
+        public string? Ecrit { get; set; }
+        public string? Erreur { get; set; }
+    }
+    private Creee? creee;
+
+    private async Task ChargerChiffrementAsync()
+    {
+        var (c, e) = await Api.ChiffrementSauvegardesAsync();
+        if (c is null) { erreur ??= e; return; }
+        chiffrement = c;
+    }
+
+    private void OuvrirCreation() => creation = new Creation { Remplacer = chiffrement?.Cle is not null, Dossier = creation?.Dossier };
+
+    private static string? DossierValide(string? dossier) =>
+        dossier?.Trim() is { Length: > 0 } d && Path.IsPathFullyQualified(d) && Directory.Exists(d) ? d : null;
+
+    /// <summary>Fichier écrit puis relu à l'identique ; chemin écrit, ou message d'erreur.</summary>
+    private static (string? Chemin, string? Erreur) Ecrire(string dossier, CleSauvegardeCreeeDto cle)
+    {
+        var chemin = Path.Combine(dossier, cle.NomFichier);
+        try
+        {
+            var octets = Convert.FromBase64String(cle.FichierBase64);
+            File.WriteAllBytes(chemin, octets);
+            return File.ReadAllBytes(chemin).AsSpan().SequenceEqual(octets) ? (chemin, null) : (null, $"Fichier relu différent : {chemin}. Réessayez sur une autre clé USB.");
+        }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { return (null, $"Fichier non écrit dans {dossier} : {x.Message}"); }
+    }
+
+    // Saisie gardée après un refus (règle de la saisie gardée) : seuls les mots de passe sont à ressaisir
+    private async Task CreerAsync()
+    {
+        if (creation is not { } c) return;
+        if (DossierValide(c.Dossier) is not { } dossier) { c.Erreur = "Indiquez un dossier existant sur ce poste, par exemple E:\\ (clé USB branchée)."; return; }
+        if (!c.Compris) { c.Erreur = "Cochez « J’ai compris » : sans le mot de passe ni le code de secours, les sauvegardes chiffrées sont définitivement illisibles."; return; }
+        enCours = true;
+        try
+        {
+            var (r, e) = await Api.CreerCleSauvegardeAsync(new CreationCleSauvegardeRequete(c.MotDePasse, c.Confirmation, c.Compris, c.Remplacer, c.MotDePasseTitulaire));
+            if (r is null) { (c.Erreur, c.MotDePasse, c.Confirmation, c.MotDePasseTitulaire) = (e, null, null, null); return; }
+            var (chemin, erreurEcriture) = Ecrire(dossier, r);
+            (creation, creee) = (null, new Creee { Cle = r, Dossier = dossier, Ecrit = chemin, Erreur = erreurEcriture });
+            await ChargerChiffrementAsync();
+        }
+        finally { enCours = false; }
+    }
+
+    private void EcrireDeNouveau()
+    {
+        if (creee is not { } c) return;
+        if (DossierValide(c.Dossier) is not { } dossier) { c.Erreur = "Indiquez un dossier existant sur ce poste, par exemple E:\\ (clé USB branchée)."; return; }
+        (c.Ecrit, c.Erreur) = Ecrire(dossier, c.Cle);
+    }
+
+    private async Task ImprimerFeuilleAsync()
+    {
+        try { await JS.InvokeVoidAsync("print"); } catch (Exception ex) when (ex is InvalidOperationException or Microsoft.JSInterop.JSException) { }
+    }
+
+    private Task FermerCreeeAsync()
+    {
+        message = creee is { } c ? $"Clé de restauration {c.Cle.EmpreinteCourte} créée : les prochaines sauvegardes seront chiffrées. Rangez la clé USB au coffre et la feuille ailleurs." : null;
+        creee = null;   // code de secours et fichier oubliés par l'écran
+        return Task.CompletedTask;
+    }
+
+    private Task ConfirmerCopiesAsync() => Executer(async () =>
+    {
+        var e = await Api.ConfirmerCopiesCleAsync();
+        if (e is not null) return e;
+        message = "Rangement de la clé USB et de la feuille du code de secours confirmé.";
+        await ChargerChiffrementAsync();
+        return null;
+    });
+
+    private (string? Base64, string? Erreur) LireFichierCle()
+    {
+        var chemin = fichierCle?.Trim().Trim('"');
+        if (string.IsNullOrEmpty(chemin)) return (null, null);
+        try
+        {
+            var info = new FileInfo(chemin);
+            if (!info.Exists || info.Length is 0 or > 16384) return (null, "Fichier de clé introuvable ou invalide sur ce poste : vérifiez la clé USB et le chemin.");
+            return (Convert.ToBase64String(File.ReadAllBytes(chemin)), null);
+        }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return (null, $"Fichier de clé illisible : {x.Message}"); }
+    }
+
+    private Task DeposerCentralAsync() => Executer(async () =>
+    {
+        var (b, e) = LireFichierCle();
+        if (e is not null) return e;
+        if (b is null) return "Indiquez le fichier de clé (.porest) sur la clé USB.";
+        var (r, err) = await Api.DeposerCleAuCentralAsync(b);
+        if (r is null) return err;
+        message = r.Message;
+        await ChargerChiffrementAsync();
+        return null;
+    });
+
+    private Task RecupererCentralAsync() => Executer(async () =>
+    {
+        if (DossierValide(dossierRecuperation) is not { } dossier) return "Indiquez un dossier existant sur ce poste pour y écrire la copie (clé USB).";
+        var (copies, e) = await Api.CopiesCleCentralAsync();
+        if (copies is null) return e;
+        if (copies.Count == 0) return "Aucune copie de clé de restauration au serveur central pour cette officine.";
+        var ecrits = new List<string>();
+        foreach (var c in copies)
+        {
+            var chemin = Path.Combine(dossier, c.NomFichier);
+            try { await File.WriteAllBytesAsync(chemin, Convert.FromBase64String(c.FichierBase64)); ecrits.Add($"{chemin} (clé {c.EmpreinteCourte})"); }
+            catch (Exception x) when (x is IOException or UnauthorizedAccessException) { return $"Copie non écrite dans {dossier} : {x.Message}"; }
+        }
+        message = $"{ecrits.Count} copie(s) récupérée(s), toujours chiffrée(s) par le mot de passe et le code de secours : {string.Join(" ; ", ecrits)}.";
+        return null;
+    });
+
+    private Task EssayerAsync() => Executer(async () =>
+    {
+        var (b, e) = LireFichierCle();
+        if (e is not null) return e;
+        var (r, err) = await Api.EssayerRestaurationAsync(new EssaiRestaurationRequete(emplacementEssai, b, b is null ? null : secretEssai));
+        secretEssai = null;
+        await ChargerChiffrementAsync();
+        if (r is null) return err;
+        if (r.Reussi) { message = r.Message; return null; }
+        return r.Message;
     });
 
     // Dossier obligatoire pour activer la sauvegarde automatique ou sauvegarder maintenant : en rouge s'il manque

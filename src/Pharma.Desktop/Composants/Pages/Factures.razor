@@ -134,11 +134,13 @@
                         <tr><th scope="row" colspan="4">Total TTC</th><td class="nombre"><strong>@Libelles.Dinars(r.Ttc, 2)</strong></td></tr>
                         @if (r.Type == "facture")
                         {
-                            @if (r.DejaPaye > 0) { <tr><th scope="row" colspan="4">Déjà payé au comptoir</th><td class="nombre">@Libelles.Dinars(r.DejaPaye, 2)</td></tr> }
+                            @if (r.DejaPaye > 0) { <tr><th scope="row" colspan="4">@(r.RemplaceNumero is null ? "Déjà payé au comptoir" : "Déjà payé (comptoir, facture remplacée)")</th><td class="nombre">@Libelles.Dinars(r.DejaPaye, 2)</td></tr> }
                             @if (d.RegleParDette > 0) { <tr><th scope="row" colspan="4">Déjà réglé par le patient sur sa dette (ventes à crédit)</th><td class="nombre">@Libelles.Dinars(d.RegleParDette, 2)</td></tr> }
                             @if (r.Regle > 0) { <tr><th scope="row" colspan="4">Règlements de la facture</th><td class="nombre">@Libelles.Dinars(r.Regle, 2)</td></tr> }
                             @if (r.Avoirs > 0) { <tr><th scope="row" colspan="4">Avoirs</th><td class="nombre">− @Libelles.Dinars(r.Avoirs, 2)</td></tr> }
                             <tr><th scope="row" colspan="4">Reste à payer</th><td class="nombre"><strong>@Libelles.Dinars(r.Reste, 2)</strong></td></tr>
+                            @* Droit de timbre (script 247) : seulement s'il est dû ; aucune ligne sinon *@
+                            @if (d.DroitTimbre > 0) { <tr><th scope="row" colspan="4">Droit de timbre (paiement en espèces)</th><td class="nombre">@Libelles.Dinars(d.DroitTimbre, 2)</td></tr> }
                         }
                     </tfoot>
                 </table>
@@ -198,8 +200,8 @@
                     @* Payée en entier (soldée) : correction et remplacement réservés au titulaire *@
                     @if (r.Statut == "rejetee" && (r.Reste > 0 || Session.A("role.titulaire")))
                     {
-                        <button type="button" class="btn btn-principal" @onclick="() => Editer(Correction, d)">Corriger (même numéro)</button>
-                        <button type="button" class="btn" @onclick="() => Editer(Remplacement, d)">Remplacer par une nouvelle facture</button>
+                        @* Correction sous le même numéro retirée le 2026-12-13 (décret 05-468 art. 10) : seule la nouvelle facture reste *@
+                        <button type="button" class="btn btn-principal" @onclick="() => Editer(Remplacement, d)">Remplacer par une nouvelle facture</button>
                     }
                     @if (r.Statut != "remplacee")
                     {

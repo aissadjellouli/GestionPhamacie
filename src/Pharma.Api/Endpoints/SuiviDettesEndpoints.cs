@@ -25,10 +25,16 @@ internal static class SuiviDettesEndpoints
 
         // Liste paginée et filtrée par le serveur (catégorie, tiers, état, période) : total de tout le filtre, tiers de la catégorie
         api.MapGet("/suivi-dettes/lignes", async (string? categorie, string? tiers, string? etat, DateOnly? du, DateOnly? au, string? recherche, int? page, int? taille,
-                ObtenirSuiviDettes obtenir, ClaimsPrincipal user, CancellationToken ct) =>
+                ObtenirSuiviDettes obtenir, TraceConsultation trace, ClaimsPrincipal user, CancellationToken ct) =>
             {
-                var r = await obtenir.LignesAsync(user.UtilisateurId(), FiltreSuiviDettes.Lire(categorie, tiers, etat, du, au, recherche), DemandePage.Lire(page, taille), ct);
+                var f = FiltreSuiviDettes.Lire(categorie, tiers, etat, du, au, recherche);
+                var r = await obtenir.LignesAsync(user.UtilisateurId(), f, DemandePage.Lire(page, taille), ct);
                 var p = r.Page.Vers(Ligne);
+                // Carnet (script 253, E5) : une trace par page lue (dettes des patients comprises), une fois par minute au plus ; filtres fermés
+                // seulement : ni le texte tapé ni le tiers choisi (seulement « choisi »)
+                await trace.NoterAsync(user.UtilisateurId(), ActionsCarnet.SuiviDettesConsulte, null, null, new Dictionary<string, object?>
+                    { ["categorie"] = f.Categorie, ["etat"] = f.Etat, ["du"] = f.Du, ["au"] = f.Au, ["tiers_choisi"] = !string.IsNullOrWhiteSpace(tiers),
+                      ["texte_saisi"] = !string.IsNullOrWhiteSpace(recherche), ["page"] = p.Numero }, Permissions.TresorerieGerer, MotifsCarnet.Credits, ct);
                 return Results.Ok(new SuiviDettesLignesDto(new PageDto<LigneSuiviDto>(p.Lignes, p.Total, p.Numero, p.Taille), r.Total,
                     r.Tiers.Select(t => new TiersSuiviDto(t.Valeur, t.Nom)).ToList()));
             })

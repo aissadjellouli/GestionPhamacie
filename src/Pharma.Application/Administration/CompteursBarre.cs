@@ -22,9 +22,15 @@ namespace Pharma.Application.Administration;
 /// DemandesConfrereServies (2c-4, 2026-12-09) : demandes que le confrère a servies par le central, produit à recevoir (caisse.vendre).
 /// InstancesEchues (script 229, V2) : ventes en instance d'ordonnance dont le délai est dépassé, à décider par le titulaire (titulaire seul,
 /// chaque jour tant qu'il n'a pas choisi).
+/// DroitsPersonnesEnRetard et DroitsPersonnesProches (script 243) : demandes d'accès ou de rectification des patients dont l'échéance (10 jours)
+/// est dépassée, ou dans 3 jours au plus (droit patients.droits_personnes). NomenclatureJours : jours depuis l'import de la nomenclature nationale
+/// quand elle a plus de 2 mois, sinon 0 (titulaire seul, comme l'écran Administration › Nomenclature).
+/// ViolationsEnRetard et ViolationsANotifier (script 253) : violations de données non notifiées à l'ANPDP, échéance de 5 jours dépassée, ou
+/// toutes celles à notifier (droit protection.donnees).
 /// </summary>
 public sealed record CompteursBarre(int VentesEnAttente, int ProduitsDisponibles, int VoletsChifa, int ChifaADeposer, int TraitesAPayer,
-    bool JournauxEnAnomalie, int DemandesConfrereExpirees = 0, int DemandesConfrereServies = 0, int InstancesEchues = 0)
+    bool JournauxEnAnomalie, int DemandesConfrereExpirees = 0, int DemandesConfrereServies = 0, int InstancesEchues = 0,
+    int DroitsPersonnesEnRetard = 0, int DroitsPersonnesProches = 0, int NomenclatureJours = 0, int ViolationsEnRetard = 0, int ViolationsANotifier = 0)
 {
     public static readonly CompteursBarre Rien = new(0, 0, 0, 0, 0, false);
 }
@@ -45,7 +51,12 @@ public static class RegleCompteursBarre
             titulaire && bruts.JournauxEnAnomalie,
             vendre ? bruts.DemandesConfrereExpirees : 0,
             vendre ? bruts.DemandesConfrereServies : 0,
-            titulaire ? bruts.InstancesEchues : 0);
+            titulaire ? bruts.InstancesEchues : 0,
+            droits.Contains(Permissions.PatientsDroitsPersonnes) ? bruts.DroitsPersonnesEnRetard : 0,
+            droits.Contains(Permissions.PatientsDroitsPersonnes) ? bruts.DroitsPersonnesProches : 0,
+            titulaire ? bruts.NomenclatureJours : 0,
+            droits.Contains(Permissions.ProtectionDonnees) ? bruts.ViolationsEnRetard : 0,
+            droits.Contains(Permissions.ProtectionDonnees) ? bruts.ViolationsANotifier : 0);
     }
 }
 
@@ -108,14 +119,17 @@ public sealed class MemoireCompteursBarre(IHorloge horloge)
 /// </summary>
 public sealed class ConsulterCompteursBarre(IVentesEnAttente ventesEnAttente, IDemandesPatients demandes, IRapprochementsVolet volets,
     IBordereaux bordereaux, ITraites traites, IIntegriteDepot integrite, IPermissionService droits, MemoireCompteursBarre memoire, IHorloge horloge,
-    ITraceErreurs? trace = null, Stock.IDemandesConfrere? demandesConfrere = null, IVentesEnInstance? instances = null)
+    ITraceErreurs? trace = null, Stock.IDemandesConfrere? demandesConfrere = null, IVentesEnInstance? instances = null,
+    Patients.IDemandesDroitsPersonnes? droitsPersonnes = null, Catalogue.INomenclature? nomenclature = null,
+    ProtectionDonnees.IViolationsDonnees? violations = null)
 {
     public async Task<CompteursBarre> ExecuterAsync(long utilisateurId, string? poste, CancellationToken ct = default)
     {
         var liste = await droits.ListerAsync(utilisateurId, ct);
         var titulaire = await droits.EstTitulaireAsync(utilisateurId, ct);
         if (!titulaire && !liste.Contains(Permissions.CaisseVendre) && !liste.Contains(Permissions.ChifaBordereaux)
-            && !liste.Contains(Permissions.AchatsRegler))
+            && !liste.Contains(Permissions.AchatsRegler) && !liste.Contains(Permissions.PatientsDroitsPersonnes)
+            && !liste.Contains(Permissions.ProtectionDonnees))
             return CompteursBarre.Rien;
 
         var officine = await LireOfficineAsync(ct);
@@ -143,6 +157,9 @@ public sealed class ConsulterCompteursBarre(IVentesEnAttente ventesEnAttente, ID
     {
         if (!memoire.LireOfficine(out var officine))
         {
+            var droitsP = droitsPersonnes is null ? new Patients.CompteursDroitsPersonnes(0, 0)
+                : await LecturePatientsAsync(droitsPersonnes, ct);
+            var viol = violations is null ? new ProtectionDonnees.CompteursViolations(0, 0) : await LectureViolationsAsync(violations, ct);
             officine = new CompteursBarre(0,
                 await LireAsync("produits redevenus disponibles", async () =>
                     (await demandes.DisponiblesAsync(ct)).Count + (await demandes.ProduitsDusDisponiblesAsync(ct)).Count),
@@ -155,10 +172,35 @@ public sealed class ConsulterCompteursBarre(IVentesEnAttente ventesEnAttente, ID
                     (await integrite.DernieresVerificationsAsync(ct)).Any(v => v.Statut != VerifierIntegrite.Ok) ? 1 : 0) > 0,
                 demandesConfrere is null ? 0 : await LireAsync("demandes à un confrère expirées", () => demandesConfrere.ExpireesAsync(ct)),
                 demandesConfrere is null ? 0 : await LireAsync("demandes servies par un confrère", () => demandesConfrere.ServiesAsync(ct)),
-                instances is null ? 0 : await LireAsync("instances d'ordonnance échues", () => instances.EchuesAsync(horloge.Aujourdhui, ct)));
+                instances is null ? 0 : await LireAsync("instances d'ordonnance échues", () => instances.EchuesAsync(horloge.Aujourdhui, ct)),
+                droitsP.EnRetard, droitsP.Proches,
+                nomenclature is null ? 0 : await LireAsync("ancienneté de la nomenclature nationale", async () =>
+                    await nomenclature.VersionAsync(ct) is { } v && Pharma.Domain.Catalogue.RegleAncienneteNomenclature.EstAncienne(v.ImporteeLe.ToUniversalTime(), horloge.MaintenantUtc)
+                        ? Math.Max(1, Pharma.Domain.Catalogue.RegleAncienneteNomenclature.Jours(v.ImporteeLe.ToUniversalTime(), horloge.MaintenantUtc)) : 0),
+                viol.EnRetard, viol.ANotifier);
             memoire.GarderOfficine(officine);
         }
         return officine;
+    }
+
+    private async Task<Patients.CompteursDroitsPersonnes> LecturePatientsAsync(Patients.IDemandesDroitsPersonnes lecture, CancellationToken ct)
+    {
+        try { return await lecture.CompterAsync(horloge.Aujourdhui, ct); }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            trace?.Erreur("Compteur de la barre d'état illisible : demandes de droits des patients", e);
+            return new Patients.CompteursDroitsPersonnes(0, 0);
+        }
+    }
+
+    private async Task<ProtectionDonnees.CompteursViolations> LectureViolationsAsync(ProtectionDonnees.IViolationsDonnees lecture, CancellationToken ct)
+    {
+        try { return await lecture.CompterAsync(horloge.Aujourdhui, ct); }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            trace?.Erreur("Compteur de la barre d'état illisible : violations de données", e);
+            return new ProtectionDonnees.CompteursViolations(0, 0);
+        }
     }
 
     private async Task<int> LireAsync(string quoi, Func<Task<int>> lire)

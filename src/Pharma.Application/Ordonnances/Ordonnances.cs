@@ -74,11 +74,17 @@ public sealed partial class AnalyserOrdonnance(IRapprochementCatalogue catalogue
 }
 
 /// <summary>Image de l'ordonnance (JPEG, PNG) conservée sur le serveur et liée ensuite à la vente.</summary>
-public sealed class EnregistrerScanOrdonnance(IStockageOrdonnances stockage)
+public sealed class EnregistrerScanOrdonnance(IStockageOrdonnances stockage, Commun.IJournal? journal = null)
 {
     public const int TailleMax = 10 * 1024 * 1024;
 
-    public Task<string> ExecuterAsync(byte[] contenu, CancellationToken ct = default)
+    public Task<string> ExecuterAsync(byte[] contenu, CancellationToken ct = default) => ExecuterAsync(contenu, null, ct);
+
+    /// <summary>
+    /// Carnet des opérations (script 253, E11) : la collecte de l'image est inscrite (« ordonnance_scannee » : format et taille du
+    /// fichier ; ni patient, ni contenu, ni jeton du fichier), par l'employé qui l'a scannée.
+    /// </summary>
+    public async Task<string> ExecuterAsync(byte[] contenu, long? utilisateurId, CancellationToken ct = default)
     {
         if (contenu.Length == 0)
             throw new RegleMetierException("Image d’ordonnance vide.");
@@ -86,7 +92,12 @@ public sealed class EnregistrerScanOrdonnance(IStockageOrdonnances stockage)
             throw new RegleMetierException("Image d’ordonnance trop lourde (10 Mo au maximum).");
         var extension = Format(contenu)
             ?? throw new RegleMetierException("Format d’image non reconnu : JPEG ou PNG attendu.");
-        return stockage.EnregistrerAsync(contenu, extension, ct);
+        var reference = await stockage.EnregistrerAsync(contenu, extension, ct);
+        if (journal is not null && utilisateurId is { } u)
+            await journal.EcrireAsync(u, Commun.ActionsCarnet.OrdonnanceScannee, "ordonnance_scan", null, new Dictionary<string, object?>
+                { ["format"] = extension, ["taille_octets"] = contenu.Length },
+                Domain.Securite.Permissions.CaisseVendre, ct);
+        return reference;
     }
 
     /// <summary>Le format est lu dans le contenu (signature du fichier), jamais dans un nom fourni par le poste.</summary>

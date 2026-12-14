@@ -48,7 +48,7 @@ internal static class InstancesEndpoints
         g.MapPost("", async (PriseInstanceRequete req, PrendreEnInstance prendre, ClaimsPrincipal user, HttpRequest requete, CancellationToken ct) =>
             {
                 var e = await prendre.ExecuterAsync(new SaisiePriseInstance(req.PatientId,
-                    (req.Lignes ?? []).Select(l => new LignePriseInstance(l.ProduitId, l.LotId, l.Quantite, l.Boites)).ToList(),
+                    (req.Lignes ?? []).Select(l => new LignePriseInstance(l.ProduitId, l.LotId, l.Quantite, l.Boites, l.RaisonLot)).ToList(),
                     req.DelaiJours, req.InstanceId, req.Nouvelle, req.Commentaire, req.RepriseAttenteId, requete.Poste()), user.UtilisateurId(), ct);
                 return Results.Ok(new PriseInstanceDto(e.InstanceId, e.Numero, e.Nouvelle, e.Valeur, e.DateLimite));
             })

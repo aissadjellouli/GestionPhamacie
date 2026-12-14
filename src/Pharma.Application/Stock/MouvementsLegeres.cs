@@ -77,6 +77,7 @@ public static class RegleMouvementsLegeres
         "relation" => "Mise en relation avec l'officine légère retirée : mouvement gardé au poste seulement.",
         "service" => "Échanges suspendus pour l'officine légère : mouvement gardé au poste seulement.",
         "lignes" => "Produits de l'échange non transmissibles : mouvement gardé au poste seulement.",
+        "fige" => "Officine légère passée au logiciel complet : ce mouvement est gelé au serveur central (hors du solde d'ouverture repris), gardé au poste seulement.",
         _ => "Mouvement refusé par le serveur central (" + statut + ") : gardé au poste seulement.",
     };
 

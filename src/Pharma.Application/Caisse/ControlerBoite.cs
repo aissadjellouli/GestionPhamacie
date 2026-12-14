@@ -17,19 +17,40 @@ public sealed record BoiteCaisse(long ProduitId, string Produit, decimal PrixPub
     LotCaisse Lot, LotCaisse? LotConseille, string? Avertissement, string? Emplacement = null, string? CouleurAvertissement = null,
     long? BoiteId = null);
 
+/// <summary>Scan en caisse : boîte identifiée (null : code du fabricant) et alerte « données en plus non lues » du Data Matrix.</summary>
+public sealed record ScanBoiteCaisse(BoiteCaisse? Boite, bool DonneesNonLues);
+
 /// <summary>
 /// Scan en caisse d'un code qui désigne un lot (étiquette interne de boîte ou de lot, Data Matrix).
 /// Renvoie null pour un code-barres du fabricant : la caisse sert alors le lot FEFO comme avant.
 /// </summary>
 public sealed class ControlerBoiteCaisse(IMobile codes, IPermissionService droits, IHorloge horloge)
 {
-    public async Task<BoiteCaisse?> ExecuterAsync(string? code, long utilisateurId, CancellationToken ct = default)
+    public async Task<BoiteCaisse?> ExecuterAsync(string? code, long utilisateurId, CancellationToken ct = default) =>
+        (await LireAsync(code, utilisateurId, ct)).Boite;
+
+    /// <summary>
+    /// Comme <see cref="ExecuterAsync"/>, avec l'alerte « données en plus non lues » du Data Matrix (2026-12-14) : non bloquante, rendue
+    /// même quand le code ne désigne pas de lot (la caisse cherche alors le produit). Seules les données sûres du code servent à chercher
+    /// la boîte : un lot, une série ou une péremption non lus restent inconnus, jamais déduits. Un refus porte aussi l'alerte.
+    /// </summary>
+    public async Task<ScanBoiteCaisse> LireAsync(string? code, long utilisateurId, CancellationToken ct = default)
     {
         await droits.ExigerAsync(utilisateurId, Permissions.CaisseVendre, "vendre", ct);
         var brut = code?.Trim() ?? "";
-        if (brut.Length == 0) return null;
+        if (brut.Length == 0) return new(null, false);
+        var estDataMatrix = Gs1DataMatrix.TryParse(brut, out var dm) && dm is not null;
+        var nonLues = estDataMatrix && dm!.DonneesNonLues;
+        try { return new(await ControlerAsync(brut, estDataMatrix ? dm : null, ct), nonLues); }
+        catch (RegleMetierException ex) when (nonLues)
+        {
+            throw new RegleMetierException(Gs1DataMatrix.AvecAlerte(ex.Message, true), ex.Champ);
+        }
+    }
 
-        CodeResolu? resolu = Gs1DataMatrix.TryParse(brut, out var dm) && dm is not null
+    private async Task<BoiteCaisse?> ControlerAsync(string brut, Gs1DataMatrix? dm, CancellationToken ct)
+    {
+        CodeResolu? resolu = dm is not null
             ? await codes.ResoudreDataMatrixAsync(dm.Gtin, dm.Lot is null ? null : RegleLot.Normaliser(dm.Lot), dm.NumeroSerie, ct, dm.Peremption)
             : await codes.ResoudreCodeAsync(brut, ct);
         if (resolu is null || resolu.Type == "produit" || resolu.LotId is not { } lotId) return null;

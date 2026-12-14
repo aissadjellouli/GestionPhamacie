@@ -72,5 +72,14 @@ public sealed partial class ClientServeurCentralHttp : IClientConfreresCentral
         (await LireGetAsync<List<RelationLegereDto>>(adresse, RacineConfreres + "/relations", ct) ?? [])
             .Where(r => RegleRelationsLegeres.Etats.Contains(r.Etat))
             .Select(r => new RelationLegereCentrale(r.RelationId, r.Etat, r.Legere, r.Nom, r.Telephone, r.WilayaCode, r.Commune, r.RetireePar,
-                r.ModifieLe.UtcDateTime)).ToList();
+                r.ModifieLe.UtcDateTime, r.Passee)).ToList();
+
+    // ---- Script central 131 : retrait par une ancienne officine légère passée au logiciel complet ----
+
+    public async Task<IReadOnlyList<RelationPasseeCentrale>> RelationsPasseesAsync(string adresse, CancellationToken ct = default) =>
+        (await LireGetAsync<List<RelationPasseeDto>>(adresse, RacineConfreres + "/relations/passees", ct) ?? [])
+            .Select(r => new RelationPasseeCentrale(r.RelationId, r.Officine, r.Nom, r.WilayaCode, r.Commune)).ToList();
+
+    public async Task<string> RetirerRelationPasseeAsync(string adresse, Guid id, CancellationToken ct = default) =>
+        (await PosterAsync<ReponseRelationLegereDto>(adresse, $"{RacineConfreres}/relations/passees/{id:D}/retrait", new StringContent(""), ct)).Statut;
 }

@@ -28,7 +28,7 @@ public sealed record FactureResume(long Id, string Type, string Numero, DateOnly
 
 public sealed record FactureDetail(FactureResume Resume, long? PatientId, long? ClientId, string? DestinataireInfos, DateOnly? Du, DateOnly? Au,
     decimal Ht, decimal Tva, string? Commentaire, string? Motif, string Employe, IReadOnlyList<LigneFacture> Lignes, IReadOnlyList<int> Versions,
-    long? EmployeId = null, decimal RegleParDette = 0);
+    long? EmployeId = null, decimal RegleParDette = 0, decimal DroitTimbre = 0);
 
 /// <summary>Un événement de la vie d'une facture : émission, rejet, correction, remplacement, avoir, règlement, retrait du suivi.</summary>
 public sealed record EvenementFacture(DateTime Date, string Libelle, string? Detail, string? Employe, long? EmployeId, decimal? Montant);
@@ -184,19 +184,27 @@ public sealed class Facturation(IFactures factures, IPermissionService droits, I
         if (ancienne.Resume.Reste <= 0) await droits.ExigerTitulaireAsync(utilisateurId, action, ct);
     }
 
-    /// <summary>Correction sur place après rejet : même numéro, version + 1 ; la version précédente reste consultable et imprimable.</summary>
+    /// <summary>
+    /// Correction sous le même numéro (version + 1) : n'est plus permise depuis le 2026-12-13 (décret 05-468 art. 10 : une facture se
+    /// rectifie par une nouvelle facture). Refusée avant toute écriture ; les versions corrigées avant cette date restent consultables.
+    /// La base refuse aussi toute nouvelle version (script 246).
+    /// </summary>
+    public const string MessageCorrectionInterdite =
+        "Une facture rejetée ne se corrige plus sous le même numéro (décret 05-468, art. 10) : remplacez-la par une nouvelle facture (nouveau numéro) ; ses règlements et avoirs sont gardés.";
+
+#pragma warning disable IDE0060 // paramètres gardés : même route, même contrat
     public async Task CorrigerAsync(long id, DemandeFacture demande, string? motif, long utilisateurId, CancellationToken ct = default)
+#pragma warning restore IDE0060
     {
         await droits.ExigerAsync(utilisateurId, Permissions.FacturesGerer, "corriger une facture rejetée", ct);
-        var ancienne = await Detail(id, ct);
-        await VerifierRepriseAsync(ancienne, utilisateurId, "corriger une facture rejetée déjà payée en entier", ct);
-        var f = await PreparerAsync(MemeDestinataire(demande, ancienne), sauf: id, utilisateurId, ct);
-        RegleFacture.VerifierAnneeCorrection(ancienne.Resume.Numero, f.Date);
-        await factures.CorrigerAsync(id, f, string.IsNullOrWhiteSpace(motif) ? null : motif.Trim(), ct);
-        await Journaliser(utilisateurId, "facture_corrigee", id, ancienne.Resume.Numero, f);
+        throw new RegleMetierException(MessageCorrectionInterdite);
     }
 
-    /// <summary>Remplacement après rejet : nouvelle facture (nouveau numéro) ; l'ancienne passe « remplacée », hors comptabilité.</summary>
+    /// <summary>
+    /// Remplacement après rejet : nouvelle facture (nouveau numéro) ; l'ancienne passe « remplacée », hors comptabilité, et reste lisible.
+    /// Règlements et avoirs de l'ancienne lui restent attachés (rien n'est réécrit) ; leur montant hors part dette est reporté sur la
+    /// nouvelle (déjà payé), sous le verrou de l'ancienne : l'organisme n'est jamais relancé pour ce qui est déjà encaissé.
+    /// </summary>
     public async Task<(long Id, string Numero)> RemplacerAsync(long id, DemandeFacture demande, long utilisateurId, CancellationToken ct = default)
     {
         await droits.ExigerAsync(utilisateurId, Permissions.FacturesGerer, "remplacer une facture rejetée", ct);

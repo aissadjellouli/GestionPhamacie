@@ -53,12 +53,17 @@ internal static class AdminEndpoints
            .ExigerTitulaire();
 
         // Journal paginé, filtré par période et par employé
+        // Carnet des opérations (loi 25-11) : la lecture du journal est elle-même tracée, une fois par page et par filtre (sans le texte du filtre)
         admin.MapGet("/journal", async (DateOnly? du, DateOnly? au, string? employe, string? categorie, int? page, int? taille, ConsulterJournal consulter,
-                CancellationToken ct) =>
+                Pharma.Application.Commun.TraceConsultation trace, System.Security.Claims.ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var p = await consulter.PageAsync(du, au, employe, DemandePage.Lire(page, taille), ct, categorie);
+                await trace.NoterAsync(user.UtilisateurId(), Pharma.Application.Commun.ActionsCarnet.JournalConsulte, null, null,
+                    new Dictionary<string, object?> { ["du"] = du, ["au"] = au, ["filtre_employe"] = !string.IsNullOrWhiteSpace(employe),
+                        ["categorie"] = categorie, ["page"] = p.Numero }, Permissions.AdminParametres, Pharma.Application.Commun.MotifsCarnet.ProtectionDonnees, ct);
                 return Results.Ok(new PageDto<EntreeJournalDto>(
-                    p.Lignes.Select(e => new EntreeJournalDto(e.Date, e.Employe, e.Action, e.DetailsJson, e.AutorisePar, e.EmployeId, e.AutoriseParId)).ToList(), p.Total, p.Numero, p.Taille));
+                    p.Lignes.Select(e => new EntreeJournalDto(e.Date, e.Employe, e.Action, e.DetailsJson, e.AutorisePar, e.EmployeId, e.AutoriseParId,
+                        e.Motif, e.Poste)).ToList(), p.Total, p.Numero, p.Taille));
             })
            .ExigerPermission(Permissions.AdminParametres);
 

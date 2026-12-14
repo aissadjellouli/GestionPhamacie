@@ -1,4 +1,5 @@
 @inject ApiClient Api
+@inject DemandesExport Export
 @inject HistoriqueNavigation Historique
 
 @* Administration › Contrôle interne › Journal fiscal (titulaire, lot 3) : journal des ventes chaîné et scellé, recherche par période et
@@ -45,7 +46,7 @@
                 <table class="tableau" style="min-width: 0">
                     <thead><tr><th scope="col" class="nombre">Ligne</th><th scope="col">Date</th><th scope="col">Événement</th><th scope="col">Ticket</th>
                         <th scope="col">Vendeur · poste</th><th scope="col" class="nombre">TTC</th><th scope="col" class="nombre">TVA</th>
-                        <th scope="col">Paiements</th><th scope="col">Empreinte</th></tr></thead>
+                        <th scope="col">Paiements</th>@if (Timbre) { <th scope="col" class="nombre">Timbre</th> }<th scope="col">Empreinte</th></tr></thead>
                     <tbody>
                         @foreach (var l in d.Lignes.Lignes)
                         {
@@ -58,10 +59,11 @@
                                 <td class="nombre">@l.Ttc.ToString("N2")</td>
                                 <td class="nombre">@l.Tva.ToString("N2")</td>
                                 <td class="detail">@(l.Paiements.Length > 0 ? l.Paiements.Replace(";", " · ") : l.MontantMouvement != 0 ? $"mouvement {l.MontantMouvement:N2}" : "—")</td>
+                                @if (Timbre) { <td class="nombre">@(l.DroitTimbre > 0 ? l.DroitTimbre.ToString("N2") : "")</td> }
                                 <td class="detail" title="@l.Empreinte">@l.Empreinte[..12]…</td>
                             </tr>
                         }
-                        @if (d.Lignes.Lignes.Count == 0) { <tr><td colspan="9" class="vide">Aucune ligne sur la période.</td></tr> }
+                        @if (d.Lignes.Lignes.Count == 0) { <tr><td colspan="@(Timbre ? 10 : 9)" class="vide">Aucune ligne sur la période.</td></tr> }
                     </tbody>
                 </table>
             </section>
@@ -82,6 +84,8 @@
                         }
                         <tr><td><strong>Total</strong> (@d.Evenements)</td><td class="nombre"><strong>@d.Ttc.ToString("N2")</strong></td>
                             <td class="nombre">@d.Ht.ToString("N2")</td><td class="nombre">@d.MontantTva.ToString("N2")</td></tr>
+                        @* Droit de timbre (script 247) : ligne seulement s'il y en a sur la période *@
+                        @if (Timbre) { <tr><td colspan="3">Droit de timbre à reverser (@d.PiecesTimbre)</td><td class="nombre"><strong>@d.DroitTimbre.ToString("N2")</strong></td></tr> }
                     </tbody>
                 </table>
             </section>
@@ -108,6 +112,8 @@ else if (erreur is null) { <Chargement /> }
 
 @code {
     private JournalFiscalDto? j;
+    /// <summary>Colonne et total du droit de timbre seulement s'il y en a sur la période (rien sinon, même à 0).</summary>
+    private bool Timbre => j is { DroitTimbre: > 0 };
     private DateOnly du = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private DateOnly au = DateOnly.FromDateTime(DateTime.Today);
     private string? ticket, erreur;
@@ -133,7 +139,11 @@ else if (erreur is null) { <Chargement /> }
         erreur = e;
     }
 
-    private async Task ExporterAsync(string format)
+    // Export protégé : le mot de passe est ressaisi avant chaque export (fenêtre commune), le serveur refuse sans jeton
+    private Task ExporterAsync(string format) =>
+        Export.Demander(FamillesExport.JournalFiscal, "Exporter le journal fiscal", async () => { await ExporterJournalAsync(format); return null; });
+
+    private async Task ExporterJournalAsync(string format)
     {
         (enCours, erreur) = (true, null);
         var (contenu, nom, e) = await Api.ExportJournalFiscalAsync(du, au, format);

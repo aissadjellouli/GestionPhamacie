@@ -17,7 +17,7 @@ public sealed class MettreAJourBaseOfficine : CommandeOutil
     [
         "Base", "DossierSauvegarde", "Hote", "Port", "CompteSuperUtilisateur", "NomService", "SansControleService", "SeparerRoles",
         "ContinuerMalgreConflitsChifa", "ScriptDepart", "DossierMigration", "Script111b", "Script163b", "SansDroitIdentifiantBase",
-        "Script166b", "SansDroitPromotion", "PgBin", "DossierDepot", "WhatIf",
+        "Script166b", "SansDroitPromotion", "Script245b", "SansVisibiliteConnexions", "PgBin", "DossierDepot", "WhatIf",
     ];
 
     public override Task<int> ExecuterAsync(ArgumentsOutil a, ContexteOutil c, CancellationToken ct) =>
@@ -72,6 +72,7 @@ public sealed class MettreAJourBaseOfficine : CommandeOutil
         var scriptDepart = a.Entier("ScriptDepart", 0);
         var sansDroitIdentifiant = a.Drapeau("SansDroitIdentifiantBase");
         var sansDroitPromotion = a.Drapeau("SansDroitPromotion");
+        var sansVisibiliteConnexions = a.Drapeau("SansVisibiliteConnexions");
         var simulation = a.Drapeau("WhatIf");
         var depot = a.Texte("DossierDepot");
         if (depot.Length == 0) depot = DossiersScripts.RacineDepot(a);
@@ -98,6 +99,8 @@ public sealed class MettreAJourBaseOfficine : CommandeOutil
         var script163b = Chercher("Script163b", "05_163b_droit_identifiant_base.sql");
         var script166b = Chercher("Script166b", "06_166b_droit_promotion_base.sql");
         if (!sansDroitPromotion && !File.Exists(script166b)) throw new ExceptionOutil($"Script 166b introuvable ({script166b}). Le copier depuis le dépôt (il n'est pas dans le dossier publié), préciser -Script166b ou donner -SansDroitPromotion.");
+        var script245b = Chercher("Script245b", "07_245b_connexions_visibles_sonde.sql");
+        if (!sansVisibiliteConnexions && !File.Exists(script245b)) throw new ExceptionOutil($"Script 245b introuvable ({script245b}). Le copier depuis le dépôt (il n'est pas dans le dossier publié), préciser -Script245b ou donner -SansVisibiliteConnexions.");
         if (!sansDroitIdentifiant && !File.Exists(script163b)) throw new ExceptionOutil($"Script 163b introuvable ({script163b}). Le copier depuis le dépôt (il n'est pas dans le dossier publié), préciser -Script163b ou donner -SansDroitIdentifiantBase.");
         if (separerRoles && !File.Exists(script111b)) throw new ExceptionOutil($"-SeparerRoles : script 111b introuvable ({script111b}). Le copier depuis le dépôt (il n'est pas dans le dossier publié) ou préciser -Script111b.");
 
@@ -133,11 +136,11 @@ public sealed class MettreAJourBaseOfficine : CommandeOutil
         var separee = etat is { Etat: EtatRoles.Separee };
         // Revue n° 41 : 163b et 166b passent toujours par le superutilisateur ; son mot de passe est demandé dès qu'ils vont tourner, AVANT la
         // sauvegarde préalable et le rejeu (après une restauration, rôles non séparés, le rejeu échouait sur 163b sans 166b ni vérifications)
-        var superRequis = separee || separerRoles || !sansDroitIdentifiant || !sansDroitPromotion;
+        var superRequis = separee || separerRoles || !sansDroitIdentifiant || !sansDroitPromotion || !sansVisibiliteConnexions;
         if (superRequis)
         {
             var superOk = pg.DemanderMotDePasse(superCompte, $"Mot de passe PostgreSQL du superutilisateur {superCompte}"
-                + (separee || separerRoles ? "" : " (scripts 163b et 166b)"));
+                + (separee || separerRoles ? "" : " (scripts 163b, 166b et 245b)"));
             if (superOk)
             {
                 var estSuper = await pg.ScalaireAsync(superCompte, baseNom, "SELECT rolsuper::text FROM pg_roles WHERE rolname = current_user", ct);
@@ -180,6 +183,7 @@ public sealed class MettreAJourBaseOfficine : CommandeOutil
             if (separerRoles && !fait111b) c.Simul($"04_111b_roles_integrite.sql ({superCompte}, superutilisateur)");
             if (!sansDroitIdentifiant) c.Simul($"05_163b_droit_identifiant_base.sql ({superCompte}, superutilisateur), en fin de rejeu");
             if (!sansDroitPromotion) c.Simul($"06_166b_droit_promotion_base.sql ({superCompte}, superutilisateur), en fin de rejeu");
+            if (!sansVisibiliteConnexions) c.Simul($"07_245b_connexions_visibles_sonde.sql ({superCompte}, superutilisateur), en fin de rejeu");
             c.Simul("Le script 101b n'est jamais lancé.");
             return;
         }
@@ -280,6 +284,14 @@ public sealed class MettreAJourBaseOfficine : CommandeOutil
             var r = await pg.PsqlAsync(superCompte, baseNom, ["-f", script166b], ct);
             foreach (var l in r.Lignes.Where(l => l.Length > 0)) c.Info("  " + l);
             c.Ok($"06_166b_droit_promotion_base.sql : droit de promouvoir la base accordé à {RoleApp}.");
+        }
+        // 245b : visibilité des connexions pour la sonde de l'API (superutilisateur, rejouable, jamais par pharma_app)
+        if (sansVisibiliteConnexions) c.Attention("-SansVisibiliteConnexions : 245b non lancé. Le relevé de sécurité de la base ne verra que les sessions du compte de l'API (le titulaire en est averti à l'écran).");
+        else
+        {
+            var r = await pg.PsqlAsync(superCompte, baseNom, ["-f", script245b], ct);
+            foreach (var l in r.Lignes.Where(l => l.Length > 0)) c.Info("  " + l);
+            c.Ok($"07_245b_connexions_visibles_sonde.sql : fonction de visibilité des connexions créée pour {RoleApp}.");
         }
 
         // Vérifications finales

@@ -1,5 +1,6 @@
 @page "/rapports"
 @inject ApiClient Api
+@inject DemandesExport Export
 @inject SessionPoste Session
 @inject HistoriqueNavigation Historique
 @inject NavigationManager Nav
@@ -1082,7 +1083,11 @@
         return ChargerAsync();
     }
 
-    private async Task ExporterAsync(string format)
+    // Export protégé : le mot de passe est ressaisi avant chaque export (fenêtre commune), le serveur refuse sans jeton
+    private Task ExporterAsync(string format) =>
+        Export.Demander(FamillesExport.Rapport, "Exporter le rapport", async () => { await ExporterRapportAsync(format); return null; });
+
+    private async Task ExporterRapportAsync(string format)
     {
         (enCours, erreur, message) = (true, null, null);
         try

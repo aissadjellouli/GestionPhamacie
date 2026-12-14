@@ -1,0 +1,263 @@
+@page "/admin/securite-base"
+@inject ApiClient Api
+@inject HistoriqueNavigation Historique
+
+@* Sécurité de la base (lot « export », 2026-12-13) : connexions à la base qui ne viennent pas du logiciel (relevées toutes les 5 secondes par
+   l'API), contrôle de la séparation des rôles (script 111b) et de la visibilité des connexions (245b), interventions d'un tiers sur le PC
+   serveur. Réservé au pharmacien titulaire. Écran fixe : une rubrique à la fois, seul le tableau défile. *@
+<div class="page admin">
+    <NavAdmin Actif="admin/securite-base" Rubrique="@Rubrique" />
+
+    <div class="admin-contenu">
+        <OngletsAdmin Lien="admin/securite-base" Rubrique="@Rubrique" />
+        <div class="titre-page">
+            <div>
+                <h1>Sécurité de la base · @NavAdmin.Libelle("admin/securite-base", Rubrique)</h1>
+                <p class="sous-titre texte-onglet">@(rubrique switch
+                {
+                    "controles" => "Protection des journaux et état du relevé des connexions. Réservé au pharmacien titulaire.",
+                    "interventions" => "Comptes Windows temporaires ouverts pour un tiers et leurs rapports. Réservé au pharmacien titulaire.",
+                    _ => "Qui s’est connecté à la base de données sans passer par le logiciel. Réservé au pharmacien titulaire."
+                })</p>
+            </div>
+            <button type="button" class="btn" disabled="@enCours" @onclick="ActualiserAsync">Actualiser</button>
+        </div>
+
+        @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+        @if (message is not null) { <div class="succes" role="status">@message</div> }
+
+        @if (rubrique == "connexions")
+        {
+            <section class="panneau" aria-labelledby="t-connexions">
+                <h2 id="t-connexions">Connexions à la base hors du logiciel</h2>
+                <p class="detail">
+                    Session ouverte sur la base par autre chose que le logiciel : inscrite ici et signalée par e-mail et SMS (outils Tracodex : inscrits sans alerte).
+                    Relevé toutes les @(etat?.IntervalleSecondes ?? 5) secondes : une connexion plus courte peut y échapper.
+                    @if (etat is { VisibiliteComplete: false }) { <strong class="texte-alerte">Script 245b non passé : seules les sessions du compte du logiciel sont vues (voir « Contrôles »).</strong> }
+                </p>
+                <div class="filtres-liste" role="search" aria-label="Filtrer les connexions">
+                    <div class="champ filtre-date"><label for="c-du">Du</label><input id="c-du" type="date" @bind="du" @bind:after="FiltrerAsync" /></div>
+                    <div class="champ filtre-date"><label for="c-au">Au</label><input id="c-au" type="date" data-champ="au" @bind="au" @bind:after="FiltrerAsync" /></div>
+                    <div class="champ filtre-moyen"><label for="c-vues">Vues</label>
+                        <select id="c-vues" data-champ="vues" @bind="vues" @bind:after="FiltrerAsync">
+                            <option value="">Toutes</option>
+                            <option value="non">Non vues</option>
+                            <option value="oui">Vues</option>
+                        </select></div>
+                    <div class="champ filtre-moyen"><label for="c-outil">Outil Tracodex</label>
+                        <select id="c-outil" data-champ="outil" @bind="outil" @bind:after="FiltrerAsync">
+                            <option value="">Toutes</option>
+                            <option value="non">Hors outil Tracodex</option>
+                            <option value="oui">Outil Tracodex</option>
+                        </select></div>
+                    @if (FiltreActif) { <button type="button" class="btn" @onclick="EffacerFiltresAsync">Tout afficher</button> }
+                </div>
+                <div class="tableau-cadre" data-hauteur-min="140">
+                    <table class="tableau">
+                        <thead><tr><th scope="col">Détectée</th><th scope="col">Compte</th><th scope="col">Application</th><th scope="col">Adresse</th><th scope="col">Intervention</th><th scope="col">Alerte</th><th scope="col">Vue</th><th scope="col">Action</th></tr></thead>
+                        <tbody>
+                            @foreach (var c in connexions)
+                            {
+                                <tr>
+                                    <td>@Libelles.DateHeureLocale(c.DetecteeLe)<br /><span class="detail">session ouverte à @c.DebutSession.ToLocalTime().ToString("HH:mm:ss")</span></td>
+                                    <td>@(c.Compte ?? "—")</td>
+                                    <td>@(string.IsNullOrWhiteSpace(c.Application) ? "—" : c.Application)@if (c.OutilTracodex) { <br /><span class="pastille ok">Outil Tracodex</span> }</td>
+                                    <td>@(c.Adresse ?? "non visible")</td>
+                                    <td>@(c.InterventionId is { } i ? $"n° {i}" : "aucune")</td>
+                                    <td>@if (c.OutilTracodex) { <span class="detail">sans alerte</span> } else { <span class="pastille @(c.AlerteEnvoyee ? "ok" : "attention")">@(c.AlerteEnvoyee ? "envoyée" : "en attente")</span> }</td>
+                                    <td>@if (c.VueLe is { } v) { <text>@Libelles.DateHeureLocale(v)<br /><span class="detail">@c.VuePar</span></text> } else { <span class="pastille urgent">Non vue</span> }</td>
+                                    <td>@if (c.VueLe is null) { <button type="button" class="btn" disabled="@enCours" @onclick="() => MarquerVueAsync(c.Id)">Marquer comme vue</button> }</td>
+                                </tr>
+                            }
+                            @if (connexions.Count == 0) { <tr><td colspan="8" class="vide">@(FiltreActif ? "Aucune connexion pour ces filtres." : "Aucune connexion hors du logiciel relevée.")</td></tr> }
+                        </tbody>
+                    </table>
+                </div>
+                <Pagination Total="total" Numero="numero" Taille="taille" Libelle="Pages des connexions" OnChange="p => ChargerConnexionsAsync(p.Numero, p.Taille)" />
+            </section>
+        }
+
+        @if (rubrique == "controles" && etat is { } e)
+        {
+            <div class="controles-securite">
+            <section class="panneau" aria-labelledby="t-roles">
+                <h2 id="t-roles">Séparation des rôles de la base (script 111b)</h2>
+                @if (e.SeparationRolesFaite)
+                {
+                    <div class="succes" role="status">Les journaux inaltérables n’appartiennent pas au compte du logiciel et leurs déclencheurs d’immuabilité sont actifs.</div>
+                }
+                else
+                {
+                    <div class="erreur" role="alert">
+                        <strong>Séparation des rôles non faite.</strong> Le compte du logiciel est propriétaire de @e.JournauxNonProteges.Count(j => j.ProprietaireEstApi) journaux inaltérables
+                        <span class="detail">(@string.Join(", ", e.JournauxNonProteges.Where(j => j.ProprietaireEstApi).Select(j => j.Table)))</span>@(e.JournauxNonProteges.Any(j => j.DeclencheurDesactive)
+                            ? $" ; déclencheur d’immuabilité désactivé sur : {string.Join(", ", e.JournauxNonProteges.Where(j => j.DeclencheurDesactive).Select(j => j.Table))}" : ""). Un propriétaire peut désactiver ces déclencheurs et modifier
+                        le journal sans laisser de trace.
+                    </div>
+                    <p class="detail">
+                        Marche à suivre (par l’administrateur, sur le PC serveur, une fois par base, après une sauvegarde) : lancer le script <code>111b</code> avec le compte
+                        <code>postgres</code>, comme décrit dans <code>docs/mise-en-production.md</code>, « Séparation des rôles (journaux inaltérables) » (étape 6). Attendu :
+                        <code>objets_encore_a_pharma_app</code> vaut 0. Cette page se met à jour à l’actualisation.
+                    </p>
+                }
+            </section>
+            <section class="panneau" aria-labelledby="t-sonde">
+                <h2 id="t-sonde">Relevé des connexions</h2>
+                @if (e.SondeActive) { <div class="succes" role="status">Le relevé est actif (dernière lecture à @(e.DerniereLecture is { } l ? l.ToLocalTime().ToString("HH:mm:ss") : "—")).</div> }
+                else { <div class="erreur" role="alert">Le relevé n’est pas actif@(e.DerniereLecture is { } l2 ? $" (dernière lecture à {l2.ToLocalTime():HH:mm:ss})" : "")@(e.EchecsConsecutifs > 0 ? $", {e.EchecsConsecutifs} échec(s) de suite" : "") : une connexion à la base ne serait pas signalée. Il est suspendu sur un serveur écarté et au démarrage de l’API.</div> }
+                <p class="detail">
+                    Sessions du logiciel reconnues : @e.SessionsApi. Sessions hors du logiciel présentes à la dernière lecture : @e.SessionsHorsApi. Intervalle : @e.IntervalleSecondes secondes.
+                </p>
+                @if (e.VisibiliteComplete) { <div class="succes" role="status">Les sessions de tous les comptes sont visibles (script d’administrateur 245b en place).</div> }
+                else
+                {
+                    <div class="erreur" role="alert">
+                        <strong>Script 245b non passé.</strong> PostgreSQL ne montre au compte du logiciel que ses propres sessions : celles des autres comptes (dont <code>postgres</code>) ne sont pas relevées.
+                    </div>
+                    <p class="detail">Marche à suivre (administrateur, PC serveur, une fois par base) : <code>07_245b_connexions_visibles_sonde.sql</code> avec le compte <code>postgres</code> (voir <code>docs/mise-en-production.md</code>).</p>
+                }
+                <p class="detail">Arrêt de PostgreSQL et copie du dossier par un administrateur Windows : couverts par les traces des interventions, pas par ce relevé.</p>
+            </section>
+            </div>
+        }
+
+        @if (rubrique == "interventions")
+        {
+            <section class="panneau" aria-labelledby="t-interventions">
+                <h2 id="t-interventions">Interventions d’un tiers sur le PC serveur</h2>
+                <p class="detail">Compte Windows temporaire ouvert pour un réparateur ou un prestataire, sa fermeture et le rapport remis au titulaire. Ces lignes ne sont jamais effacées.</p>
+                <div class="tableau-cadre" data-hauteur-min="140">
+                    <table class="tableau">
+                        <thead><tr><th scope="col">Ouverte le</th><th scope="col">Fin prévue</th><th scope="col">Fermée le</th><th scope="col">Intervenant</th><th scope="col">Compte Windows</th><th scope="col">Motif</th><th scope="col">Rapport</th></tr></thead>
+                        <tbody>
+                            @foreach (var i in interventions)
+                            {
+                                <tr>
+                                    <td>@Libelles.DateHeureLocale(i.OuverteLe)<br /><span class="detail">par @i.OuvertePar</span></td>
+                                    <td>@Libelles.DateHeureLocale(i.FinPrevueLe)</td>
+                                    <td>@if (i.FermeeLe is { } f) { @Libelles.DateHeureLocale(f) } else { <span class="pastille @(i.FinPrevueLe < DateTime.UtcNow ? "urgent" : "attention")">@(i.FinPrevueLe < DateTime.UtcNow ? "Non fermée, échue" : "En cours")</span> }</td>
+                                    <td>@i.Intervenant@if (!string.IsNullOrWhiteSpace(i.Societe)) { <br /><span class="detail">@i.Societe</span> }</td>
+                                    <td>@i.CompteWindows</td>
+                                    <td>@i.Motif</td>
+                                    <td>@if (i.ARapport) { <button type="button" class="btn" disabled="@enCours" @onclick="() => OuvrirRapportAsync(i.Id)">Ouvrir le rapport</button> }
+                                        else { <span class="detail">@(i.FermeeLe is null ? "à la fermeture" : "aucun")</span> }</td>
+                                </tr>
+                            }
+                            @if (interventions.Count == 0) { <tr><td colspan="7" class="vide">Aucune intervention enregistrée.</td></tr> }
+                        </tbody>
+                    </table>
+                </div>
+                <Pagination Total="totalInterventions" Numero="numeroInterventions" Taille="tailleInterventions" Libelle="Pages des interventions" OnChange="p => ChargerInterventionsAsync(p.Numero, p.Taille)" />
+            </section>
+        }
+    </div>
+</div>
+
+@if (rapport is { } r)
+{
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-rapport">
+        <section class="panneau fenetre-rapport">
+            <h2 id="t-rapport">Rapport de l’intervention n° @r.Id</h2>
+            <p class="detail">@r.Intervenant@(string.IsNullOrWhiteSpace(r.Societe) ? "" : $" ({r.Societe})") · ouverte le @Libelles.DateHeureLocale(r.OuverteLe)@(r.FermeeLe is { } f ? $" · fermée le {Libelles.DateHeureLocale(f)}" : "")</p>
+            <div class="texte-rapport" tabindex="0">@r.Rapport</div>
+            <div class="filtres"><button type="button" class="btn btn-principal" @onclick="() => rapport = null">Fermer</button></div>
+        </section>
+    </div>
+}
+
+@code {
+    /// <summary>Rubrique dans l'adresse (admin/securite-base?rubrique=…) : une partie à la fois, l'écran reste fixe.</summary>
+    [SupplyParameterFromQuery(Name = "rubrique")] public string? Rubrique { get; set; }
+    private string rubrique => NavAdmin.RubriqueCourante("admin/securite-base", Rubrique);
+
+    private EtatSecuriteBaseDto? etat;
+    private string? erreur, message;
+    private bool enCours;
+
+    private List<ConnexionExterneDto> connexions = [];
+    private int total, numero = 1, taille = Pagination.TailleParDefaut;
+    private DateOnly? du, au;
+    private string vues = "non", outil = "";
+    private bool FiltreActif => du is not null || au is not null || vues != "" || outil != "";
+
+    private List<InterventionTechniqueDto> interventions = [];
+    private int totalInterventions, numeroInterventions = 1, tailleInterventions = Pagination.TailleParDefaut;
+    private InterventionTechniqueDto? rapport;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // « ← Retour » : filtres et page retrouvés tels qu'ils étaient
+        Historique.Suivre("securite-base", e =>
+        {
+            e.Mettre("du", du); e.Mettre("au", au); e.Mettre("vues", vues); e.Mettre("outil", outil); e.Mettre("page", numero); e.Mettre("taille", taille);
+        });
+        if (Historique.Restaurer("securite-base") is { } retour)
+        {
+            (du, au, vues, outil) = (retour.Date("du"), retour.Date("au"), retour.Texte("vues") ?? "non", retour.Texte("outil") ?? "");
+            (numero, taille) = (retour.Entier("page") ?? 1, retour.Entier("taille") ?? taille);
+        }
+        await ActualiserAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Changement d'onglet : la rubrique ouverte est relue
+        if (rubrique == "interventions" && interventions.Count == 0 && totalInterventions == 0) await ChargerInterventionsAsync(1, tailleInterventions);
+    }
+
+    private async Task ActualiserAsync()
+    {
+        enCours = true;
+        erreur = null;
+        try
+        {
+            var (e, err) = await Api.EtatSecuriteBaseAsync();
+            if (err is not null) { erreur = err; return; }
+            etat = e;
+            await ChargerConnexionsAsync(numero, taille);
+            if (rubrique == "interventions") await ChargerInterventionsAsync(numeroInterventions, tailleInterventions);
+        }
+        finally { enCours = false; }
+    }
+
+    private Task FiltrerAsync() => ChargerConnexionsAsync(1, taille);
+    private Task EffacerFiltresAsync() { (du, au, vues, outil) = (null, null, "", ""); return FiltrerAsync(); }
+
+    private async Task ChargerConnexionsAsync(int page, int tailleVoulue)
+    {
+        var (p, e) = await Api.ConnexionsHorsApiAsync(du, au, vues == "" ? null : vues == "oui", outil == "" ? null : outil == "oui", page, tailleVoulue);
+        if (e is not null) { erreur = e; return; }
+        // Page au-delà de la fin (connexions marquées vues, filtre plus étroit) : retour à la première
+        if (p!.Lignes.Count == 0 && page > 1) { await ChargerConnexionsAsync(1, tailleVoulue); return; }
+        (connexions, total, numero, taille) = (p.Lignes.ToList(), p.Total, p.Numero, p.Taille);
+    }
+
+    private async Task MarquerVueAsync(long id)
+    {
+        (enCours, erreur, message) = (true, null, null);
+        try
+        {
+            var e = await Api.MarquerConnexionVueAsync(id);
+            if (e is not null) { erreur = e; return; }
+            message = "Connexion marquée comme vue.";
+            await ActualiserAsync();
+        }
+        finally { enCours = false; }
+    }
+
+    private async Task ChargerInterventionsAsync(int page, int tailleVoulue)
+    {
+        var (p, e) = await Api.InterventionsTechniquesAsync(page, tailleVoulue);
+        if (e is not null) { erreur = e; return; }
+        if (p!.Lignes.Count == 0 && page > 1) { await ChargerInterventionsAsync(1, tailleVoulue); return; }
+        (interventions, totalInterventions, numeroInterventions, tailleInterventions) = (p.Lignes.ToList(), p.Total, p.Numero, p.Taille);
+    }
+
+    private async Task OuvrirRapportAsync(long id)
+    {
+        erreur = null;
+        var (i, e) = await Api.InterventionTechniqueAsync(id);
+        if (e is not null || i is null) { erreur = e ?? "Intervention introuvable."; return; }
+        rapport = i;
+    }
+}

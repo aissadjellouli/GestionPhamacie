@@ -150,7 +150,8 @@ public sealed class ModifierParametresEquipeInventaire(IInventairesEquipe equipe
 /// Ouverture d'un produit à compter (le téléphone l'appelle quand l'employé touche la ligne) : rayon permis, et en « un seul employé
 /// par produit », produit réservé à l'employé ou refus « en cours de comptage par … ».
 /// </summary>
-public sealed class OuvrirProduitInventaire(IInventaires inventaires, IInventairesEquipe equipe, IPermissionService droits)
+public sealed class OuvrirProduitInventaire(IInventaires inventaires, IInventairesEquipe equipe, IPermissionService droits,
+    IMouvementsComptage? mouvements = null)
 {
     public async Task ExecuterAsync(long inventaireId, long ligneId, long utilisateurId, CancellationToken ct = default)
     {
@@ -158,6 +159,8 @@ public sealed class OuvrirProduitInventaire(IInventaires inventaires, IInventair
         var d = await CompterLot.EnCours(inventaires, inventaireId, ct);
         var ligne = d.Lignes.FirstOrDefault(l => l.Id == ligneId) ?? throw new RegleMetierException("Ligne introuvable dans cet inventaire.");
         await ControleEquipe.VerifierAsync(equipe, d, ligne, utilisateurId, ct);
+        // Saisie à la main : mouvements du lot notés dès l'ouverture (script 238)
+        if (mouvements is not null) await mouvements.NoterOuvertureAsync(ligneId, utilisateurId, ct);
     }
 }
 

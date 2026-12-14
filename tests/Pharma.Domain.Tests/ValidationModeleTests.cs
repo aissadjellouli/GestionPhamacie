@@ -79,7 +79,7 @@ public class ValidationModeleTests
 
     public static IEnumerable<object[]> Invalides() =>
     [
-        [TablesMutualisables.Fiscal, """{"conservation_annees":3,"format_export_dgi":"csv-v1","separateur_csv":";","fuseau":"Africa/Algiers"}""", "6 à 30"],
+        [TablesMutualisables.Fiscal, """{"conservation_annees":3,"format_export_dgi":"csv-v1","separateur_csv":";","fuseau":"Africa/Algiers"}""", "10 à 30"],
         [TablesMutualisables.Fiscal, """{"conservation_annees":10,"format_export_dgi":"xml","separateur_csv":"|","fuseau":""}""", "csv-v1"],
         [TablesMutualisables.AlertesPsychotropes, Regles.Replace("\"seuil\":3", "\"seuil\":0"), "seuil entre 1 et 1000"],
         [TablesMutualisables.AlertesPsychotropes, """{"regles":[]}""", "absente"],

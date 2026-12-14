@@ -1,0 +1,207 @@
+@inject ApiClient Api
+@inject DemandesExport Export
+@inject HistoriqueNavigation Historique
+
+@* Registre › Signalements DSP (script 250, loi 04-18 modifiée par la loi 23-05, art. 5 bis 7) : ordonnance non conforme signalée aux services
+   de santé territorialement compétents. Distinct du signalement d'une ordonnance Tracodex Qarib (envoyé au central). PDF à déposer (export
+   protégé : il peut porter le nom du patient), date et mode de transmission notés une fois. Écran fixe : seul le tableau défile. *@
+<div class="titre-page">
+    <div>
+        <h1>Registre des psychotropes · Signalements à la DSP</h1>
+        <p class="sous-titre texte-onglet">Ordonnance non conforme : le pharmacien informe immédiatement les services de santé territorialement compétents (loi 23-05, art. 5 bis 7).</p>
+    </div>
+</div>
+
+@if (erreur is not null && fenetre is null) { <div class="erreur" role="alert">@erreur</div> }
+@if (message is not null) { <div class="succes" role="status">@message</div> }
+@if (fichier is not null)
+{
+    <div class="succes" role="status">Fichier rangé : @(emplacement ?? fichier) <button type="button" class="lien-bouton" @onclick="() => Documents.Ouvrir(fichier)">Ouvrir</button></div>
+}
+
+<section aria-label="Filtres">
+    <div class="registre-legal-choix">
+        <button type="button" class="btn btn-principal" @onclick="Nouveau">Nouveau signalement</button>
+        <label class="case"><input type="checkbox" @bind="nonTransmis" @bind:after="() => ChargerAsync(1, taille)" /> À transmettre seulement</label>
+    </div>
+</section>
+
+<section aria-label="Signalements">
+    @if (page is { } p)
+    {
+        @if (p.Lignes.Count == 0) { <p class="vide">@(nonTransmis ? "Aucun signalement à transmettre." : "Aucun signalement.")</p> }
+        else
+        {
+            <div class="tableau-cadre">
+                <table class="tableau tableau-compact">
+                    <thead><tr><th scope="col">N°</th><th scope="col">Constaté</th><th scope="col">Motif</th><th scope="col">Ordonnance · prescripteur</th>
+                        <th scope="col">Patient</th><th scope="col">Transmission</th><th scope="col"><span class="visuellement-cache">Actions</span></th></tr></thead>
+                    <tbody>
+                        @foreach (var s in p.Lignes)
+                        {
+                            <tr>
+                                <td>@s.Id</td>
+                                <td>@Libelles.DateHeureLocale(s.ConstateLe) <span class="detail">@s.Employe</span></td>
+                                <td title="@s.Description">@s.MotifLibelle</td>
+                                <td>@(s.NumeroOrdonnance is { } n ? $"n° {n}" : "—") <span class="detail">@(s.Prescripteur ?? "—")</span></td>
+                                <td>@(s.Patient ?? "—")</td>
+                                <td>@if (s.TransmisLe is { } t) { <span class="pastille succes">@t.ToString("dd/MM/yyyy")</span> <span class="detail">@s.ModeTransmission</span> } else { <span class="pastille danger">à transmettre</span> }</td>
+                                <td class="actions-ligne"><span class="registre-legal-actions">
+                                    <button type="button" class="lien-bouton" disabled="@enCours" @onclick="() => PdfAsync(s)">PDF</button>
+                                    @if (s.TransmisLe is null) { <button type="button" class="lien-bouton" @onclick="() => OuvrirTransmission(s)">Transmis…</button> }
+                                </span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        <Pagination Total="p.Total" Numero="p.Numero" Taille="p.Taille" Libelle="Pages des signalements" OnChange="x => ChargerAsync(x.Numero, x.Taille)" />
+    }
+    else if (erreur is null) { <Chargement /> }
+</section>
+
+@if (fenetre == "nouveau")
+{
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-signal">
+        <section class="panneau registre-legal-fenetre">
+            <h2 id="t-signal">Signaler une ordonnance non conforme</h2>
+            @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+            <div class="registre-legal-puces" role="radiogroup" aria-label="Motif" data-champ="motif">
+                @foreach (var (code, libelle) in Motifs)
+                {
+                    <button type="button" role="radio" class="puce" aria-checked="@(motif == code ? "true" : "false")" aria-pressed="@(motif == code ? "true" : "false")" @onclick="() => motif = code">@libelle</button>
+                }
+            </div>
+            <div class="champ"><label for="sg-desc" class="requis">Description</label><textarea id="sg-desc" data-champ="description" maxlength="2000" @bind="description"></textarea></div>
+            <div class="ligne-champs">
+                <div class="champ"><label for="sg-num">N° d’ordonnance</label><input id="sg-num" type="text" data-champ="numero_ordonnance" maxlength="60" @bind="numero" /></div>
+                <div class="champ"><label for="sg-date">Date de prescription</label><input id="sg-date" type="date" data-champ="date_prescription" @bind="datePrescription" /></div>
+            </div>
+            <div class="ligne-champs">
+                <ChoixMedecin data-champ="prescripteur" Id="sg-medecin" Libelle="Prescripteur" Choix="@medecin?.Nom" OnChoisi="m => medecin = m" OnEfface="() => medecin = null" OnTexte="t => prescripteurTexte = t" />
+                <ChoixPatient Id="sg-patient" Contexte="registre" Libelle="Patient (facultatif)" Choix="@patient?.Nom" OnChoisi="p => patient = p" OnEfface="() => patient = null" />
+            </div>
+            <div class="registre-legal-boutons">
+                <button type="button" class="btn" @onclick="Fermer">Annuler</button>
+                <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="CreerAsync">Enregistrer</button>
+            </div>
+        </section>
+    </div>
+}
+else if (fenetre == "transmission" && choisi is { } ch)
+{
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-transmis">
+        <section class="panneau registre-legal-fenetre">
+            <h2 id="t-transmis">Signalement n° @ch.Id transmis à la DSP</h2>
+            <p class="detail">La date et le mode se notent une seule fois.</p>
+            @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+            <div class="registre-legal-puces" role="radiogroup" aria-label="Mode de transmission" data-champ="mode">
+                @foreach (var (code, libelle) in Modes)
+                {
+                    <button type="button" role="radio" class="puce" aria-checked="@(mode == code ? "true" : "false")" aria-pressed="@(mode == code ? "true" : "false")" @onclick="() => mode = code">@libelle</button>
+                }
+            </div>
+            <div class="champ"><label for="tr-le" class="requis">Transmis le</label><input id="tr-le" type="date" data-champ="transmis_le" @bind="transmisLe" /></div>
+            <div class="registre-legal-boutons">
+                <button type="button" class="btn" @onclick="Fermer">Annuler</button>
+                <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="TransmettreAsync">Enregistrer</button>
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    private static readonly (string Code, string Libelle)[] Motifs =
+    [
+        ("falsification", "Falsifiée ou suspecte"), ("mentions_manquantes", "Mentions manquantes"), ("prescripteur_non_habilite", "Prescripteur non habilité"),
+        ("duree_depassee", "Durée dépassée"), ("quantite_excessive", "Quantité excessive"), ("ordonnance_expiree", "Ordonnance expirée"),
+        ("exemplaires_manquants", "Exemplaires blanc et jaune absents"), ("autre", "Autre")
+    ];
+    private static readonly (string Code, string Libelle)[] Modes =
+        [("depot", "Dépôt à la DSP"), ("courrier", "Courrier"), ("courriel", "Courriel"), ("telephone", "Téléphone")];
+
+    private bool nonTransmis = true, enCours;
+    private PageDto<SignalementDspDto>? page;
+    private SignalementDspDto? choisi;
+    private string? erreur, message, fichier, emplacement, fenetre, motif, description, numero, prescripteurTexte, mode;
+    private DateOnly? datePrescription, transmisLe;
+    private MedecinDto? medecin;
+    private PatientDto? patient;
+    private int taille = Pagination.TailleParDefaut;
+
+    protected override Task OnInitializedAsync()
+    {
+        // « ← Retour » retrouve le filtre et la page
+        Historique.Suivre("registre-signalements", e =>
+        {
+            e.Mettre("attente", nonTransmis ? "oui" : "non");
+            e.Mettre("page", (long?)(page?.Numero ?? 1)); e.Mettre("taille", (long?)taille);
+        });
+        var numero = 1;
+        if (Historique.Restaurer("registre-signalements") is { } h)
+            (nonTransmis, numero, taille) = (h.Texte("attente") != "non", h.Entier("page") ?? 1, h.Entier("taille") ?? taille);
+        return ChargerAsync(numero, taille);
+    }
+
+    private async Task ChargerAsync(int numeroPage, int t)
+    {
+        taille = t;
+        var (r, e) = await Api.SignalementsDspAsync(nonTransmis, numeroPage, t);
+        (page, erreur) = (r ?? page, e);
+    }
+
+    private void Fermer() => (fenetre, erreur) = (null, null);
+
+    private void Nouveau() =>
+        (fenetre, erreur, message, motif, description, numero, datePrescription, medecin, patient, prescripteurTexte) =
+        ("nouveau", null, null, null, null, null, null, null, null, null);
+
+    private async Task CreerAsync()
+    {
+        if (motif is null) { erreur = Api.SignalerChamp("motif", "Choisissez le motif du signalement."); return; }
+        if ((description?.Trim().Length ?? 0) < 10) { erreur = Api.SignalerChamp("description", "Décrivez la non-conformité (10 caractères au moins)."); return; }
+        enCours = true;
+        var (id, e) = await Api.CreerSignalementDspAsync(new SignalementDspRequete(motif, description, numero, datePrescription, medecin?.Id,
+            medecin is null ? prescripteurTexte : null, patient?.Id));
+        enCours = false;
+        if (e is not null) { erreur = e; return; }   // saisie gardée
+        (fenetre, message) = (null, $"Signalement n° {id!.Id} enregistré : imprimez-le (PDF) et transmettez-le à la DSP.");
+        await ChargerAsync(1, taille);
+    }
+
+    private void OuvrirTransmission(SignalementDspDto s) =>
+        (fenetre, erreur, message, choisi, mode, transmisLe) = ("transmission", null, null, s, "depot", DateOnly.FromDateTime(DateTime.Today));
+
+    private async Task TransmettreAsync()
+    {
+        if (choisi is null) return;
+        if (transmisLe is null) { erreur = Api.SignalerChamp("transmis_le", "Indiquez la date de transmission."); return; }
+        enCours = true;
+        var e = await Api.NoterTransmissionDspAsync(choisi.Id, transmisLe.Value, mode ?? "");
+        enCours = false;
+        if (e is not null) { erreur = e; return; }
+        (fenetre, message) = (null, $"Transmission du signalement n° {choisi.Id} notée.");
+        await ChargerAsync(page?.Numero ?? 1, taille);
+    }
+
+    // Export protégé : le PDF peut porter le nom du patient
+    private Task PdfAsync(SignalementDspDto s) =>
+        Export.Demander(FamillesExport.Registre, "Éditer le signalement à la DSP", async () => { await ProduireAsync(s); return null; });
+
+    private async Task ProduireAsync(SignalementDspDto s)
+    {
+        (erreur, message, fichier, enCours) = (null, null, null, true);
+        try
+        {
+            var (contenu, nom, e) = await Api.SignalementDspPdfAsync(s.Id);
+            if (e is not null) { erreur = e; return; }
+            var doc = await Documents.RangerAsync(Api, "Registre", nom!, contenu!);
+            (fichier, emplacement, erreur) = (doc.CheminLocal, doc.Emplacement, doc.Erreur);
+            Documents.Ouvrir(fichier);
+        }
+        catch (Exception ex) { erreur = $"Fichier impossible à ouvrir : {ex.Message}"; }
+        // Appelé par la fenêtre du mot de passe d'export : l'écran se redessine lui-même (message, historique)
+        finally { enCours = false; await InvokeAsync(StateHasChanged); }
+    }
+}

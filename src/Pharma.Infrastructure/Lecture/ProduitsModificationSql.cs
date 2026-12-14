@@ -18,7 +18,8 @@ public sealed class ProduitsModificationSql(NpgsqlDataSource db) : IProduitsModi
                          ORDER BY n.id),
                    p.categorie,
                    p.num_enregistrement IS NOT NULL
-                       AND EXISTS (SELECT 1 FROM nomenclature_produit n WHERE n.num_enregistrement = btrim(p.num_enregistrement))
+                       AND EXISTS (SELECT 1 FROM nomenclature_produit n WHERE n.num_enregistrement = btrim(p.num_enregistrement)),
+                   p.numero_attestation_classification
             FROM produit p LEFT JOIN dci d ON d.id = p.dci_id WHERE p.id = $1
             """);
         cmd.Parameters.AddWithValue(id);
@@ -32,7 +33,7 @@ public sealed class ProduitsModificationSql(NpgsqlDataSource db) : IProduitsModi
             r.IsDBNull(7) ? null : r.GetDecimal(7), r.GetBoolean(8), r.GetDecimal(9), r.GetBoolean(10), r.GetString(11), T(12), r.GetBoolean(13),
             r.IsDBNull(14) ? null : r.GetInt32(14),
             conditionnements.Length == 0 ? null : ContenanceProduit.DepuisNomenclature(conditionnements),
-            string.IsNullOrWhiteSpace(conditionnement) ? null : conditionnement, r.GetString(16), r.GetBoolean(17));
+            string.IsNullOrWhiteSpace(conditionnement) ? null : conditionnement, r.GetString(16), r.GetBoolean(17), T(18));
     }
 
     public async Task<bool> CodeBarreAutreProduitAsync(string codeBarre, long id, CancellationToken ct = default)
@@ -69,7 +70,7 @@ public sealed class ProduitsModificationSql(NpgsqlDataSource db) : IProduitsModi
         await using var cmd = new NpgsqlCommand("""
             UPDATE produit SET nom_commercial = $2, dci_id = $3, dosage = $4, forme = $5, code_barre = $6, prix_public = $7,
                                tarif_reference = $8, remboursable = $9, taux_tva = $10, actif = $11, contenance = $12,
-                               categorie = COALESCE($13, categorie),
+                               categorie = COALESCE($13, categorie), numero_attestation_classification = $14,
                                classe_confirmee_par = CASE WHEN dci_id IS DISTINCT FROM $3 THEN NULL ELSE classe_confirmee_par END,
                                classe_confirmee_le = CASE WHEN dci_id IS DISTINCT FROM $3 THEN NULL ELSE classe_confirmee_le END
             WHERE id = $1
@@ -86,6 +87,8 @@ public sealed class ProduitsModificationSql(NpgsqlDataSource db) : IProduitsModi
         cmd.Parameters.AddWithValue(f.Actif);
         cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)f.Contenance ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Integer });
         cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)f.Categorie ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+        cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)f.NumeroAttestationClassification ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+        cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)f.NumeroAttestationClassification ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
         try { await cmd.ExecuteNonQueryAsync(ct); }
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
         {

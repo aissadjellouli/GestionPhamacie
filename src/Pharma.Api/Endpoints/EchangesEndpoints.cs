@@ -75,7 +75,7 @@ internal static class EchangesEndpoints
         g.MapGet("/reglements", async (long? confrere, DateOnly? du, DateOnly? au, int? page, int? taille, ConsulterEchanges consulter, CancellationToken ct) =>
                 Results.Ok(Vers(await consulter.ReglementsAsync(confrere, du, au, DemandePage.Lire(page, taille), ct),
                     r => new ReglementEchangeDto(r.Id, r.Le, r.ConfrereId, r.Confrere, r.Sens, r.Mode, r.Montant, r.Reference, r.Employe, r.Source,
-                        r.PartTiroir, r.SessionOuverte, r.AnnuleId, r.MotifAnnulation, r.Annule, r.NumeroBon))))
+                        r.PartTiroir, r.SessionOuverte, r.AnnuleId, r.MotifAnnulation, r.Annule, r.NumeroBon, r.FigeLegere))))
            .ExigerPermission(Permissions.StockEchanger);
         // Espèces (script 223) : tiroir de la caisse ouverte du poste, ou coffre (droit de gérer la trésorerie, vérifié par le cas d'usage)
         g.MapPost("/reglements", async (ReglementEchangeRequete req, HttpRequest requete, EnregistrerEchange enregistrer, ClaimsPrincipal user,
@@ -114,7 +114,7 @@ internal static class EchangesEndpoints
         g.MapGet("/reprise-legere", async (ReprendreEchangesLegere reprise, CancellationToken ct) =>
             {
                 var e = await reprise.EtatAsync(ct);
-                return Results.Ok(new RepriseLegereLocaleDto(e.Etat ?? RegleRepriseLegere.Aucune, e.Confreres, e.Lignes, e.FaiteLe, e.NoteeCentral));
+                return Results.Ok(new RepriseLegereLocaleDto(e.Etat ?? RegleRepriseLegere.Aucune, e.Confreres, e.Lignes, e.FaiteLe, e.NoteeCentral, e.Geles));
             })
            .ExigerPermission(Permissions.StockEchanger);
         g.MapPost("/reprise-legere", async (ReprendreEchangesLegere reprise, ClaimsPrincipal user, CancellationToken ct) =>
@@ -296,6 +296,17 @@ internal static class EchangesEndpoints
                 return Results.NoContent();
             })
            .ExigerPermission(Permissions.StockEchanger);
+        // Script central 131 : relations reprises de la version légère (ancienne officine légère passée au logiciel complet), retrait depuis la fiche
+        g.MapGet("/relations-passees", async (GererDemandesRecues gerer, ClaimsPrincipal user, CancellationToken ct) =>
+                Results.Ok((await gerer.RelationsPasseesAsync(user.UtilisateurId(), ct))
+                    .Select(r => new OfficineGroupePosteDto(r.Officine, r.Nom ?? "Officine", null, r.WilayaCode, r.Commune)).ToList()))
+           .ExigerPermission(Permissions.StockEchanger);
+        g.MapPost("/confreres/{id:long}/relation-passee/retrait", async (long id, GererDemandesRecues gerer, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                await gerer.RetirerRelationPasseeAsync(id, user.UtilisateurId(), ct);
+                return Results.NoContent();
+            })
+           .ExigerPermission(Permissions.StockEchanger);
     }
 
     private static DemandeRecueDto VersDto(DemandeRecue d, DateTime maintenantUtc) => new(d.Id, d.Numero, d.OfficineNom, d.OfficineTelephone, d.OfficineWilaya,
@@ -349,13 +360,13 @@ internal static class EchangesEndpoints
         d.CentralRemise?.Select(l => new LotRemisPosteDto(l.Rang, l.Lot, l.Peremption, l.Quantite)).ToList());
 
     private static SaisieConfrere Saisie(ConfrereRequete r) =>
-        new(r.Nom, r.Pharmacien, r.Adresse, r.WilayaCode, r.CommuneId, r.Telephone, r.Email, r.EquipeTracodex, r.Note);
+        new(r.Nom, r.Pharmacien, r.Adresse, r.WilayaCode, r.CommuneId, r.Telephone, r.Email, r.EquipeTracodex, r.Note, r.NumeroAgrement, r.NumeroOrdre);
 
     private static PageDto<TDto> Vers<T, TDto>(Page<T> p, Func<T, TDto> convertir) => new(p.Lignes.Select(convertir).ToList(), p.Total, p.Numero, p.Taille);
 
     private static ConfrereDto VersDto(Confrere c) => new(c.Id, c.Nom, c.Pharmacien, c.Adresse, c.WilayaCode, c.Wilaya, c.CommuneId, c.Commune,
         c.Telephone, c.Email, c.EquipeTracodex, c.Note, c.Actif, c.Solde, c.OfficineReseau,
-        c.OfficineLegere, c.RelationEtat);
+        c.OfficineLegere, c.RelationEtat, c.RelationConflit, c.NumeroAgrement, c.NumeroOrdre);
 
     private static EchangeDto VersDto(Echange e) => new(e.Id, e.Numero, e.Le, e.ConfrereId, e.Confrere, e.Sens, e.Valorisation, e.Valeur, e.Boites,
         e.SousRegistre, e.NotifieLe, e.Employe, e.Commentaire,

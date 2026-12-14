@@ -160,6 +160,9 @@ public interface IPlanificateur
     /// <summary>Crée ou remplace la tâche. Le mot de passe n'est gardé que par le Planificateur de tâches de Windows.</summary>
     void Creer(TachePlanifiee tache, string motDePasse);
     void Supprimer(string nom);
+    /// <summary>Tâche exécutée UNE fois à l'heure donnée sous le compte SYSTEM (secours : fermeture d'une intervention à l'échéance). Par défaut : non gérée.</summary>
+    void CreerUneFoisSysteme(string nom, string executable, string arguments, string dossierTravail, DateTime quand, string description) =>
+        throw new ExceptionOutil("Tâche planifiée sous le compte système non disponible.");
 }
 
 /// <summary>Planificateur de tâches de Windows par son interface COM (Schedule.Service) : le mot de passe ne passe jamais sur une ligne de commande.</summary>
@@ -205,6 +208,27 @@ public sealed class PlanificateurWindows : IPlanificateur
     }
 
     public void Supprimer(string nom) => Service().GetFolder("\\").DeleteTask(nom, 0);
+
+    public void CreerUneFoisSysteme(string nom, string executable, string arguments, string dossierTravail, DateTime quand, string description)
+    {
+        var service = Service();
+        dynamic definition = service.NewTask(0);
+        definition.RegistrationInfo.Description = description;
+        definition.Principal.RunLevel = 1;   // TASK_RUNLEVEL_HIGHEST : la tâche ferme un compte Windows
+        definition.Settings.StartWhenAvailable = true;   // ordinateur éteint à l'échéance : la tâche part dès qu'il se rallume
+        definition.Settings.DisallowStartIfOnBatteries = false;
+        definition.Settings.StopIfGoingOnBatteries = false;
+        definition.Settings.ExecutionTimeLimit = "PT1H";
+        dynamic declencheur = definition.Triggers.Create(1);   // TASK_TRIGGER_TIME
+        declencheur.StartBoundary = quand.ToString("yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+        declencheur.Enabled = true;
+        dynamic action = definition.Actions.Create(0);   // TASK_ACTION_EXEC
+        action.Path = executable;
+        action.Arguments = arguments;
+        action.WorkingDirectory = dossierTravail;
+        const int creerOuMettreAJour = 6, compteDeService = 5;
+        service.GetFolder("\\").RegisterTaskDefinition(nom, definition, creerOuMettreAJour, "SYSTEM", null, compteDeService);
+    }
 }
 
 // ---- Comptes locaux ----------------------------------------------------------------------------------------------------

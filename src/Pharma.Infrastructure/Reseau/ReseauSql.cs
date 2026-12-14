@@ -19,13 +19,13 @@ public sealed class ReseauSql(NpgsqlDataSource db) : IReseauDepot
 
         var adhesions = new List<AdhesionReseau>();
         await using (var cmd = db.CreateCommand("""
-            SELECT cercle, actif, niveau, exclure_psychotropes, exclure_sensibles, plafond_boites, reserve_boites, recherches_jour
+            SELECT cercle, actif, niveau, exclure_psychotropes, exclure_sensibles, plafond_boites, reserve_boites, recherches_jour, voir_tout_stock
             FROM reseau_adhesion ORDER BY array_position(ARRAY['groupe', 'sous_reseaux', 'zone'], cercle)
             """))
         await using (var r = await cmd.ExecuteReaderAsync(ct))
             while (await r.ReadAsync(ct))
                 adhesions.Add(new AdhesionReseau(r.GetString(0), r.GetBoolean(1), r.GetString(2), r.GetBoolean(3), r.GetBoolean(4),
-                    r.IsDBNull(5) ? null : r.GetInt32(5), r.IsDBNull(6) ? null : r.GetInt32(6), r.IsDBNull(7) ? null : r.GetInt32(7)));
+                    r.IsDBNull(5) ? null : r.GetInt32(5), r.IsDBNull(6) ? null : r.GetInt32(6), r.IsDBNull(7) ? null : r.GetInt32(7), r.GetBoolean(8)));
         return new ReglagesReseau(loc, adhesions);
     }
 
@@ -48,10 +48,10 @@ public sealed class ReseauSql(NpgsqlDataSource db) : IReseauDepot
             // Ligne réécrite seulement si elle change : rien ne part au serveur central pour un cercle inchangé
             await using var cmd = new NpgsqlCommand("""
                 UPDATE reseau_adhesion SET actif = $2, niveau = $3, exclure_psychotropes = $4, exclure_sensibles = $5,
-                       plafond_boites = $6, reserve_boites = $7, recherches_jour = $8, modifie_le = now(), modifie_par = $9
+                       plafond_boites = $6, reserve_boites = $7, recherches_jour = $8, voir_tout_stock = $10, modifie_le = now(), modifie_par = $9
                 WHERE cercle = $1
-                  AND (actif, niveau, exclure_psychotropes, exclure_sensibles, plafond_boites, reserve_boites, recherches_jour)
-                      IS DISTINCT FROM ($2, $3, $4, $5, $6, $7, $8)
+                  AND (actif, niveau, exclure_psychotropes, exclure_sensibles, plafond_boites, reserve_boites, recherches_jour, voir_tout_stock)
+                      IS DISTINCT FROM ($2, $3, $4, $5, $6, $7, $8, $10)
                 """, cx, tx);
             cmd.Parameters.AddWithValue(a.Cercle);
             cmd.Parameters.AddWithValue(a.Actif);
@@ -62,6 +62,7 @@ public sealed class ReseauSql(NpgsqlDataSource db) : IReseauDepot
             cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)a.ReserveBoites ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Integer });
             cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)a.RecherchesJour ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Integer });
             cmd.Parameters.AddWithValue(utilisateurId);
+            cmd.Parameters.AddWithValue(a.VoirToutStock);
             await cmd.ExecuteNonQueryAsync(ct);
         }
         // Journal des actions dans la même transaction : pas de réglage sans trace, pas de trace sans réglage

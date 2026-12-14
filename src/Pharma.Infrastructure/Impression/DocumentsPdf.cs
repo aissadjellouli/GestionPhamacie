@@ -109,6 +109,9 @@ public sealed partial class DocumentsPdf : IDocumentsPdf, Pharma.Application.Rap
         Ligne(totaux, "Total TTC", Da(r.Totaux.Ttc), gras: true);
         Ligne(totaux, "Total HT", Da(r.Totaux.Ht));
         Ligne(totaux, "Total TVA", Da(r.Totaux.Tva));
+        // Droit de timbre (script 247) : seulement s'il y en a sur la période (réglage activé, paiements en espèces)
+        if (r.DroitTimbre is { Droit: > 0 } dt)
+            Ligne(totaux, $"Droit de timbre à reverser ({dt.Pieces.ToString(Fr)} pièce(s), {Da(dt.Especes)} payés en espèces)", Da(dt.Droit), gras: true);
 
         SousTitre(section, "Récapitulatif TVA par taux");
         var tva = Tableau(section, 3, 3.5, 3.5, 3.5, 3);
@@ -405,7 +408,14 @@ public sealed partial class DocumentsPdf : IDocumentsPdf, Pharma.Application.Rap
     private static Document DocumentTicket(Pharma.Application.Caisse.TicketVente t, decimal? rendu, int largeurMm, double hauteurMm)
     {
         var recu = t.Numero.StartsWith("RC-", StringComparison.Ordinal);
-        var titre = $"{(recu ? "Reçu d’encaissement de dette" : "Ticket")} {t.Numero}";
+        // Langue du ticket (réglage de l'éditeur, 2026-12-13) : en arabe, libellés traduits, texte de droite à gauche, lettres mises en forme
+        // ici (PDFsharp ne le fait pas : TexteArabeVisuel) ; colonnes inversées (libellé à droite, montant à gauche)
+        var langue = t.Langue;
+        var ar = Pharma.Shared.LibellesTicket.EstArabe(langue);
+        string L(string cle) => Pharma.Shared.LibellesTicket.Texte(langue, cle);
+        string V(string texte) => ar ? TexteArabeVisuel.Visuel(texte) : texte;
+        string M(decimal montant) => ar ? Pharma.Shared.LibellesTicket.Montant(langue, montant) : Da(montant);
+        var titre = Pharma.Shared.LibellesTicket.Titre(langue, t.Numero);
         var etroit = FormatTicket.Etroit(largeurMm);
         var marge = MargeTicketMm(largeurMm);
         var utile = (largeurMm - 2 * marge) / 10.0;   // cm
@@ -424,7 +434,7 @@ public sealed partial class DocumentsPdf : IDocumentsPdf, Pharma.Application.Rap
 
         void Centre(string texte, bool gras = false, double? taille = null)
         {
-            var p = section.AddParagraph(texte);
+            var p = section.AddParagraph(V(texte));
             p.Format.Alignment = ParagraphAlignment.Center;
             p.Format.Font.Bold = gras;
             if (taille is { } s) p.Format.Font.Size = s;
@@ -435,35 +445,37 @@ public sealed partial class DocumentsPdf : IDocumentsPdf, Pharma.Application.Rap
             p.Format.Borders.Bottom.Width = 0.5;
             p.Format.SpaceAfter = Unit.FromPoint(3);
         }
-        Table Colonnes(params double[] parts)
+        // Deux colonnes : libellé puis valeur ; en arabe, valeur à gauche et libellé à droite (parts inversées)
+        Table Colonnes(double libelle, double valeur)
         {
             var tb = section.AddTable();
-            var somme = parts.Sum();
-            foreach (var p in parts) tb.AddColumn(Unit.FromCentimeter(utile * p / somme));
-            for (var i = 1; i < parts.Length; i++) tb.Columns[i].Format.Alignment = ParagraphAlignment.Right;
+            var somme = libelle + valeur;
+            tb.AddColumn(Unit.FromCentimeter(utile * (ar ? valeur : libelle) / somme));
+            tb.AddColumn(Unit.FromCentimeter(utile * (ar ? libelle : valeur) / somme));
+            tb.Columns[1].Format.Alignment = ParagraphAlignment.Right;
             return tb;
         }
         void Paire(Table tb, string a, string b, bool gras = false)
         {
             var row = tb.AddRow();
             row.Format.Font.Bold = gras;
-            row.Cells[0].AddParagraph(a);
-            row.Cells[1].AddParagraph(b);
+            row.Cells[ar ? 1 : 0].AddParagraph(V(a));
+            row.Cells[ar ? 0 : 1].AddParagraph(V(b));
         }
 
         if (!string.IsNullOrWhiteSpace(t.Pharmacie)) Centre(t.Pharmacie, gras: true, taille: normal.Font.Size.Point + 1);
         if (!string.IsNullOrWhiteSpace(t.Adresse)) Centre(t.Adresse);
-        if (!string.IsNullOrWhiteSpace(t.Telephone)) Centre($"Tél. {t.Telephone}");
+        if (!string.IsNullOrWhiteSpace(t.Telephone)) Centre($"{L("tel")} {t.Telephone}");
         if (!string.IsNullOrWhiteSpace(t.Nif)) Centre($"NIF {t.Nif}");
         Separateur();
         Centre(titre, gras: true);
         // Libellés courts (Date, Vendeur) : la valeur prend les trois quarts, pour ne pas passer à la ligne en 57-58 mm (2026-11-15)
         var entete = Colonnes(1, 3);
-        Paire(entete, "Date", Quand(t.Date));
-        Paire(entete, "Vendeur", t.Poste is null ? t.Vendeur : $"{t.Vendeur} · {t.Poste}");
-        if (t.Statut != "validee") Paire(entete, "État", t.Statut == "annulee" ? "Vente annulée" : t.Statut, gras: true);
-        if (t.Client is { } client) Paire(entete, "Client", client);
-        if (t.Organisme is { } org) Paire(entete, "Tiers payant", t.TauxTiersPayant is { } taux ? $"{org} · {taux:0.##} %" : org);
+        Paire(entete, L("date"), Quand(t.Date));
+        Paire(entete, L("vendeur"), t.Poste is null ? t.Vendeur : $"{t.Vendeur} · {t.Poste}");
+        if (t.Statut != "validee") Paire(entete, L("etat"), t.Statut == "annulee" ? L("annulee") : t.Statut, gras: true);
+        if (t.Client is { } client) Paire(entete, L("client"), client);
+        if (t.Organisme is { } org) Paire(entete, L("tiers_payant"), t.TauxTiersPayant is { } taux ? $"{org} · {taux:0.##} %" : org);
         Separateur();
 
         // Une ligne de désignation, puis quantité × prix et montant (lisible même en 57 mm)
@@ -472,36 +484,51 @@ public sealed partial class DocumentsPdf : IDocumentsPdf, Pharma.Application.Rap
         {
             var nom = lignes.AddRow();
             nom.Cells[0].MergeRight = 1;
-            nom.Cells[0].AddParagraph(l.Reduction > 0 ? $"{l.Designation} ({(l.DonPartiel ? "don" : "remise")} −{l.PctReduction:0.##} %)" : l.Designation);
+            // En arabe, la désignation (nom du produit, latin) reste seule sur sa ligne et la remise passe sur une ligne courte : un texte
+            // mêlant les deux sens serait mal ordonné s'il passait à la ligne (ordre visuel calculé avant la coupure)
+            var designation = nom.Cells[0].AddParagraph(ar ? V(l.Designation)
+                : l.Reduction > 0 ? $"{l.Designation} ({(l.DonPartiel ? "don" : "remise")} −{l.PctReduction:0.##} %)" : l.Designation);
+            if (ar)
+            {
+                designation.Format.Alignment = ParagraphAlignment.Right;
+                if (l.Reduction > 0)
+                {
+                    var reduction = lignes.AddRow();
+                    reduction.Cells[0].MergeRight = 1;
+                    reduction.Cells[0].AddParagraph(V($"{L(l.DonPartiel ? "don" : "remise")} −{l.PctReduction:0.##} %")).Format.Alignment = ParagraphAlignment.Right;
+                }
+            }
             var montant = lignes.AddRow();
             montant.BottomPadding = Unit.FromPoint(2);
-            montant.Cells[0].AddParagraph($"  {l.Quantite.ToString(Fr)} × {Da(l.PrixUnitaire)}");
-            montant.Cells[1].AddParagraph(Da(l.Montant));
+            montant.Cells[ar ? 1 : 0].AddParagraph(V($"  {l.Quantite.ToString(Fr)} × {M(l.PrixUnitaire)}"));
+            montant.Cells[ar ? 0 : 1].AddParagraph(V(M(l.Montant)));
         }
         Separateur();
 
         var totaux = Colonnes(3, 2);
-        Paire(totaux, "Total", Da(t.MontantBrut));
-        if (t.Remise > 0) Paire(totaux, "Remises", "− " + Da(t.Remise));
-        if (t.DonPartiel > 0) Paire(totaux, "Don partiel", "− " + Da(t.DonPartiel));
-        if (t.PartOrganisme > 0) Paire(totaux, $"Part {t.Organisme ?? "organisme"}", Da(t.PartOrganisme));
-        if (t.EcartChifa > 0) Paire(totaux, "Écart Chifa payé par le patient", Da(t.EcartChifa));
+        var organisme = t.Organisme ?? L("organisme");
+        Paire(totaux, L("total"), M(t.MontantBrut));
+        if (t.Remise > 0) Paire(totaux, L("remises"), "− " + M(t.Remise));
+        if (t.DonPartiel > 0) Paire(totaux, L("don_partiel"), "− " + M(t.DonPartiel));
+        if (t.PartOrganisme > 0) Paire(totaux, $"{L("part")} {organisme}", M(t.PartOrganisme));
+        if (t.EcartChifa > 0) Paire(totaux, L("ecart_chifa"), M(t.EcartChifa));
         // Majoration Chifa (D-3) : ajoutée à la part de l'organisme, jamais payée par le patient
-        if (t.MajorationChifa > 0) Paire(totaux, $"Majoration Chifa{(t.MajorationLibelle is { } ml ? $" {ml}" : "")} ({t.Organisme ?? "organisme"})", Da(t.MajorationChifa));
+        if (t.MajorationChifa > 0) Paire(totaux, $"{L("majoration_chifa")}{(t.MajorationLibelle is { } ml ? $" {ml}" : "")} ({organisme})", M(t.MajorationChifa));
         // FAE de la facture Chifa (script 203) : à la charge de l'organisme
-        if (t.FaeChifa > 0) Paire(totaux, $"FAE ({t.Organisme ?? "organisme"})", Da(t.FaeChifa));
+        if (t.FaeChifa > 0) Paire(totaux, $"FAE ({organisme})", M(t.FaeChifa));
         // Vignettes à coller (lot A, 2026-12-01) : vente CNAS ou CASNOS, boîtes des lignes remboursées
-        if (t.Vignettes > 0) Paire(totaux, "Vignettes à coller", t.Vignettes.ToString(Fr));
-        Paire(totaux, recu ? "Montant réglé" : "À payer par le patient", Da(t.PartPatient), gras: true);
+        if (t.Vignettes > 0) Paire(totaux, L("vignettes"), t.Vignettes.ToString(Fr));
+        Paire(totaux, recu ? L("montant_regle") : L("a_payer_patient"), M(t.PartPatient), gras: true);
+        // Droit de timbre (lot « petits correctifs », 2026-12-13) : ligne seulement s'il est dû (réglage actif, part payée en espèces) ;
+        // jamais de ligne à 0
+        if (t.DroitTimbre > 0) Paire(totaux, L("droit_timbre"), M(t.DroitTimbre));
         // Part payée par l'avoir du patient (script 106)
-        if (t.PayeParAvoir > 0) Paire(totaux, "Payé par avoir", Da(t.PayeParAvoir));
+        if (t.PayeParAvoir > 0) Paire(totaux, L("paye_avoir"), M(t.PayeParAvoir));
         // D9 (2026-11-15) : « Règlement Espèces » suivi du montant payé dans ce mode (l'avoir est sur la ligne au-dessus)
-        if (t.Mode is { } mode && (t.PayeParAvoir <= 0 || t.PayeParAvoir < t.PartPatient)) Paire(totaux, "Règlement " + mode switch
-        {
-            "especes" => "Espèces", "carte" => "Carte", "cheque" => "Chèque", "credit" => "Crédit", "virement" => "Virement", "avoir" => "Avoir du patient", _ => mode
-        }, Da(t.PartPatient - Math.Max(t.PayeParAvoir, 0)));
-        if (rendu is > 0) Paire(totaux, "Rendu", Da(rendu.Value), gras: true);
-        foreach (var retour in t.Retours ?? []) Paire(totaux, "Retour", retour);
+        if (t.Mode is { } mode && (t.PayeParAvoir <= 0 || t.PayeParAvoir < t.PartPatient))
+            Paire(totaux, $"{L("reglement")} {Pharma.Shared.LibellesTicket.Mode(langue, mode)}", M(t.PartPatient - Math.Max(t.PayeParAvoir, 0)));
+        if (rendu is > 0) Paire(totaux, L("rendu"), M(rendu.Value), gras: true);
+        foreach (var retour in t.Retours ?? []) Paire(totaux, L("retour"), retour);
 
         // Liste CHIFA (passerelle P1, 2026-12-01) : même contenu que le ticket imprimé (code CNAS, nom CNAS, quantité, durée)
         if (t.ListeChifa is { Count: > 0 } listeChifa)
@@ -517,7 +544,7 @@ public sealed partial class DocumentsPdf : IDocumentsPdf, Pharma.Application.Rap
                 q.Format.SpaceAfter = Unit.FromPoint(2);
             }
         }
-        var note = section.AddParagraph("Merci de votre visite.");
+        var note = section.AddParagraph(V(L("merci")));
         note.Format.SpaceBefore = Unit.FromPoint(6);
         note.Format.Alignment = ParagraphAlignment.Center;
         // Pharmacie de garde du jour (lot RSG) : mêmes lignes que le ticket imprimé ; la première est le titre
@@ -868,12 +895,15 @@ public sealed partial class DocumentsPdf : IDocumentsPdf, Pharma.Application.Rap
         if (!avoir && (r.DejaPaye > 0 || f.RegleParDette > 0 || r.Regle > 0 || r.Avoirs > 0))
         {
             // Ce qui a déjà été payé, puis le reste à payer (même calcul que l'écran des factures)
-            if (r.DejaPaye > 0) Total("Déjà payé au comptoir", Da(r.DejaPaye));
+            // Remplacement (2026-12-13) : le déjà payé comprend les règlements et avoirs reportés de la facture remplacée
+            if (r.DejaPaye > 0) Total(r.RemplaceNumero is null ? "Déjà payé au comptoir" : "Déjà payé (comptoir, facture remplacée)", Da(r.DejaPaye));
             if (f.RegleParDette > 0) Total("Déjà réglé sur la dette du patient", Da(f.RegleParDette));
             if (r.Regle > 0) Total("Règlements reçus", Da(r.Regle));
             if (r.Avoirs > 0) Total("Avoirs", "− " + Da(r.Avoirs));
             Total("Reste à payer", Da(r.Reste), gras: true);
         }
+        // Droit de timbre (script 247) : seulement s'il est dû (réglage activé, paiement en espèces) ; jamais de ligne à 0
+        if (!avoir && f.DroitTimbre > 0) Total("Droit de timbre (paiement en espèces)", Da(f.DroitTimbre));
 
         var lettres = section.AddParagraph($"Arrêté{(avoir ? " le présent avoir" : "e la présente facture")} à la somme de : "
             + Pharma.Domain.Factures.MontantEnLettres.Dinars(r.Ttc) + " toutes taxes comprises.");

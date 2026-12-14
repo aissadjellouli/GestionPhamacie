@@ -87,7 +87,7 @@ public class RetraitQaribTests
         public List<(string Reservation, string Reference, long Employe)> Consommations { get; } = [];
 
         public static RetraitOuvertCentral Ok(params LigneRetraitCentrale[] lignes) => new("ok", Reservation, "choix", "Fatima", Maintenant.AddHours(3),
-            lignes.Length > 0 ? lignes : [new(2, 2, 1, 480.00m), new(1, 1, 2, 250.00m)]);
+            lignes.Length > 0 ? lignes : [new(2, 2, 1), new(1, 1, 2)]);
 
         public Task<RetraitOuvertCentral> OuvrirRetraitAsync(string adresse, string code, CancellationToken ct = default)
         {
@@ -139,12 +139,10 @@ public class RetraitQaribTests
         public Horloge Horloge { get; } = new();
         public Droits Droits { get; } = new();
         public Dictionary<string, int> AppelsDepot { get; } = [];
-        public PrixRetraitsQaribEnMemoire Prix { get; }
         public IQaribDepot Depot { get; }
         public IEnvoiSyncDepot Sync { get; }
         public Monde(bool synchro = true, bool actif = true, bool accord = true)
         {
-            Prix = new PrixRetraitsQaribEnMemoire(Horloge);
             var d = DispatchProxy.Create<IQaribDepot, DepotReglage>();
             ((DepotReglage)(object)d).Reglage = new ReglageQarib(actif, 1440, null, accord, 3, Maintenant, "Titulaire", null);
             Depot = d;
@@ -153,7 +151,7 @@ public class RetraitQaribTests
                 "https://central.exemple:5090", DateTime.UtcNow.AddDays(-1), null, null, null, null, "filtres", false, 0, 0);
             Sync = s;
         }
-        public OuvrirRetraitQarib Ouvrir() => new(Depot, Classes, Sync, Certificat, Central, Droits, Horloge, Journal, Prix);
+        public OuvrirRetraitQarib Ouvrir() => new(Depot, Classes, Sync, Certificat, Central, Droits, Horloge, Journal);
         public RattraperRetraitsQarib Rattraper(FileRetraits f) => new(f, Sync, Certificat, Central, Horloge);
     }
 
@@ -196,7 +194,7 @@ public class RetraitQaribTests
     // ---------------------------------------------------------------- Ouverture
 
     [Fact]
-    public async Task Un_code_valide_ouvre_la_reservation_avec_les_produits_et_les_prix_annonces()
+    public async Task Un_code_valide_ouvre_la_reservation_avec_les_produits_sans_aucun_prix()
     {
         var m = new Monde();
         var r = await m.Ouvrir().ExecuterAsync(CodeSaisi, Vendeuse);
@@ -204,45 +202,8 @@ public class RetraitQaribTests
         Assert.Equal(["ABCD2345"], m.Central.CodesRecus);   // le central reçoit le code normalisé
         var t = r.Retrait!;
         Assert.Equal((Reservation, "Fatima", Maintenant.AddHours(3)), (t.ReservationId, t.Prenom, t.ExpireLeUtc));
-        Assert.Equal([(1, 1L, "DOLIPRANE 1000 mg", 2, 250.00m), (2, 2L, "AMOXICILLINE 500 mg", 1, 480.00m)],
-            t.Lignes.Select(l => (l.Ligne, l.ProduitId, l.Nom, l.Quantite, l.Prix)).ToArray());   // dans l'ordre des lignes
-    }
-
-    [Fact]
-    public async Task Les_prix_annonces_sont_retenus_par_le_serveur_a_l_ouverture_et_relus_sans_le_poste()
-    {
-        var m = new Monde();
-        Assert.Null(m.Prix.Lire(Reservation));
-        await m.Ouvrir().ExecuterAsync(CodeSaisi, Vendeuse);
-        var prix = m.Prix.Lire(Reservation)!;
-        Assert.Equal((480.00m, 1), prix[2]);
-        Assert.Equal((250.00m, 2), prix[1]);
-        Assert.Null(m.Prix.Lire("00000000-0000-0000-0000-000000000000"));
-    }
-
-    [Fact]
-    public async Task Un_refus_du_central_ne_retient_aucun_prix()
-    {
-        var m = new Monde();
-        m.Central.Reponse = new RetraitOuvertCentral("expiree", null, null, null, null, []);
-        await m.Ouvrir().ExecuterAsync(CodeSaisi, Vendeuse);
-        Assert.Null(m.Prix.Lire(Reservation));
-    }
-
-    [Fact]
-    public void Un_produit_sur_deux_lignes_garde_le_prix_annonce_le_plus_eleve_et_les_quantites_additionnees()
-    {
-        var registre = new PrixRetraitsQaribEnMemoire(new Horloge());
-        registre.Retenir(Reservation, [new(1, 7, "A", 1, 100m), new(2, 7, "A", 2, 120m)], Maintenant.AddHours(1));
-        Assert.Equal((120m, 3), registre.Lire(Reservation)![7]);
-    }
-
-    [Fact]
-    public void Une_entree_est_oubliee_un_jour_apres_la_fin_de_la_reservation()
-    {
-        var registre = new PrixRetraitsQaribEnMemoire(new Horloge());
-        registre.Retenir(Reservation, [new(1, 7, "A", 1, 100m)], Maintenant.AddHours(-25));
-        Assert.Null(registre.Lire(Reservation));
+        Assert.Equal([(1, 1L, "DOLIPRANE 1000 mg", 2), (2, 2L, "AMOXICILLINE 500 mg", 1)],
+            t.Lignes.Select(l => (l.Ligne, l.ProduitId, l.Nom, l.Quantite)).ToArray());   // dans l'ordre des lignes
     }
 
     [Fact]
@@ -330,7 +291,7 @@ public class RetraitQaribTests
     public async Task Un_produit_psychotrope_ou_sensible_dans_une_reservation_refuse_le_retrait_par_code(long produit)
     {
         var m = new Monde();
-        m.Central.Reponse = Central.Ok(new LigneRetraitCentrale(1, 1, 1, 250m), new LigneRetraitCentrale(2, produit, 1, 900m));
+        m.Central.Reponse = Central.Ok(new LigneRetraitCentrale(1, 1, 1), new LigneRetraitCentrale(2, produit, 1));
         var r = await m.Ouvrir().ExecuterAsync(CodeSaisi, Vendeuse);
         Assert.Equal((ResultatOuvertureRetrait.Psychotrope, OuvrirRetraitQarib.MessagePsychotrope, (RetraitOuvert?)null), (r.Statut, r.Message, r.Retrait));
         Assert.Empty(m.Journal.Entrees);
@@ -340,7 +301,7 @@ public class RetraitQaribTests
     public async Task Un_produit_absent_du_catalogue_refuse_le_retrait_par_code()
     {
         var m = new Monde();
-        m.Central.Reponse = Central.Ok(new LigneRetraitCentrale(1, 99, 1, 100m));
+        m.Central.Reponse = Central.Ok(new LigneRetraitCentrale(1, 99, 1));
         var r = await m.Ouvrir().ExecuterAsync(CodeSaisi, Vendeuse);
         Assert.Equal((ResultatOuvertureRetrait.ProduitInconnu, OuvrirRetraitQarib.MessageProduitInconnu), (r.Statut, r.Message));
     }
@@ -349,7 +310,7 @@ public class RetraitQaribTests
     public async Task Une_reponse_incomplete_du_central_est_une_erreur_et_non_un_retrait()
     {
         var m = new Monde();
-        m.Central.Reponse = new RetraitOuvertCentral("ok", "pas-un-guid", null, "Fatima", Maintenant.AddHours(1), [new(1, 1, 1, 250m)]);
+        m.Central.Reponse = new RetraitOuvertCentral("ok", "pas-un-guid", null, "Fatima", Maintenant.AddHours(1), [new(1, 1, 1)]);
         await Assert.ThrowsAsync<ServeurCentralException>(() => m.Ouvrir().ExecuterAsync(CodeSaisi, Vendeuse));
         m.Central.Reponse = new RetraitOuvertCentral("ok", Reservation, null, "Fatima", Maintenant.AddHours(1), []);
         await Assert.ThrowsAsync<ServeurCentralException>(() => m.Ouvrir().ExecuterAsync(CodeSaisi, Vendeuse));
@@ -359,7 +320,7 @@ public class RetraitQaribTests
     public async Task Un_prenom_douteux_n_est_pas_affiche()
     {
         var m = new Monde();
-        m.Central.Reponse = new RetraitOuvertCentral("ok", Reservation, null, "<script>", Maintenant.AddHours(1), [new(1, 1, 1, 250m)]);
+        m.Central.Reponse = new RetraitOuvertCentral("ok", Reservation, null, "<script>", Maintenant.AddHours(1), [new(1, 1, 1)]);
         var r = await m.Ouvrir().ExecuterAsync(CodeSaisi, Vendeuse);
         Assert.Null(r.Retrait!.Prenom);
     }

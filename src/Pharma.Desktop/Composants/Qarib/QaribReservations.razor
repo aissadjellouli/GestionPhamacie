@@ -6,7 +6,7 @@
 @using System.Globalization
 
 @* Tracodex Qarib › réservations à préparer et à retirer (ticket de préparation, 2026-12-05) : après la mise de côté (code 1 du jugement, code 2 d'un complément confirmé), le
-   pharmacien prépare le sachet et IMPRIME le ticket de préparation (« Tracodex Qarib · À retirer » : prénom, n° de dossier, fin du code, lignes et prix annoncés, date limite ;
+   pharmacien prépare le sachet et IMPRIME le ticket de préparation (« Tracodex Qarib · Mis de côté » : prénom, n° de dossier, fin du code, lignes sans prix, date limite ;
    aucune autre donnée de santé) sur l'imprimante de tickets du poste. Si le patient ne vient pas, il ANNULE la réservation sans encaissement (confirmation demandée) : le sachet est
    défait, le code invalidé, le patient prévenu dans Qarib ; elle compte parmi ses réservations non retirées (rappel au 3e, suspension des réservations au 5e en 30 jours, réglages
    du central). Droit « patients.retirer ». Le code complet n'existe pas au poste : seule sa fin (4 caractères) est lue au serveur central. Saisie gardée : un refus ne vide rien. *@
@@ -136,7 +136,7 @@ else
         try
         {
             var ticket = new TicketPreparationQarib(Session.NomPharmacie ?? Poste.Pharmacie ?? "Pharmacie", r.Prenom, TicketPreparationQarib.NumeroCourt(r.DossierId), r.CodeFin,
-                r.ExpireLe.ToLocalTime().DateTime, r.Lignes.Select(l => new LigneTicketPreparationQarib(l.Nom, l.Quantite, l.Prix)).ToList());
+                r.ExpireLe.ToLocalTime().DateTime, r.Lignes.Select(l => new LigneTicketPreparationQarib(l.Nom, l.Quantite)).ToList());
             var e = await Tickets.ImprimerPreparationAsync(ticket);
             if (e is not null) erreurAction = e; else message = $"Ticket de préparation envoyé à l’imprimante pour {r.Prenom} (dossier {RegleQaribPoste.NumeroCourt(r.DossierId)}).";
         }

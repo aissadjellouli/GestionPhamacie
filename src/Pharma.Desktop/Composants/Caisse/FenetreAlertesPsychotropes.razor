@@ -1,27 +1,41 @@
 @inject ApiClient Api
 
 @* Registre des psychotropes renforcé (lot 8) : avertissement avant l'encaissement d'un produit sous registre. « Forcer » demande un
-   motif ; une règle qui exige un valideur ouvre « Faire autoriser » (code comptoir d'un ayant droit). Aucun nom de patient affiché. *@
+   motif ; une règle qui exige un valideur ouvre « Faire autoriser » (code comptoir d'un ayant droit). Aucun nom de patient affiché.
+   Script 250 : produit « à risque avéré » (arrêté du 11/08/2021) : exemplaires blanc et jaune de l'ordonnance confirmés (décret 19-379,
+   art. 26), sort des exemplaires rappelé ; quantité selon le mois de présentation (art. 27) : alerte qui exige un valideur. *@
 <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-alertes-psy">
-    <section class="panneau" style="width: min(760px, 96vw); display: flex; flex-direction: column; gap: 10px">
-        <h2 id="t-alertes-psy" style="margin: 0">Alerte du registre des psychotropes</h2>
-        <ul style="margin: 0; padding-left: 18px">
-            @foreach (var a in Controle.Alertes)
-            {
-                <li><strong>@a.Libelle</strong> : @a.Message @if (a.ExigeValideur) { <span class="pastille urgent">valideur exigé</span> }</li>
-            }
-        </ul>
-        @if (Controle.Repertoire is { } rep) { <p class="detail" style="margin: 0">@rep</p> }
-        @* Avis non bloquants (2026-11-16) : ex. wilaya du prescripteur à renseigner *@
-        @foreach (var avis in Controle.Avis ?? []) { <p class="detail" style="margin: 0">@avis</p> }
-        <div class="champ">
-            <label for="psy-motif">Motif du forçage (obligatoire, gardé avec votre nom@(Controle.Alertes.Any(a => a.ExigeValideur) ? " et celui du valideur" : ""))</label>
-            <input id="psy-motif" type="text" maxlength="500" @bind="motif" @bind:event="oninput" />
-        </div>
+    <section class="panneau fenetre-alertes-psy">
+        <h2 id="t-alertes-psy">@(Controle.Alertes.Count > 0 ? "Alerte du registre des psychotropes" : "Psychotrope à risque avéré")</h2>
+        @if (Controle.Alertes.Count > 0)
+        {
+            <ul>
+                @foreach (var a in Controle.Alertes)
+                {
+                    <li><strong>@a.Libelle</strong> : @a.Message @if (a.ExigeValideur) { <span class="pastille urgent">valideur exigé</span> }</li>
+                }
+            </ul>
+        }
+        @if (Controle.Repertoire is { } rep) { <p class="detail">@rep</p> }
+        @* Avis non bloquants (2026-11-16) : ex. wilaya du prescripteur à renseigner ; mois de présentation (art. 27) *@
+        @foreach (var avis in Controle.Avis ?? []) { <p class="detail">@avis</p> }
+        @if (RisqueAvere)
+        {
+            <p><strong>À risque avéré :</strong> @string.Join(", ", Controle.RisqueAvere!)</p>
+            <p class="rappel-exemplaires">@Controle.RappelExemplaires</p>
+            <label class="case"><input type="checkbox" data-champ="exemplaires_psychotrope" @bind="exemplaires" /> Exemplaires blanc et jaune de l’ordonnance présentés</label>
+        }
+        @if (Controle.Alertes.Count > 0)
+        {
+            <div class="champ">
+                <label for="psy-motif">Motif du forçage (obligatoire, gardé avec votre nom@(Controle.Alertes.Any(a => a.ExigeValideur) ? " et celui du valideur" : ""))</label>
+                <input id="psy-motif" type="text" maxlength="500" @bind="motif" @bind:event="oninput" />
+            </div>
+        }
         @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
-        <div class="actions" style="display: flex; gap: 8px; justify-content: flex-end">
+        <div class="registre-legal-boutons">
             <button type="button" class="btn" disabled="@enCours" @onclick="OnAbandon">Abandonner la délivrance</button>
-            <button type="button" class="btn btn-principal" disabled="@(enCours || (motif?.Trim().Length ?? 0) < 5)" @onclick="ForcerAsync">@(enCours ? "Enregistrement…" : "Forcer et encaisser")</button>
+            <button type="button" class="btn btn-principal" disabled="@(enCours || !Pret)" @onclick="ValiderAsync">@(enCours ? "Enregistrement…" : Controle.Alertes.Count > 0 ? "Forcer et encaisser" : "Confirmer et encaisser")</button>
         </div>
     </section>
 </div>
@@ -33,13 +47,30 @@
     [Parameter] public EventCallback OnForce { get; set; }
 
     private string? motif, erreur;
-    private bool enCours;
+    private bool enCours, exemplaires, forcees;
 
-    private async Task ForcerAsync()
+    private bool RisqueAvere => Controle.RisqueAvere is { Count: > 0 };
+    private bool Pret => (Controle.Alertes.Count == 0 || forcees || (motif?.Trim().Length ?? 0) >= 5) && (!RisqueAvere || exemplaires);
+
+    private async Task ValiderAsync()
     {
         (enCours, erreur) = (true, null);
-        erreur = await Api.ForcerAlertesPsychotropesAsync(Delivrance, motif!.Trim());
-        enCours = false;
-        if (erreur is null) await OnForce.InvokeAsync();
+        try
+        {
+            // Forçage gardé une fois : s'il passe et que l'attestation échoue, un second clic ne le refait pas
+            if (Controle.Alertes.Count > 0 && !forcees)
+            {
+                erreur = await Api.ForcerAlertesPsychotropesAsync(Delivrance, motif!.Trim());
+                if (erreur is not null) return;
+                forcees = true;
+            }
+            if (RisqueAvere)
+            {
+                erreur = await Api.AttesterExemplairesPsychotropeAsync(Delivrance);
+                if (erreur is not null) return;
+            }
+            await OnForce.InvokeAsync();
+        }
+        finally { enCours = false; }
     }
 }

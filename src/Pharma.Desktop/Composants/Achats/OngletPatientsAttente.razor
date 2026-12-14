@@ -13,7 +13,7 @@
         @if (erreur is not null) { <div class="erreur" role="alert" style="margin: 0">@erreur</div> }
         else if (message is not null) { <div class="succes" role="status" style="margin: 0">@message</div> }
         @* Patient : propositions pendant la frappe (ChoixPatient, 2026-11-18), choix affiché avec « Changer » *@
-        <ChoixPatient Id="pa-patient" Libelle="Patient" Requis="true" data-champ="patient" ComplementAucun=" : créez sa fiche (Patients) d’abord"
+        <ChoixPatient Id="pa-patient" Contexte="attente" Libelle="Patient" Requis="true" data-champ="patient" ComplementAucun=" : créez sa fiche (Patients) d’abord"
                       Choix="@(patient is null ? null : ChoixPatient.Nom(patient))" OnChoisi="ChoisirPatientAsync" OnEfface="EffacerPatient" />
         @if (patientId != 0 && consentement is not null)
         {

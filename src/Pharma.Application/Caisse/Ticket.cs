@@ -52,7 +52,7 @@ public sealed record TicketVente(
     string? Pharmacie, string? Adresse, string? Telephone, string? Nif, IReadOnlyList<string>? Retours = null, decimal DonPartiel = 0,
     decimal EcartChifa = 0, string? Client = null, decimal MajorationChifa = 0, decimal PayeParAvoir = 0,
     IReadOnlyList<string>? Garde = null, decimal FaeChifa = 0, string? MajorationLibelle = null, Vitrine.QrTicketVitrine? Qr = null,
-    IReadOnlyList<Pharma.Domain.Ventes.LigneListeChifa>? ListeChifa = null)
+    IReadOnlyList<Pharma.Domain.Ventes.LigneListeChifa>? ListeChifa = null, decimal DroitTimbre = 0, string Langue = "fr")
 {
     /// <summary>
     /// Vignettes à coller (lot A, 2026-12-01) : vente CNAS ou CASNOS, boîtes des lignes produit à part organisme (une prestation, TauxTva
@@ -85,7 +85,7 @@ public interface IRecusCredit
 /// Reçu de règlement de crédit en PDF (2026-11-15), comme le ticket de vente : montré à l'écran quand l'imprimante de tickets du poste
 /// enregistre un fichier. Même contenu que le reçu imprimé : montant, mode, reste dû, sans le nom du patient.
 /// </summary>
-public sealed class ImprimerRecuCredit(IRecusCredit recus, IDocumentsTicket documents, IPharmacie pharmacie)
+public sealed class ImprimerRecuCredit(IRecusCredit recus, IDocumentsTicket documents, IPharmacie pharmacie, ILangueTicket? langue = null)
 {
     public static TicketVente Contenu(RecuCreditEnregistre r) => new(r.Numero, r.Date, r.Employe ?? "", r.Poste, "validee", null, null,
         [new LigneTicket($"Encaissement de dette (reste dû {r.ResteDu.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"))} DA)", 1, r.Montant, r.Montant, 0)],
@@ -96,9 +96,20 @@ public sealed class ImprimerRecuCredit(IRecusCredit recus, IDocumentsTicket docu
     {
         if (await recus.LireAsync(numero.Trim(), ct) is not { } r) return null;
         var p = await pharmacie.LireAsync(ct);
-        var t = Contenu(r) with { Pharmacie = p.Nom, Adresse = p.Adresse, Telephone = p.Telephone, Nif = p.Nif };
+        var t = Contenu(r) with { Pharmacie = p.Nom, Adresse = p.Adresse, Telephone = p.Telephone, Nif = p.Nif,
+            Langue = langue is null ? "fr" : await langue.LireAsync(ct) };
         return (documents.Ticket(t, null, Pharma.Domain.Caisse.FormatTicket.Borner(largeurMm)), $"recu_{r.Numero}.pdf");
     }
+}
+
+/// <summary>
+/// Langue du ticket (lot « petits correctifs », 2026-12-13) : « fr » par défaut ; « ar » seulement si l'ÉDITEUR l'a réglée au serveur central
+/// (élément descendant reglage_central, clé « reglage_editeur », champ « langue_ticket »). Le titulaire ne la change pas. Absente, illisible
+/// ou autre valeur : « fr ».
+/// </summary>
+public interface ILangueTicket
+{
+    Task<string> LireAsync(CancellationToken ct = default);
 }
 
 public interface ITicketLecture
@@ -113,7 +124,7 @@ public interface ITicketLecture
 /// central au moment du ticket ; rien lu aujourd'hui (central injoignable, synchronisation non activée) : aucune ligne. QR de Qarib : voir ci-dessous.
 /// </summary>
 public sealed class ObtenirTicket(ITicketLecture tickets, IPharmacie pharmacie, Gardes.MemoireGardes? gardes = null, IHorloge? horloge = null,
-    Vitrine.IDiffusionVitrineDepot? diffusion = null, Chifa.IProduitsControleChifa? produitsChifa = null)
+    Vitrine.IDiffusionVitrineDepot? diffusion = null, Chifa.IProduitsControleChifa? produitsChifa = null, ILangueTicket? langue = null)
 {
     public async Task<TicketVente> ExecuterAsync(long venteId, CancellationToken ct = default)
     {
@@ -125,7 +136,10 @@ public sealed class ObtenirTicket(ITicketLecture tickets, IPharmacie pharmacie, 
         // active, l'interrupteur de l'éditeur ouvert et l'officine publiée (sinon rien n'est imprimé)
         var qr = diffusion is null ? null : Vitrine.RegleDiffusionVitrine.QrTicket(await diffusion.LireAsync(ct));
         var liste = await ListeChifaAsync(t, ct);
-        return t with { Pharmacie = p.Nom, Adresse = p.Adresse, Telephone = p.Telephone, Nif = p.Nif, Garde = garde.Count == 0 ? null : garde, Qr = qr, ListeChifa = liste };
+        // Langue du ticket : réglage de l'éditeur descendu du central (jamais un appel au central au moment du ticket)
+        var langueTicket = langue is null ? "fr" : await langue.LireAsync(ct);
+        return t with { Pharmacie = p.Nom, Adresse = p.Adresse, Telephone = p.Telephone, Nif = p.Nif, Garde = garde.Count == 0 ? null : garde, Qr = qr, ListeChifa = liste,
+            Langue = langueTicket };
     }
 
     /// <summary>

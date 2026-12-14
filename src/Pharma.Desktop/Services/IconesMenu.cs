@@ -67,11 +67,11 @@ public static class IconesMenu
         [""] = Cloche, ["stock"] = Cartons, ["inventaire"] = Inventaire, ["stock/registre"] = Registre, ["stock/etiquettes"] = Etiquette,
         ["tracabilite"] = Loupe, ["reseau"] = Reseau, ["achats"] = Camion, ["echanges"] = Synchro,
         ["factures"] = Document, ["tresorerie"] = Billets, ["dettes"] = Balance, ["financements"] = Banque, ["chifa"] = Carte, ["bordereaux-chifa"] = Liasse,
-        ["patients"] = Patient, ["patients/droits-chifa"] = Horloge, ["patients/attente"] = Sablier, ["patients/instances"] = Horloge, ["patients/restes-ordonnance"] = Liste, ["patients/gardes"] = Lune, ["patients/qarib"] = Ordonnance,
+        ["patients"] = Patient, ["patients/droits-chifa"] = Horloge, ["patients/attente"] = Sablier, ["patients/instances"] = Horloge, ["patients/restes-ordonnance"] = Liste, ["patients/gardes"] = Lune, ["patients/qarib"] = Ordonnance, ["patients/droits-personnes"] = Cadenas,
         ["rapports"] = Barres, ["pilotage-financier"] = Courbe, ["pilotage-qarib"] = Telephone, ["surveillance"] = Bouclier,
         // Thèmes et écrans des Réglages (NavAdmin)
         ["theme:Équipe"] = Equipe, ["theme:Caisse et contrôle"] = Bouclier, ["theme:Fiscal"] = Document, ["theme:Stock et alertes"] = Cartons,
-        ["theme:Produits"] = Gelule, ["theme:Chifa"] = Carte, ["theme:Matériel et sauvegardes"] = Serveur, ["theme:Pharmacie et offre"] = Officine,
+        ["theme:Produits"] = Gelule, ["theme:Chifa"] = Carte, ["theme:Matériel et sauvegardes"] = Serveur, ["theme:Pharmacie et offre"] = Officine, ["theme:Protection des données"] = Cadenas,
         ["theme:Reprise de données"] = Import,
         // Accueil des Réglages (simplification S1, 2026-12-08) : « Tous les réglages » (grille) et retour vers lui depuis un écran
         ["admin"] = Reglages, ["admin:retour"] = Retour,
@@ -80,7 +80,7 @@ public static class IconesMenu
         ["admin/emplacements"] = Repere, ["admin/reglage-tracabilite"] = Loupe, ["admin/psychotropes"] = Registre, ["admin/prestations"] = Pouls,
         ["admin/indications"] = Gelule, ["admin/contenances"] = Cartons, ["admin/nomenclature"] = Liste, ["admin/serialisation"] = DataMatrix,
         ["admin/centres-payeurs"] = Carte, ["admin/conflits-facture-chifa"] = Doublon, ["admin/nomenclature-cnas"] = Liste, ["admin/historique-chifa"] = Import,
-        ["admin/imprimantes"] = Imprimante, ["admin/sauvegardes"] = Base, ["admin/second-serveur"] = Serveur, ["admin/materiel"] = Outil,
+        ["admin/imprimantes"] = Imprimante, ["admin/sauvegardes"] = Base, ["admin/second-serveur"] = Serveur, ["admin/securite-base"] = Cadenas, ["admin/protection-donnees"] = Cadenas, ["admin/materiel"] = Outil,
         ["admin/synchronisation"] = Synchro, ["admin/pharmacie"] = Officine, ["admin/postes"] = Ecran, ["admin/reseau"] = Reseau, ["admin/vitrine"] = Vitrine,
         ["admin/qarib"] = Ordonnance, ["admin/offre"] = Cadeau, ["admin/reprise"] = Import, ["admin/doublons-import"] = Doublon, ["admin/profils-reprise"] = Reglages,
         // Achats (un seul écran : ses groupes) et accueil (ses rubriques)

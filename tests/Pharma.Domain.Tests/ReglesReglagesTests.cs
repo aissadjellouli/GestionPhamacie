@@ -13,16 +13,17 @@ public class ReglesReglagesTests
     // ---- parametre_fiscal -------------------------------------------------------------
 
     [Theory]
-    [InlineData(6)]
     [InlineData(10)]
+    [InlineData(11)]
     [InlineData(30)]
     public void Fiscal_conservation_valide(int annees) => RegleFiscale.VerifierConservation(annees);
 
     [Theory]
-    [InlineData(5)]
+    [InlineData(9)]
+    [InlineData(6)]
     [InlineData(31)]
     [InlineData(0)]
-    public void Fiscal_conservation_invalide(int annees) => Assert.Contains("6 à 30", Message(() => RegleFiscale.VerifierConservation(annees)));
+    public void Fiscal_conservation_invalide(int annees) => Assert.Contains("10 à 30", Message(() => RegleFiscale.VerifierConservation(annees)));
 
     [Fact]
     public void Fiscal_format_et_separateur()

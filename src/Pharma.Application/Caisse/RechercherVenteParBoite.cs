@@ -9,7 +9,9 @@ namespace Pharma.Application.Caisse;
 /// Ventes trouvées en scannant la boîte rapportée. Exacte : la boîte (étiquette interne ou n° de série) a été rattachée
 /// à sa vente à l'encaissement ; sinon, ventes de la période qui contiennent ce produit (et ce lot s'il est connu).
 /// </summary>
-public sealed record VentesParBoite(bool Exacte, string Produit, string? Lot, string? Note, IReadOnlyList<VenteAnnulable> Ventes);
+/// <remarks>DonneesNonLues (2026-12-14) : Data Matrix lu en partie seulement ; alerte non bloquante, le lot non lu n'est jamais déduit.</remarks>
+public sealed record VentesParBoite(bool Exacte, string Produit, string? Lot, string? Note, IReadOnlyList<VenteAnnulable> Ventes,
+    bool DonneesNonLues = false);
 
 public interface IVentesParBoite
 {
@@ -38,6 +40,17 @@ public sealed class RechercherVenteParBoite(IMobile codes, IVentesParBoite vente
     {
         var brut = code?.Trim() ?? "";
         if (brut.Length == 0) throw new RegleMetierException("Scannez la boîte rapportée (ou tapez son code-barres).", "code_boite");
+        // Data Matrix lu en partie seulement (2026-12-14) : l'alerte accompagne le résultat, ou le refus
+        var nonLues = Gs1DataMatrix.DonneesNonLuesDans(brut);
+        try { return await RechercherAsync(brut, jours, patientId, numeroLot, ct) with { DonneesNonLues = nonLues }; }
+        catch (RegleMetierException ex) when (nonLues)
+        {
+            throw new RegleMetierException(Gs1DataMatrix.AvecAlerte(ex.Message, true), ex.Champ);
+        }
+    }
+
+    private async Task<VentesParBoite> RechercherAsync(string brut, int? jours, long? patientId, string? numeroLot, CancellationToken ct)
+    {
         var periode = Math.Clamp(jours ?? JoursParDefaut, 1, 365);
 
         string? lotSaisi = string.IsNullOrWhiteSpace(numeroLot) ? null : RegleLot.Normaliser(numeroLot);

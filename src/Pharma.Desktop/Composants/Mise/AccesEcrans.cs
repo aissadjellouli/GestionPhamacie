@@ -21,6 +21,8 @@ public static class AccesEcrans
         ("patients/qarib", ["patients.consulter", "patients.completer", "patients.activer"]),
         // Historique des achats d'un patient (script 219) : droit propre « patients.historique », ouvert depuis la fiche du patient
         ("patients/historique", ["patients.historique"]),
+        // Droits des patients (script 243) : droit propre « patients.droits_personnes » (avant la règle générale du domaine)
+        ("patients/droits-personnes", ["patients.droits_personnes"]),
         ("patients", ["caisse.vendre"]),
         .. NavAdmin.Accessibles.Select(a => (a.Lien, new[] { a.Permission }))
     ];

@@ -398,9 +398,22 @@ public sealed class ModifierMedecin(IMedecins medecins, Commun.IJournal journal)
 }
 
 /// <summary>Création d'un médecin prescripteur à la caisse : nom obligatoire, spécialité et coordonnées facultatives.</summary>
-public sealed class CreerMedecin(IMedecins medecins)
+public sealed class CreerMedecin(IMedecins medecins, Commun.IJournal? journal = null)
 {
-    public Task<long> ExecuterAsync(SaisieMedecin saisie, CancellationToken ct = default) => medecins.CreerAsync(saisie.Verifier(), ct);
+    public Task<long> ExecuterAsync(SaisieMedecin saisie, CancellationToken ct = default) => ExecuterAsync(saisie, null, ct);
+
+    /// <summary>
+    /// Carnet des opérations (script 253, E11) : la création est inscrite (« medecin_cree » : identifiant et wilaya ; le nom reste dans la fiche).
+    /// </summary>
+    public async Task<long> ExecuterAsync(SaisieMedecin saisie, long? utilisateurId, CancellationToken ct = default)
+    {
+        var verifiee = saisie.Verifier();
+        var id = await medecins.CreerAsync(verifiee, ct);
+        if (journal is not null && utilisateurId is { } u)
+            await journal.EcrireAsync(u, Commun.ActionsCarnet.MedecinCree, "medecin", id, new Dictionary<string, object?> { ["wilaya"] = verifiee.Wilaya },
+                Pharma.Domain.Securite.Permissions.CaisseVendre, ct);
+        return id;
+    }
 }
 
 public sealed class ListerOrganismes(IOrganismes organismes)

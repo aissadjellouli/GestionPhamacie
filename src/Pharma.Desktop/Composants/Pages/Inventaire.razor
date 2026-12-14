@@ -174,6 +174,20 @@
                 <div class="entete-panneau entete-comptage">
                     <h2 id="t-comptage">Comptage du rayon @inventaire.Rayon</h2>
                     <span class="pastille @(comptes == inventaire.Lignes.Count ? "ok" : "attention")">@comptes / @inventaire.Lignes.Count lot(s) compté(s)</span>
+                    @* Décision du titulaire du 2026-12-12 : la question « les aviez-vous comptées ? » est posée à l'employé qui a compté le lot ;
+                       les autres voient qui doit répondre ; le titulaire peut répondre à sa place *@
+                    @if (QuestionsDesCollegues is { Count: > 0 } qc)
+                    {
+                        <span class="pastille attention" data-champ="questions_collegues" title="Boîtes vendues ou entrées pendant le comptage : la question est posée à l’employé qui a compté le lot">@qc.Count question(s) : réponse attendue de
+                            @foreach (var (a, i) in qc.SelectMany(x => x.Attendus ?? []).DistinctBy(a => a.Id).Select((a, i) => (a, i)))
+                            {
+                                @(i > 0 ? ", " : "")<LienContact Type="employe" Id="a.Id" Nom="@a.Nom" />
+                            }</span>
+                        @if (!repondreALaPlace && qc.Any(x => x.PeutRepondre))
+                        {
+                            <button type="button" class="btn" data-champ="repondre_a_la_place" @onclick="() => repondreALaPlace = true">Répondre à leur place</button>
+                        }
+                    }
                     <div class="actions">
                         <button type="button" class="btn btn-principal" disabled="@(enCours || comptes < inventaire.Lignes.Count)" @onclick="TerminerAsync"
                                 title="@(comptes < inventaire.Lignes.Count ? "Comptez d’abord tous les lots" : null)">Terminer l’inventaire</button>
@@ -200,7 +214,12 @@
                         @if (fLigneTexte.Trim() != "" || fLigneEtat != "") { <button type="button" class="btn" @onclick="() => (fLigneTexte, fLigneEtat, pageLignes) = (string.Empty, string.Empty, 1)">Tout afficher</button> }
                     </div>
                 </div>
-                @if (infoScan is not null) { <p class="detail" role="status" style="margin: 0">@infoScan</p> }
+                @if (infoScan is not null || alerteScan is not null)
+                {
+                    @* Data Matrix lu en partie seulement (2026-12-14) : même alerte qu'à la réception, non bloquante (la boîte est comptée) *@
+                    <p class="detail" role="status" style="margin: 0">@infoScan
+                        @if (alerteScan is not null) { @(infoScan is null ? "" : " ")<strong class="texte-attention" data-champ="donnees_non_lues">@alerteScan</strong> }</p>
+                }
                 <div class="tableau-cadre" data-hauteur-min="180">
                     <table class="tableau" style="min-width: 760px">
                         <thead><tr><th scope="col">Produit</th><th scope="col">Où chercher</th><th scope="col">Péremption</th><th scope="col">Vos boîtes comptées</th></tr></thead>
@@ -463,6 +482,12 @@
         <section class="panneau fenetre-aide-rayon" data-champ="questions_comptage" data-mouvement="@q.Id">
             <h2 id="t-question-comptage">@q.Produit · lot @q.NumeroLot</h2>
             <p id="d-question-comptage" class="sans-marge">@q.Question</p>
+            @if (!q.PourMoi && q.Attendus is { Count: > 0 } de)
+            {
+                <p class="note sans-marge" data-champ="a_la_place">Vous répondez à la place de
+                    @foreach (var (a, i) in de.Select((a, i) => (a, i))) { @(i > 0 ? ", " : "")<LienContact Type="employe" Id="a.Id" Nom="@a.Nom" /> }
+                    (noté au journal).</p>
+            }
             @if (QuestionsEnAttente.Count > 1) { <p class="note sans-marge">@QuestionsEnAttente.Count questions en attente.</p> }
             @if (reponseEnPartie)
             {
@@ -513,8 +538,16 @@
     private string? confirmationTerminer;
     /// <summary>Questions « les aviez-vous comptées ? » de l'inventaire ouvert (script 234), relues après chaque comptage, scan et clôture.</summary>
     private List<QuestionComptageDto> questions = [];
-    private List<QuestionComptageDto> QuestionsEnAttente => questions.Where(x => x.Reponse is null).ToList();
+    /// <summary>Questions en attente posées à l'employé connecté (il a compté la ligne), ou choisies par le titulaire pour répondre à la place
+    /// d'un collègue (décision du titulaire du 2026-12-12).</summary>
+    private List<QuestionComptageDto> QuestionsEnAttente => questions.Where(x => x.Reponse is null && (x.PourMoi || (repondreALaPlace && x.PeutRepondre))).ToList();
+    /// <summary>Questions en attente d'un collègue : « réponse attendue de … ».</summary>
+    private List<QuestionComptageDto> QuestionsDesCollegues => questions.Where(x => x.Reponse is null && !x.PourMoi).ToList();
     private QuestionComptageDto? QuestionCourante => inventaire?.Statut == "en_cours" ? QuestionsEnAttente.FirstOrDefault() : null;
+    /// <summary>Le titulaire a choisi de répondre à la place des collègues.</summary>
+    private bool repondreALaPlace;
+    /// <summary>Lots déjà ouverts sur ce poste pendant cet inventaire (une seule ouverture notée par lot).</summary>
+    private readonly HashSet<long> lignesOuvertes = [];
     private bool reponseEnPartie;
     /// <summary>Nombre saisi pour « en partie », gardé après un refus.</summary>
     private int? comptageEnPartie;
@@ -535,6 +568,8 @@
     private BilanInventaireDto? bilan;
     private List<LotAEtiqueterDto> aEtiqueter = [];
     private string? rayonChoisi, scan, infoScan, erreur, message;
+    /// <summary>Alerte « données en plus non lues » du dernier Data Matrix scanné (2026-12-14), remplacée au scan suivant.</summary>
+    private string? alerteScan;
     /// <summary>Seuils fixés par le serveur central (table parametre_inventaire imposée).</summary>
     private bool Fixe => Api.ReglageCentral("parametre_inventaire").Impose;
     private int seuilBoites;
@@ -557,6 +592,9 @@
 
     /// <summary>Depuis l'alerte « ancien lot délaissé » : inventaire de ce produit (tous ses lots), lancé par le titulaire.</summary>
     [SupplyParameterFromQuery(Name = "produit")] public long? Produit { get; set; }
+
+    /// <summary>Script 250 : comptage des psychotropes (trimestriel) commencé dans Registre › Obligations, ouvert à l'arrivée.</summary>
+    [SupplyParameterFromQuery(Name = "ouvrir")] public long? Ouvrir { get; set; }
 
     // ---- Listes paginées et filtrées (règle des listes) ; « ← Retour » retrouve filtres et pages ----
     // Écarts à valider, feuille de comptage et résultat : à l'écran (listes complètes) ; historique : par le serveur
@@ -613,6 +651,7 @@
             (pageHistorique, tailleHistorique) = (h.Entier("page_h") ?? 1, h.Entier("taille_h") ?? tailleHistorique);
         }
         await ChargerAsync();
+        if (Ouvrir is > 0) await Executer(() => OuvrirAsync(Ouvrir.Value));
         if (Produit is > 0 && EstTitulaire)
             await Executer(async () =>
             {
@@ -662,8 +701,16 @@
     /// </summary>
     private async Task OuvrirLigneAsync(LigneInventaireDto l)
     {
-        if (equipe?.Parametres.Comptage != "un_seul" || l.TenuPar is not null || inventaire is null || !Offre.Inclus("B")) return;
-        if (await Api.OuvrirProduitInventaireAsync(inventaire.Id, l.Id) is { } err) { erreur = err; await OuvrirAsync(inventaire.Id); }
+        if (inventaire is null || l.TenuPar is not null) return;
+        if (equipe?.Parametres.Comptage == "un_seul" && Offre.Inclus("B"))
+        {
+            // Réservation et ouverture notée (script 238) par la même route
+            if (await Api.OuvrirProduitInventaireAsync(inventaire.Id, l.Id) is { } err) { erreur = err; await OuvrirAsync(inventaire.Id); }
+            else lignesOuvertes.Add(l.Id);
+            return;
+        }
+        // Saisie à la main : les ventes du lot sont notées dès l'ouverture (script 238), une fois par lot ; un refus n'empêche pas la saisie
+        if (lignesOuvertes.Add(l.Id)) await Api.NoterOuvertureInventaireAsync(inventaire.Id, l.Id);
     }
 
     private async Task RepartirDeZeroAsync() => await Executer(async () =>
@@ -799,6 +846,8 @@
         scan = null;
         var (r, err) = await Api.ScannerInventaireAsync(inventaire!.Id, code);
         infoScan = err ?? $"{r!.Produit} · lot {r.NumeroLot} : {r.Compte} boîte(s) comptée(s).";
+        // Refus : le serveur a déjà ajouté l'alerte au message ; boîte comptée : alerte à côté du compte
+        alerteScan = err is null && r!.DonneesNonLues ? LectureDataMatrix.AlerteDonneesNonLues : null;
         if (err is null) await OuvrirAsync(inventaire.Id);
     }
 

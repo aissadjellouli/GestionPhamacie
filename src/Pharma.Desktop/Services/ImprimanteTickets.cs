@@ -214,14 +214,11 @@ public sealed class ImprimanteTickets(ReglagesPoste reglages)
         P($"Dossier n° {t.Dossier}");
         P(t.CodeMasque, gras: true);
         Separateur();
-        foreach (var l in t.Lignes)
-        {
-            P(l.Produit, gras: true);
-            P($"  {l.Quantite} × {TicketPreparationQarib.Da(l.Prix)} = {TicketPreparationQarib.Da(l.Montant)}");
-        }
+        // Aucun prix ni total (décision du titulaire du 2026-12-13) : produit et quantité seulement
+        foreach (var l in t.Lignes) P($"{l.Quantite} × {l.Produit}", gras: true);
         Separateur();
-        P($"Total annoncé : {TicketPreparationQarib.Da(t.Total)}", gras: true);
         P(t.Limite, gras: true);
+        P(TicketPreparationQarib.MentionSansEngagement);
         return doc;
     }
 
@@ -233,6 +230,12 @@ public sealed class ImprimanteTickets(ReglagesPoste reglages)
             PageWidth = largeur, ColumnWidth = largeur, PagePadding = new Thickness(6, 4, 6, 4),
             FontFamily = new FontFamily("Arial"), FontSize = LargeurMm < 70 ? 9 : 10.5
         };
+        // Langue du ticket (réglage de l'éditeur, 2026-12-13) : en arabe, libellés traduits et document de droite à gauche (WPF met en
+        // forme les lettres arabes et inverse les colonnes) ; noms des produits et coordonnées inchangés. [À VÉRIFIER sur imprimante réelle]
+        var langue = t.Langue;
+        string L(string cle) => LibellesTicket.Texte(langue, cle);
+        string Da(decimal montant) => LibellesTicket.Montant(langue, montant);
+        if (LibellesTicket.EstArabe(langue)) doc.FlowDirection = FlowDirection.RightToLeft;
         Paragraph P(string texte, bool gras = false, TextAlignment alignement = TextAlignment.Left, double? taille = null)
         {
             var p = new Paragraph(new Run(texte)) { Margin = new Thickness(0, 0, 0, 1), TextAlignment = alignement };
@@ -259,51 +262,53 @@ public sealed class ImprimanteTickets(ReglagesPoste reglages)
 
         P(t.Pharmacie ?? "Pharmacie", gras: true, TextAlignment.Center, doc.FontSize + 2);
         if (t.Adresse is { Length: > 0 } a) P(a, alignement: TextAlignment.Center);
-        if (t.Telephone is { Length: > 0 } tel) P($"Tél. {tel}", alignement: TextAlignment.Center);
+        if (t.Telephone is { Length: > 0 } tel) P($"{L("tel")} {tel}", alignement: TextAlignment.Center);
         if (t.Nif is { Length: > 0 } nif) P($"NIF {nif}", alignement: TextAlignment.Center);
         Separateur();
         // Reçu d'un encaissement de dette (numéro RC-…) : titre propre (2026-11-15)
-        P(t.Numero.StartsWith("RC-", StringComparison.Ordinal) ? $"Reçu d’encaissement de dette {t.Numero}" : $"Ticket {t.Numero}", gras: true);
+        P(LibellesTicket.Titre(langue, t.Numero), gras: true);
         P($"{t.Date.ToLocalTime().ToString("dd/MM/yyyy HH:mm", Fr)} · {t.Vendeur}{(t.Poste is null ? "" : $" · {t.Poste}")}");
-        if (t.Client is { Length: > 0 } client) P($"Client : {client}");
-        if (t.Statut == "annulee") P("VENTE ANNULÉE", gras: true, TextAlignment.Center);
+        if (t.Client is { Length: > 0 } client) P($"{L("client")} : {client}");
+        if (t.Statut == "annulee") P(L("annulee_maj"), gras: true, TextAlignment.Center);
         Separateur();
         foreach (var l in t.Lignes)
         {
             P(l.Designation, gras: true);   // prestation : avec son taux de TVA (script 105)
             Montant($"  {l.Quantite} × {Da(l.PrixUnitaire)}", l.Montant);
             // Remise par produit (ou don partiel sur un médicament) : pourcentage et montant sous la ligne
-            if (l.Reduction > 0) Montant($"  {(l.DonPartiel ? "Don" : "Remise")} {l.PctReduction:0} %", -l.Reduction);
+            if (l.Reduction > 0) Montant($"  {L(l.DonPartiel ? "don" : "remise")} {l.PctReduction:0} %", -l.Reduction);
         }
         Separateur();
         // Médicaments et autres produits (parapharmacie…), SHP compris dans les prix
         var autres = t.Lignes.Where(l => !l.Medicament).Sum(l => l.Montant);
         if (autres > 0)
         {
-            Montant("T. médicaments", t.Lignes.Where(l => l.Medicament).Sum(l => l.Montant));
-            Montant("T. autres produits", autres);
+            Montant(L("t_medicaments"), t.Lignes.Where(l => l.Medicament).Sum(l => l.Montant));
+            Montant(L("t_autres"), autres);
         }
         var shp = t.Lignes.Sum(l => l.Shp * l.Quantite);
-        if (shp > 0) Montant("dont SHP", shp);
+        if (shp > 0) Montant(L("dont_shp"), shp);
         // Montant initial, remises (produits) et don partiel (médicaments), puis le net
-        if (t.Remise > 0 || t.DonPartiel > 0 || t.PartOrganisme > 0) Montant(t.Remise > 0 || t.DonPartiel > 0 ? "Montant initial" : "Total", t.MontantBrut);
-        if (t.Remise > 0) Montant("Remises", -t.Remise);
-        if (t.DonPartiel > 0) Montant("Don partiel", -t.DonPartiel);
+        if (t.Remise > 0 || t.DonPartiel > 0 || t.PartOrganisme > 0) Montant(t.Remise > 0 || t.DonPartiel > 0 ? L("montant_initial") : L("total"), t.MontantBrut);
+        if (t.Remise > 0) Montant(L("remises"), -t.Remise);
+        if (t.DonPartiel > 0) Montant(L("don_partiel"), -t.DonPartiel);
         if (t.PartOrganisme > 0)
-            Montant($"Part {t.Organisme ?? "organisme"}{(t.TauxTiersPayant is { } taux ? $" ({taux:0.##} %)" : "")}", -t.PartOrganisme);
-        if (t.EcartChifa > 0) Montant("Écart Chifa payé par le patient", t.EcartChifa);
+            Montant($"{L("part")} {t.Organisme ?? L("organisme")}{(t.TauxTiersPayant is { } taux ? $" ({taux:0.##} %)" : "")}", -t.PartOrganisme);
+        if (t.EcartChifa > 0) Montant(L("ecart_chifa"), t.EcartChifa);
         // Majoration Chifa (D-3) : ajoutée à la part de l'organisme, jamais payée par le patient
         if (t.MajorationChifa > 0) P($"Majoration Chifa{(t.MajorationLibelle is { } ml ? $" ({ml})" : "")} à la charge de {t.Organisme ?? "l’organisme"} : {Da(t.MajorationChifa)}");
         // FAE de la facture Chifa (script 203) : à la charge de l'organisme, jamais du patient
         if (t.FaeChifa > 0) P($"FAE à la charge de {t.Organisme ?? "l’organisme"} : {Da(t.FaeChifa)}");
         // Vignettes à coller (lot A, 2026-12-01) : vente CNAS ou CASNOS, boîtes des lignes remboursées
-        if (t.Vignettes > 0) P($"Vignettes à coller : {t.Vignettes}");
-        Montant("À PAYER", t.PartPatient, gras: true);
+        if (t.Vignettes > 0) P($"{L("vignettes")} : {t.Vignettes}");
+        Montant(L("a_payer"), t.PartPatient, gras: true);
+        // Droit de timbre (2026-12-13) : ligne seulement s'il est dû (réglage actif, part payée en espèces) ; jamais de ligne à 0
+        if (t.DroitTimbre > 0) Montant(L("droit_timbre"), t.DroitTimbre);
         // Part payée par l'avoir du patient (script 106)
-        if (t.PayeParAvoir > 0) Montant("Payé par avoir", t.PayeParAvoir);
+        if (t.PayeParAvoir > 0) Montant(L("paye_avoir"), t.PayeParAvoir);
         // D9 (2026-11-15) : montant payé dans chaque mode (avoir ci-dessus, puis le mode de la vente)
-        if (t.Mode is { } mode && t.PayeParAvoir < t.PartPatient) Montant($"Règlement {Mode(mode)}", t.PartPatient - Math.Max(t.PayeParAvoir, 0));
-        if (rendu is > 0) Montant("Rendu", rendu.Value);
+        if (t.Mode is { } mode && t.PayeParAvoir < t.PartPatient) Montant($"{L("reglement")} {LibellesTicket.Mode(langue, mode)}", t.PartPatient - Math.Max(t.PayeParAvoir, 0));
+        if (rendu is > 0) Montant(L("rendu"), rendu.Value);
         if (t.Retours is { Count: > 0 } retours)
         {
             Separateur();
@@ -321,7 +326,7 @@ public sealed class ImprimanteTickets(ReglagesPoste reglages)
             }
         }
         Separateur();
-        P("Merci de votre visite.", alignement: TextAlignment.Center);
+        P(L("merci"), alignement: TextAlignment.Center);
         // Pharmacie de garde du jour (lot RSG, 2026-11-29) : lignes préparées par le serveur de l'officine à partir des gardes lues au central
         // (mémoire, jamais d'attente du central à l'impression) ; la première est le titre. Rien lu aujourd'hui : rien d'imprimé.
         if (t.Garde is { Count: > 0 } garde)

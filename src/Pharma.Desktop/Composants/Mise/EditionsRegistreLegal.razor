@@ -1,0 +1,158 @@
+@inject ApiClient Api
+@inject DemandesExport Export
+@inject HistoriqueNavigation Historique
+
+@* Registre › Éditions (script 250, décret 19-379, art. 30 et 32, annexes 12 et 13) : impression quotidienne guidée (rappel des jours sans
+   impression), édition immédiate pour l'inspection, registre des entrées, ordonnancier mensuel ; historique des éditions (qui, quand,
+   poste, empreinte). Export protégé : mot de passe ressaisi. Écran fixe : seul le tableau défile. *@
+<div class="titre-page">
+    <div>
+        <h1>Registre des psychotropes · Éditions légales</h1>
+        <p class="sous-titre texte-onglet">Impression quotidienne à signer (décret 19-379, art. 32), édition immédiate pour l’inspection, registre des entrées (annexe 12) et ordonnancier (annexe 13).</p>
+    </div>
+</div>
+
+@if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+@if (fichier is not null)
+{
+    <div class="succes" role="status">Fichier rangé : @(emplacement ?? fichier) <button type="button" class="lien-bouton" @onclick="() => Documents.Ouvrir(fichier)">Ouvrir</button></div>
+}
+@if (obligations is { JoursNonImprimes.Count: > 0 } o)
+{
+    <div class="bandeau-attention" role="status">
+        <p class="registre-legal-rappel"><strong>@o.JoursNonImprimes.Count jour(s) de mouvement sans impression quotidienne</strong>
+            @foreach (var j in o.JoursNonImprimes.Take(8))
+            {
+                <button type="button" class="lien-bouton" disabled="@enCours" title="Imprimer le mouvement du @j.ToString("dd/MM/yyyy")" @onclick="() => QuotidienneAsync(j)">@j.ToString("dd/MM")</button>
+            }
+            @if (o.JoursNonImprimes.Count > 8) { <span>…</span> }
+        </p>
+    </div>
+}
+
+<section aria-label="Édition à produire">
+    <div class="registre-legal-choix" role="group" aria-label="Édition">
+        <div class="registre-legal-puces" role="radiogroup" aria-label="Nature de l’édition" data-champ="nature">
+            @foreach (var (code, libelle) in Natures)
+            {
+                <button type="button" role="radio" class="puce" aria-checked="@(nature == code ? "true" : "false")" aria-pressed="@(nature == code ? "true" : "false")" @onclick="() => nature = code">@libelle</button>
+            }
+        </div>
+        @if (nature == "quotidienne")
+        {
+            <div class="champ"><label for="el-jour">Jour</label><input id="el-jour" type="date" data-champ="jour" @bind="du" /></div>
+        }
+        else
+        {
+            <div class="champ"><label for="el-du">@(nature == "ordonnancier" ? "Du mois" : "Du")</label><input id="el-du" type="date" data-champ="du" @bind="du" /></div>
+            <div class="champ"><label for="el-au">@(nature == "ordonnancier" ? "Au mois" : "Au")</label><input id="el-au" type="date" data-champ="au" @bind="au" /></div>
+        }
+        <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="EditerAsync">@(enCours ? "Édition…" : "Éditer le PDF")</button>
+    </div>
+</section>
+
+<section aria-label="Éditions faites">
+    @if (page is null && erreur is null) { <Chargement /> }
+    else if (page is { } p)
+    {
+        @if (p.Lignes.Count == 0) { <p class="vide">Aucune édition légale ce mois-ci.</p> }
+        else
+        {
+            <div class="tableau-cadre">
+                <table class="tableau tableau-compact">
+                    <thead><tr><th scope="col">Date</th><th scope="col">Édition</th><th scope="col">Période</th><th scope="col" class="nombre">Lignes</th>
+                        <th scope="col">Employé · poste</th><th scope="col">Empreinte SHA-256</th></tr></thead>
+                    <tbody>
+                        @foreach (var e in p.Lignes)
+                        {
+                            <tr>
+                                <td>@Libelles.DateHeureLocale(e.Le)</td>
+                                <td>@e.Libelle @if (e.NomsAbreges) { <span class="detail">noms abrégés</span> }</td>
+                                <td>@Periode(e)</td>
+                                <td class="nombre">@e.Lignes</td>
+                                <td>@e.Employe @if (e.Poste is { } poste) { <span class="detail">@poste</span> }</td>
+                                <td><span class="registre-legal-empreinte" title="@e.Empreinte">@e.Empreinte[..16]…</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        <Pagination Total="p.Total" Numero="p.Numero" Taille="p.Taille" Libelle="Pages des éditions légales" OnChange="x => ChargerAsync(x.Numero, x.Taille)" />
+    }
+</section>
+
+@code {
+    private static readonly (string Code, string Libelle)[] Natures =
+    [
+        ("quotidienne", "Impression du jour"), ("inspection", "Inspection"), ("entrees", "Entrées (annexe 12)"), ("ordonnancier", "Ordonnancier (annexe 13)")
+    ];
+
+    private string nature = "quotidienne";
+    private DateOnly du = DateOnly.FromDateTime(DateTime.Today), au = DateOnly.FromDateTime(DateTime.Today);
+    private ObligationsPsychotropesDto? obligations;
+    private PageDto<EditionLegaleDto>? page;
+    private string? erreur, fichier, emplacement;
+    private bool enCours;
+    private int taille = Pagination.TailleParDefaut;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // « ← Retour » retrouve l'édition choisie et la page de l'historique
+        Historique.Suivre("registre-editions", e =>
+        {
+            e.Mettre("nature", nature); e.Mettre("du", du); e.Mettre("au", au);
+            e.Mettre("page", (long?)(page?.Numero ?? 1)); e.Mettre("taille", (long?)taille);
+        });
+        var numero = 1;
+        if (Historique.Restaurer("registre-editions") is { } h)
+        {
+            nature = Natures.Any(n => n.Code == h.Texte("nature")) ? h.Texte("nature")! : nature;
+            (du, au) = (h.Date("du") ?? du, h.Date("au") ?? au);
+            (numero, taille) = (h.Entier("page") ?? 1, h.Entier("taille") ?? taille);
+        }
+        (obligations, _) = await Api.ObligationsPsychotropesAsync();
+        await ChargerAsync(numero, taille);
+    }
+
+    private async Task ChargerAsync(int numero, int t)
+    {
+        taille = t;
+        var fin = DateOnly.FromDateTime(DateTime.Today);
+        var (r, e) = await Api.EditionsLegalesAsync(null, fin.AddMonths(-1), fin, numero, t);
+        (page, erreur) = (r ?? page, e);
+    }
+
+    private static string Periode(EditionLegaleDto e) =>
+        e.Jour is { } j ? j.ToString("dd/MM/yyyy")
+        : e.Du is { } d && e.Au is { } a ? (d == a ? d.ToString("dd/MM/yyyy") : $"{d:dd/MM/yyyy} → {a:dd/MM/yyyy}")
+        : "—";
+
+    private Task QuotidienneAsync(DateOnly jour)
+    {
+        (nature, du, au) = ("quotidienne", jour, jour);
+        return EditerAsync();
+    }
+
+    // Export protégé : le mot de passe est ressaisi avant chaque édition (fenêtre commune), le serveur refuse sans jeton
+    private Task EditerAsync() =>
+        Export.Demander(FamillesExport.Registre, "Éditer le registre des psychotropes", async () => { await ProduireAsync(); return null; });
+
+    private async Task ProduireAsync()
+    {
+        (erreur, fichier, enCours) = (null, null, true);
+        try
+        {
+            var (contenu, nom, e) = await Api.EditionRegistreLegalAsync(nature, du, nature == "quotidienne" ? du : au);
+            if (e is not null) { erreur = e; return; }
+            var doc = await Documents.RangerAsync(Api, "Registre", nom!, contenu!);
+            (fichier, emplacement, erreur) = (doc.CheminLocal, doc.Emplacement, doc.Erreur);
+            Documents.Ouvrir(fichier);
+            (obligations, _) = await Api.ObligationsPsychotropesAsync();
+            await ChargerAsync(1, taille);
+        }
+        catch (Exception ex) { erreur = $"Fichier impossible à ouvrir : {ex.Message}"; }
+        // Appelé par la fenêtre du mot de passe d'export : l'écran se redessine lui-même (message, historique)
+        finally { enCours = false; await InvokeAsync(StateHasChanged); }
+    }
+}

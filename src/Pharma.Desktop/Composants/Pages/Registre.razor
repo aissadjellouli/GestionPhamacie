@@ -1,5 +1,6 @@
 @page "/stock/registre"
 @inject ApiClient Api
+@inject DemandesExport Export
 @inject HistoriqueNavigation Historique
 @inject SessionPoste Session
 
@@ -10,12 +11,33 @@
         <a href="stock/registre" class="@(rubrique == "inscriptions" ? "active" : null)" aria-current="@(rubrique == "inscriptions" ? "page" : null)" title="Inscriptions : entrées et sorties numérotées, non modifiables">Inscriptions @if (NombreInscriptions is { } n) { <span class="compteur neutre">@n</span> }</a>
         <a href="stock/registre?rubrique=balance" class="@(rubrique == "balance" ? "active" : null)" aria-current="@(rubrique == "balance" ? "page" : null)" title="Balance mensuelle des psychotropes">Balance</a>
         <a href="stock/registre?rubrique=forcages" class="@(rubrique == "forcages" ? "active" : null)" aria-current="@(rubrique == "forcages" ? "page" : null)" title="Alertes forcées : ventes faites malgré une alerte">Alertes forcées</a>
+        @* Script 250 : registre conforme au décret 19-379 (éditions légales, obligations, risque avéré, signalements à la DSP) *@
+        <a href="stock/registre?rubrique=editions" class="@(rubrique == "editions" ? "active" : null)" aria-current="@(rubrique == "editions" ? "page" : null)" title="Impression quotidienne, inspection, annexes 12 et 13">Éditions</a>
+        <a href="stock/registre?rubrique=obligations" class="@(rubrique == "obligations" ? "active" : null)" aria-current="@(rubrique == "obligations" ? "page" : null)" title="Service fait, décharges, inventaire trimestriel, agrément">Obligations</a>
+        <a href="stock/registre?rubrique=risque" class="@(rubrique == "risque" ? "active" : null)" aria-current="@(rubrique == "risque" ? "page" : null)" title="Psychotropes à risque avéré (arrêté du 11/08/2021)">Risque avéré</a>
+        <a href="stock/registre?rubrique=signalements" class="@(rubrique == "signalements" ? "active" : null)" aria-current="@(rubrique == "signalements" ? "page" : null)" title="Ordonnances non conformes signalées à la DSP">Signalements DSP</a>
     </NavDomaine>
 
     <div class="contenu-rubrique">
     @if (rubrique == "forcages")
     {
         <ForcagesPsychotropes />
+    }
+    else if (rubrique == "editions")
+    {
+        <EditionsRegistreLegal />
+    }
+    else if (rubrique == "obligations")
+    {
+        <ObligationsPsychotropes />
+    }
+    else if (rubrique == "risque")
+    {
+        <RisqueAvere />
+    }
+    else if (rubrique == "signalements")
+    {
+        <SignalementsDsp />
     }
     else
     {
@@ -185,7 +207,7 @@
 @code {
     // Rubrique dans l'adresse (stock/registre?rubrique=balance) : « Retour » y revient
     [SupplyParameterFromQuery(Name = "rubrique")] public string? Rubrique { get; set; }
-    private string rubrique => Rubrique is "balance" or "forcages" ? Rubrique! : "inscriptions";
+    private string rubrique => Rubrique is "balance" or "forcages" or "editions" or "obligations" or "risque" or "signalements" ? Rubrique! : "inscriptions";
 
     // Export d'inspection (lot 8) et annulation d'écriture (titulaire)
     /// <summary>Médecin choisi pour l'export : l'export filtre sur son identifiant (jamais sur une partie du nom).</summary>
@@ -311,7 +333,11 @@
         await ChargerInscriptionsAsync(pageVoulue, tailleInscriptions);
     }
 
-    private async Task ExporterAsync(string format)
+    // Export protégé : le mot de passe est ressaisi avant chaque export (fenêtre commune), le serveur refuse sans jeton
+    private Task ExporterAsync(string format) =>
+        Export.Demander(FamillesExport.Registre, "Exporter le registre", async () => { await ExporterRegistreAsync(format); return null; });
+
+    private async Task ExporterRegistreAsync(string format)
     {
         (erreur, fichier, enCours) = (null, null, true);
         try

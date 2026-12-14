@@ -31,10 +31,11 @@ public static class NiveauxReseau
 /// <summary>
 /// Adhésion à un cercle. PlafondBoites : quantité demandable au plus par recherche (vide : sans plafond, groupe seulement) ;
 /// ReserveBoites : boîtes jamais annoncées (vide : stock minimum du produit, sinon 2 ; 0 : aucune) ; RecherchesJour : recherches au plus
-/// par jour et par officine qui cherche (vide : sans limite, groupe seulement).
+/// par jour et par officine qui cherche (vide : sans limite, groupe seulement). VoirToutStock (script 239, décision du titulaire du 2026-12-12) :
+/// les officines du groupe du titulaire peuvent voir la liste du stock de cette officine ; cercle groupe seulement, faux par défaut.
 /// </summary>
 public sealed record AdhesionReseau(string Cercle, bool Actif, string Niveau, bool ExclurePsychotropes, bool ExclureSensibles,
-    int? PlafondBoites, int? ReserveBoites, int? RecherchesJour);
+    int? PlafondBoites, int? ReserveBoites, int? RecherchesJour, bool VoirToutStock = false);
 
 /// <summary>
 /// Localisation de la pharmacie (recherche par zone : même commune, sinon même wilaya ; position déduite du centre de la commune,
@@ -119,6 +120,9 @@ public static class RegleReseau
             throw new RegleMetierException($"{nom} : de 1 à {RecherchesMax} recherches par jour.", Champ(a, "recherches"));
         if (!groupe && a.RecherchesJour is null)
             throw new RegleMetierException($"{nom} : le nombre de recherches par jour est obligatoire (1 à {RecherchesMax}).", Champ(a, "recherches"));
+        // Liste du stock (script 239) : groupe du titulaire seulement, jamais hors groupe
+        if (!groupe && a.VoirToutStock)
+            throw new RegleMetierException($"{nom} : la liste de tout le stock ne s'ouvre qu'aux officines du groupe du titulaire.", Champ(a, "voir_tout_stock"));
         return a;
     }
 
@@ -204,7 +208,7 @@ public sealed class ModifierReseau(IReseauDepot depot, IPermissionService droits
         cercles = r.Adhesions.Select(a => new
         {
             cercle = a.Cercle, actif = a.Actif, niveau = a.Niveau, exclure_psychotropes = a.ExclurePsychotropes, exclure_sensibles = a.ExclureSensibles,
-            plafond = a.PlafondBoites, reserve = a.ReserveBoites, recherches_jour = a.RecherchesJour
+            plafond = a.PlafondBoites, reserve = a.ReserveBoites, recherches_jour = a.RecherchesJour, voir_tout_stock = a.VoirToutStock
         }).ToList()
     };
 }

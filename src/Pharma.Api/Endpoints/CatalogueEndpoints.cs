@@ -33,7 +33,8 @@ internal static class CatalogueEndpoints
         // Import de contenances (2026-11-26) : export de la liste à remplir, aperçu d'un fichier, enregistrement des lignes retenues
         api.MapGet("/catalogue/contenances-manquantes/export", async (ImporterContenances importer, ClaimsPrincipal user, CancellationToken ct) =>
                 Results.File(await importer.ExporterAsync(user.UtilisateurId(), ct), "text/csv; charset=utf-8", "contenances_manquantes.csv"))
-           .ExigerPermission(Permissions.CatalogueCreer);
+           .ExigerPermission(Permissions.CatalogueCreer)
+           .ExigerJetonExport(Pharma.Application.SecuriteBase.ObjetsExport.Contenances);
         api.MapPost("/catalogue/contenances-manquantes/import/apercu", async (ImportContenancesFichierRequete r, ImporterContenances importer,
                 ClaimsPrincipal user, CancellationToken ct) =>
             {
@@ -120,13 +121,13 @@ internal static class CatalogueEndpoints
             {
                 var f = await lire.ExecuterAsync(id, ct);
                 return Results.Ok(new FicheProduitModifiableDto(f.Id, f.NomCommercial, f.Dci, f.Dosage, f.Forme, f.CodeBarre, f.PrixPublic, f.TarifReference,
-                    f.Remboursable, f.TauxTva, f.Actif, f.Classe, f.Contenance, f.ContenanceNomenclature, f.ConditionnementNomenclature, f.Categorie));
+                    f.Remboursable, f.TauxTva, f.Actif, f.Classe, f.Contenance, f.ContenanceNomenclature, f.ConditionnementNomenclature, f.Categorie, f.NumeroAttestationClassification));
             })
            .ExigerPermission(Permissions.CatalogueCreer);
         api.MapPut("/produits/{id:long}", async (long id, FicheProduitModifiableDto d, ModifierProduit modifier, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var information = await modifier.ExecuterAsync(new FicheProduitModifiable(id, d.NomCommercial, d.Dci, d.Dosage, d.Forme, d.CodeBarre, d.PrixPublic,
-                    d.TarifReference, d.Remboursable, d.TauxTva, d.Actif, Contenance: d.Contenance, Categorie: d.Categorie), user.UtilisateurId(), ct);
+                    d.TarifReference, d.Remboursable, d.TauxTva, d.Actif, Contenance: d.Contenance, Categorie: d.Categorie, NumeroAttestationClassification: d.NumeroAttestationClassification), user.UtilisateurId(), ct);
                 return Results.Ok(new ProduitEnregistreDto(id, information));
             })
            .ExigerPermission(Permissions.CatalogueCreer);

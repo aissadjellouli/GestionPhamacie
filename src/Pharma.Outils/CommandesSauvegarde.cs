@@ -205,6 +205,9 @@ public sealed class RestaurerPharmacie : CommandeOutil
         if (sansBase && sansGed) throw new ExceptionOutil("-SansBase et -SansGed ensemble : rien à restaurer.");
         if (!System.Text.RegularExpressions.Regex.IsMatch(baseNom, "^[a-z_][a-z0-9_]*$")) throw new ExceptionOutil($"Nom de base invalide : {baseNom} (lettres minuscules, chiffres et _).");
 
+        // GED chiffrée (script 251) : refusée AVANT de restaurer la base (rien n'est modifié)
+        var gedPrevue = sourceGed.Length > 0 ? sourceGed : sauvegardes.Length > 0 ? Path.Combine(sauvegardes, "GED") : "";
+        if (!sansGed && gedPrevue.Length > 0 && SauvegardesChiffrees.GedChiffree(gedPrevue)) throw new ExceptionOutil(SauvegardesChiffrees.MessageGed(gedPrevue));
         if (!sansBase) await RestaurerBaseAsync();
         if (!sansGed) await RestaurerGedAsync();
         return 0;
@@ -224,9 +227,13 @@ public sealed class RestaurerPharmacie : CommandeOutil
                 var dernier = Directory.Exists(sauvegardes)
                     ? new DirectoryInfo(sauvegardes).GetFiles("pharmacie_*.dump").OrderByDescending(f => f.LastWriteTime).FirstOrDefault()
                     : null;
+                // Sauvegarde chiffrée plus récente (script 251) : jamais de restauration silencieuse d'une sauvegarde en clair plus ancienne
+                if (SauvegardesChiffrees.PlusRecente(sauvegardes) is { } chiffree && (dernier is null || chiffree.LastWriteTimeUtc >= dernier.LastWriteTimeUtc))
+                    throw new ExceptionOutil(SauvegardesChiffrees.MessageBase(chiffree.FullName));
                 fichier = dernier?.FullName ?? throw new ExceptionOutil($"Aucune sauvegarde pharmacie_*.dump dans {sauvegardes}");
             }
             if (!File.Exists(fichier)) throw new ExceptionOutil($"Sauvegarde introuvable : {fichier}");
+            if (SauvegardesChiffrees.EstChiffre(fichier)) throw new ExceptionOutil(SauvegardesChiffrees.MessageBase(fichier));
             var info = new FileInfo(fichier);
             c.Sortie.EcrireLigne(string.Format(CultureInfo.CurrentCulture, "Sauvegarde : {0} ({1} Mo, du {2:dd/MM/yyyy 'à' HH:mm})", info.FullName, DonneesProgramme.Mo(info.Length), info.LastWriteTime));
 
@@ -289,7 +296,7 @@ public sealed class RestaurerPharmacie : CommandeOutil
             c.Sortie.EcrireLigne($"Base {baseNom} restaurée. {resume}");
             c.Sortie.EcrireLigne("Les opérations faites après cette sauvegarde sont à ressaisir. Rejouer ensuite toute la suite database/migration/officine depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais un script isolé.");
             // Revue n° 41 : la sauvegarde ne contient ni les rôles ni les droits accordés par le superutilisateur
-            c.Sortie.EcrireLigne($"Attention : la base restaurée appartient à {appUser} ; la séparation des rôles (111b) et les droits des scripts 163b et 166b ne sont pas dans la sauvegarde. "
+            c.Sortie.EcrireLigne($"Attention : la base restaurée appartient à {appUser} ; la séparation des rôles (111b) et les droits des scripts 163b, 166b et 245b ne sont pas dans la sauvegarde. "
                 + "La mise à jour de la base demandera le mot de passe du superutilisateur pour les refaire (ajouter -SeparerRoles si la séparation était faite).");
         }
 
@@ -301,6 +308,7 @@ public sealed class RestaurerPharmacie : CommandeOutil
                 sourceGed = Path.Combine(sauvegardes, "GED");
             }
             if (!Directory.Exists(sourceGed) && !File.Exists(sourceGed)) throw new ExceptionOutil($"Copie de la GED introuvable : {sourceGed}");
+            if (SauvegardesChiffrees.GedChiffree(sourceGed)) throw new ExceptionOutil(SauvegardesChiffrees.MessageGed(sourceGed));
             Directory.CreateDirectory(dossierGed);
             // /E : sous-dossiers ; /XO : un document plus récent sur le serveur est gardé ; jamais /MIR (il supprimerait des documents)
             var r = await c.Lanceur.LancerAsync(new DemandeProcessus("robocopy.exe",

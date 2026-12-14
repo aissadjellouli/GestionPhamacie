@@ -274,6 +274,13 @@ public sealed record DemandeCodeRattachementDto(string? Compte);
 /// <summary>Code de rattachement en clair (montré une seule fois, jamais gardé) et son échéance (30 minutes).</summary>
 public sealed record ReponseCodeRattachementDto(string Code, DateTimeOffset Expire);
 
+/// <summary>API centrale, POST /api/v1/cle-restauration (script central 138) : copie CHIFFRÉE du fichier de clé de restauration des sauvegardes
+/// (clé privée chiffrée par le mot de passe et par le code de secours du titulaire : illisible au central). Officine = celle du certificat.</summary>
+public sealed record DepotCleRestaurationDto(string Empreinte, string FichierBase64);
+
+/// <summary>API centrale, GET /api/v1/cle-restauration : copie gardée pour l'officine du certificat (10 au plus, la plus récente d'abord).</summary>
+public sealed record CleRestaurationCentraleDto(string Empreinte, string FichierBase64, DateTimeOffset DeposeeLe);
+
 /// <summary>API locale, Administration › Synchronisation › Accès à distance : compte distant visé et mot de passe du titulaire ressaisi.</summary>
 public sealed record DemandeCodeAccesDistantDto(string? Compte, string? MotDePasse);
 
@@ -433,9 +440,11 @@ public sealed record ReponseQuitterReseauCentralDto(string Statut, bool Dissous,
 /// <summary>API centrale, POST /api/v1/reseau/zone : réseau (« defaut:national|region|wilaya|daira|commune » ou « entraide:&lt;uuid&gt; »), produit
 /// (n° d'enregistrement et code-barres de l'officine qui cherche) et quantité souhaitée (1 à 20). L'officine est celle du certificat client.</summary>
 public sealed record DemandeReseauZoneDto(string Reseau, string? NumEnregistrement, string? CodeBarre, int Quantite);
-/// <summary>Une officine qui PEUT fournir la quantité (réponse oui/non : jamais une quantité réelle, jamais un prix ni un fournisseur).
-/// Zone : niveau commun avec l'officine qui cherche (commune, daira, wilaya, region, national) ; DistanceKm : entre les centres des communes, si connue.</summary>
-public sealed record OfficineZoneDto(string Nom, string? Telephone, string? Adresse, string? WilayaCode, string? Commune, string Zone, decimal? DistanceKm, DateTimeOffset? MajLe);
+/// <summary>Une officine qui PEUT fournir la quantité, ou au moins la moitié (jamais une quantité réelle, jamais un prix ni un fournisseur).
+/// Zone : niveau commun avec l'officine qui cherche (commune, daira, wilaya, region, national) ; DistanceKm : entre les centres des communes, si connue.
+/// Resultat (script central 130) : « disponible » (Oui : toute la quantité, réserve déduite) ou « majorite » (au moins la moitié, sans le tout).</summary>
+public sealed record OfficineZoneDto(string Nom, string? Telephone, string? Adresse, string? WilayaCode, string? Commune, string Zone, decimal? DistanceKm, DateTimeOffset? MajLe,
+    string Resultat = "disponible");
 /// <summary>Statut : ok (Officines peut être vide : personne ne peut fournir), indisponible_rs4 (interrupteur de l'éditeur faux : rien n'est lu),
 /// reseau_inconnu, non_membre (script 076 : l'officine n'est pas membre du réseau), non_adherent (central antérieur au 076), charte, suspendu,
 /// produit_sans_cle, quantite_invalide, limite, rafale, essais, produit_exclu.</summary>
@@ -453,7 +462,7 @@ public sealed record EtatReseauZoneDto(bool Actif, List<ReseauRechercheDto> Rese
 /// de la recherche précédente pour « Élargir ». L'officine est celle du certificat client.</summary>
 public sealed record DemandeReseauCascadeDto(string? NumEnregistrement, string? CodeBarre, int Quantite, string? LieuType, string? Lieu, Guid? Precedente);
 /// <summary>Officine trouvée : Niveau (groupe, entraide, commune, daira, wilaya, region, national), Resultat « quantite » (groupe : Quantite et
-/// PeremptionProche) ou « disponible » (ailleurs : jamais la quantité).</summary>
+/// PeremptionProche) ; ailleurs « disponible » (Oui : toute la quantité) ou « majorite » (au moins la moitié, script central 130) : jamais la quantité.</summary>
 public sealed record OfficineCascadeDto(string Niveau, string? Reseau, string? Libelle, string Nom, string? Telephone, string? Adresse, string? WilayaCode,
     string? Commune, decimal? DistanceKm, string Resultat, int? Quantite, DateOnly? PeremptionProche, DateTimeOffset? MajLe);
 /// <summary>Niveau non interrogé et sa raison (non_membre, non_adherent, suspendu, charte, indisponible_rs4, quantite, limite, rafale, essais).</summary>
@@ -461,6 +470,21 @@ public sealed record NiveauSauteDto(string Niveau, string? Reseau, string? Libel
 /// <summary>Statut : ok, non_membre (script 076 : membre d'aucun réseau), produit_sans_cle, quantite_invalide, lieu_invalide, precedente_inconnue.
 /// RechercheId : à renvoyer pour « Élargir ».</summary>
 public sealed record ReponseReseauCascadeDto(string Statut, Guid? RechercheId, List<OfficineCascadeDto> Officines, List<NiveauSauteDto> Sautes);
+
+// ---- Liste du stock dans le groupe du titulaire (« go stock réseau », scripts 239 et central 130) ----
+/// <summary>API centrale, GET /api/v1/reseau/groupe/stock/officines : officine du groupe qui a ouvert la liste de son stock (MajLe : dernier résumé reçu).</summary>
+public sealed record OfficineStockGroupeDto(Guid Officine, string Nom, string? WilayaCode, string? Commune, DateTimeOffset? MajLe);
+/// <summary>API centrale, POST /api/v1/reseau/groupe/stock : officine du groupe, filtre (nom du produit, 60 caractères au plus), page (1 à
+/// 10 000) et taille (5 à 50). L'officine qui consulte est celle du certificat client.</summary>
+public sealed record DemandeStockGroupeDto(Guid Officine, string? Filtre, int Page, int Taille);
+/// <summary>Produit de la liste ; Quantite et PeremptionProche seulement si l'officine répond en « quantité exacte » au groupe. Jamais de prix,
+/// de fournisseur, de vente, de patient ni de médecin.</summary>
+public sealed record LigneStockGroupeDto(string Nom, string? Dosage, string? Forme, int? Quantite, DateOnly? PeremptionProche, DateTimeOffset? MajLe);
+/// <summary>Statut : ok, vide, non_autorise (même réponse hors groupe, réglage inactif ou groupe non confirmé).</summary>
+public sealed record ReponseStockGroupeDto(string Statut, long Total, List<LigneStockGroupeDto> Lignes);
+/// <summary>Page de la liste de MON stock vue par une autre officine du groupe ; Filtre : une recherche était saisie (son texte n'est pas gardé).</summary>
+public sealed record VueStockGroupeDto(DateTimeOffset Le, string? Officine, int Page, bool Filtre);
+public sealed record PageVuesStockGroupeDto(long Total, List<VueStockGroupeDto> Lignes);
 
 // ---- Référentiels proposés par le serveur central (lot RS3d, script local 183, central 051) ----
 /// <summary>API centrale, POST /api/v1/referentiels/empreintes : réponse à l'envoi des empreintes des référentiels géographiques (format

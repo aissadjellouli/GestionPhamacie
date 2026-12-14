@@ -365,9 +365,13 @@ public sealed class VentesEnInstanceSql(NpgsqlDataSource db, Pharma.Application.
                 mouvement = (long)(await mv.ExecuteScalarAsync(ct))!;
             }
             long ligneId;
-            await using (var ins = new NpgsqlCommand("""
+            // Raison du lot servi (script 238) : colonne écrite seulement quand une raison est donnée
+            await using (var ins = new NpgsqlCommand(l.RaisonLot is null ? """
                 INSERT INTO vente_instance_ligne (instance_id, lot_id, produit_id, quantite, prix_unitaire, mouvement_id, utilisateur_id)
                 VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id
+                """ : """
+                INSERT INTO vente_instance_ligne (instance_id, lot_id, produit_id, quantite, prix_unitaire, mouvement_id, utilisateur_id, raison_lot)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id
                 """, cx, tx))
             {
                 ins.Parameters.AddWithValue(id);
@@ -377,6 +381,7 @@ public sealed class VentesEnInstanceSql(NpgsqlDataSource db, Pharma.Application.
                 ins.Parameters.AddWithValue(l.PrixUnitaire);
                 ins.Parameters.AddWithValue(mouvement);
                 ins.Parameters.AddWithValue(p.UtilisateurId);
+                if (l.RaisonLot is { } raison) ins.Parameters.AddWithValue(raison);
                 ligneId = (long)(await ins.ExecuteScalarAsync(ct))!;
             }
             if (boitesGardees && l.Boites is { Count: > 0 } boites)

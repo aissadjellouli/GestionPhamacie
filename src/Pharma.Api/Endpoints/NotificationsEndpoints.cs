@@ -168,6 +168,55 @@ internal static class NotificationsEndpoints
                 return Results.Ok(new ResultatTestRestaurationDto(r.Reussi, r.Fichier, r.Message));
             })
            .ExigerTitulaire();
+
+        // ---- Chiffrement des sauvegardes (script 251) : clé de restauration du titulaire, copies, essais trimestriels ----
+        s.MapGet("/chiffrement", async (ObtenirChiffrementSauvegardes obtenir, CancellationToken ct) =>
+            {
+                var e = await obtenir.ExecuterAsync(ct);
+                return Results.Ok(new ChiffrementSauvegardesDto(
+                    e.Cle is { } c ? new CleSauvegardeDto(c.Empreinte, CleRestauration.EmpreinteCourte(c.Empreinte), c.CreeeLe, c.CreeePar, c.CopieCentraleLe, c.CopiesConfirmeesLe) : null,
+                    e.DernierEssai is { } d ? new EssaiRestaurationDto(d.FaitLe, d.FaitPar, d.Emplacement, d.Fichier, d.Chiffree, d.SecretUtilise, d.Reussi, d.Message) : null,
+                    e.DernierEssaiReussi, e.EssaiEnRetard, e.CopieCentraleIndisponible, ReglesCleRestauration.AvertissementPerte, ReglesCleRestauration.RappelEssaiJours));
+            })
+           .ExigerPermission(Permissions.AdminSauvegardes);
+
+        // Réponse jamais mise en cache : fichier de clé et code de secours rendus UNE seule fois, jamais journalisés
+        s.MapPost("/chiffrement/cle", async (CreationCleSauvegardeRequete d, CreerCleRestauration creer, HttpContext http, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                http.Response.Headers.CacheControl = "no-store";
+                var r = await creer.ExecuterAsync(d.MotDePasse, d.Confirmation, d.Compris, d.Remplacer, d.MotDePasseTitulaire, user.UtilisateurId(), ct);
+                return Results.Ok(new CleSauvegardeCreeeDto(r.NomFichier, Convert.ToBase64String(r.FichierCle), r.CodeSecours, r.Empreinte,
+                    CleRestauration.EmpreinteCourte(r.Empreinte), r.CopieCentrale, r.MessageCentral));
+            })
+           .ExigerTitulaire();
+
+        s.MapPost("/chiffrement/copies-confirmees", async (ConfirmerCopiesCle confirmer, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                await confirmer.ExecuterAsync(user.UtilisateurId(), ct);
+                return Results.NoContent();
+            })
+           .ExigerTitulaire();
+
+        s.MapPost("/chiffrement/central", async (FichierCleSauvegardeRequete d, DeposerCleAuCentral deposer, ClaimsPrincipal user, CancellationToken ct) =>
+                Results.Ok(new MessageCleSauvegardeDto(await deposer.ExecuterAsync(SuperAdminEndpoints.Base64(d.FichierBase64), user.UtilisateurId(), ct))))
+           .ExigerTitulaire();
+
+        s.MapGet("/chiffrement/central", async (RecupererCleDuCentral recuperer, HttpContext http, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                http.Response.Headers.CacheControl = "no-store";
+                var copies = await recuperer.ExecuterAsync(user.UtilisateurId(), ct);
+                return Results.Ok(copies.Select(c => new CopieCleCentraleDto(c.Empreinte, CleRestauration.EmpreinteCourte(c.Empreinte),
+                    $"cle-restauration-sauvegardes-central-{c.DeposeeLeUtc:yyyyMMdd}-{c.Empreinte[..8]}{CleRestauration.ExtensionFichier}",
+                    Convert.ToBase64String(c.FichierCle), c.DeposeeLeUtc)).ToList());
+            })
+           .ExigerTitulaire();
+
+        s.MapPost("/chiffrement/essai", async (EssaiRestaurationRequete d, EssayerRestauration essayer, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var r = await essayer.ExecuterAsync(d.Emplacement, SuperAdminEndpoints.Base64(d.FichierCleBase64), d.Secret, user.UtilisateurId(), ct);
+                return Results.Ok(new ResultatEssaiRestaurationDto(r.Reussi, r.Fichier, r.Chiffree, r.Message));
+            })
+           .ExigerTitulaire();
     }
 
     private static ReglagesNotificationDto VersDto(ReglagesNotification r) =>

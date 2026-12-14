@@ -2,7 +2,7 @@
 @using static Pharma.Desktop.Services.RegleQaribPoste
 
 @* Tracodex Qarib › désignation des lignes (lot E1) : le pharmacien retrouve chaque produit de l'ordonnance dans le catalogue de l'officine
-   (même recherche que la caisse), indique la quantité, s'il l'a (« J'ai ») et son prix (prérempli, modifiable). Une ligne « sans clé commune »
+   (même recherche que la caisse), indique la quantité et s'il l'a (« J'ai »). JAMAIS de prix : Qarib ne donne aucun prix (décision du titulaire du 2026-12-13). Une ligne « sans clé commune »
    est « à voir au comptoir » : dit au central, pas ici. Un produit psychotrope ou sensible est repéré par le serveur à chaque ajout (la page
    bascule alors en refus « psychotrope ou sensible »). Les lignes sont gardées par la page : un refus du serveur ne vide jamais la saisie. *@
 <div class="qarib-lignes-saisie">
@@ -20,7 +20,7 @@
         <div class="tableau-cadre qarib-lignes" data-hauteur-min="90">
             <table class="tableau" style="min-width: 0">
                 <caption class="visuellement-cache">Produits désignés</caption>
-                <thead><tr><th scope="col">Produit</th><th scope="col">Qté</th><th scope="col">J’ai</th><th scope="col" title="Le SHP est ajouté au prix annoncé au patient (SHP inclus)">Prix hors SHP</th><th scope="col"><span class="visuellement-cache">Retirer</span></th></tr></thead>
+                <thead><tr><th scope="col">Produit</th><th scope="col">Qté</th><th scope="col">J’ai</th><th scope="col"><span class="visuellement-cache">Retirer</span></th></tr></thead>
                 <tbody>
                     @foreach (var l in Lignes)
                     {
@@ -39,8 +39,6 @@
                             <td><input type="checkbox" class="case-droit" aria-label="@($"J’ai {l.Nom}")" checked="@(l.EnStock && Suffisant(l))" disabled="@(Desactive || !Suffisant(l))"
                                        title="@(Suffisant(l) ? null : "Stock libre insuffisant : la ligne est à compléter dans une autre officine")"
                                        @onchange="e => ChangerStockAsync(l, e)" /></td>
-                            <td><input class="qarib-prix" inputmode="decimal" aria-label="@($"Prix de {l.Nom}")" aria-invalid="@(!Prix(l.PrixTexte).Valide ? "true" : null)"
-                                       @bind="l.PrixTexte" @bind:event="oninput" disabled="@(Desactive || !l.EnStock || !Suffisant(l))" /></td>
                             <td><button type="button" class="btn qarib-mini" aria-label="@($"Retirer {l.Nom}")" disabled="@Desactive" @onclick="() => RetirerAsync(l)">×</button></td>
                         </tr>
                     }
@@ -79,8 +77,7 @@
                 ProduitId = p.Id, Nom = p.NomCommercial, StockCatalogue = p.Stock,
                 Detail = string.Join(" · ", new[] { p.Dci, p.Dosage, p.Forme }.Where(x => !string.IsNullOrWhiteSpace(x))),
                 StockReserve = p.ReserveQarib,
-                EnStock = p.Stock > 0,
-                PrixTexte = p.Stock > 0 ? p.PrixPublic.ToString("0.##", Fr) : ""
+                EnStock = p.Stock > 0
             });
         }
         choix?.Afficher(null);

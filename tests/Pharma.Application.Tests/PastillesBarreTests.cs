@@ -211,4 +211,34 @@ public class PastillesBarreTests
         Assert.Equal("Caisse 1", PastillesBarre.Identite(" Caisse 1 ", null));
         Assert.Equal("", PastillesBarre.Identite(null, null));
     }
+
+    // ---- Code d'offre obligatoire (décision du titulaire du 2026-12-12, script 240) ----
+
+    private static IReadOnlyList<Pastille> AvecOffre(Func<string, bool> droits, PacksOffreDto offre) =>
+        PastillesBarre.Calculer(new EtatBarre(true, Maintenant, droits, PosteOk(), Offre: offre)).Visibles;
+
+    [Fact]
+    public void Essai_jours_restants_pour_le_titulaire_seul_vers_mon_offre()
+    {
+        var offre = new PacksOffreDto("base", [], 2, 0, EssaiJoursRestants: 12);
+        var p = AvecOffre(Droits(Titulaire), offre).Single(x => x.Cle == "offre-essai");
+        Assert.Equal("Essai : 12 jours", p.Libelle);
+        Assert.Equal("admin/offre", p.Lien);
+        Assert.NotNull(p.Niveau);
+        Assert.DoesNotContain(AvecOffre(Droits("caisse.vendre"), offre), x => x.Cle.StartsWith("offre-", StringComparison.Ordinal));
+        Assert.DoesNotContain(AvecOffre(Droits(Titulaire), new PacksOffreDto("base", [], 2, 0)), x => x.Cle.StartsWith("offre-", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Lecture_seule_pour_tous_les_employes_lien_pour_le_titulaire()
+    {
+        var offre = new PacksOffreDto("base", [], 2, 0, LectureSeule: true);
+        var t = AvecOffre(Droits(Titulaire), offre).Single(x => x.Cle == "offre-lecture-seule");
+        Assert.Equal(("Lecture seule", "admin/offre"), (t.Libelle, t.Lien));
+        Assert.Contains("Mon offre", t.Titre);
+        var v = AvecOffre(Droits("caisse.vendre"), offre).Single(x => x.Cle == "offre-lecture-seule");
+        Assert.Null(v.Lien);
+        Assert.Contains("Prévenez le titulaire", v.Titre);
+        Assert.DoesNotContain(AvecOffre(Droits(Titulaire), offre), x => x.Cle == "offre-essai");
+    }
 }

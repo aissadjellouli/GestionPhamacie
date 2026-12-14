@@ -8,7 +8,7 @@ namespace Pharma.Application.Reglages;
 // Les règles sont celles du domaine (RegleFiscale, RegleTracabilite, lot M1) ; la garde des tables imposées passe par IGardeReglagesCentraux ;
 // le journal note la valeur avant et après (D13). Droit : pharmacien titulaire.
 
-/// <summary>Réglage fiscal : conservation (6 à 30 ans), format d'export (fixe), séparateur du CSV, fuseau des périodes.</summary>
+/// <summary>Réglage fiscal : conservation (10 à 30 ans), format d'export (fixe), séparateur du CSV, fuseau des périodes.</summary>
 public sealed record ParametreFiscal(int ConservationAnnees, string FormatExportDgi, string SeparateurCsv, string Fuseau);
 
 /// <summary>Traçabilité des boîtes : numéro de boîte obligatoire ; patient obligatoire (jamais, psychotrope, ordonnance, toujours).</summary>

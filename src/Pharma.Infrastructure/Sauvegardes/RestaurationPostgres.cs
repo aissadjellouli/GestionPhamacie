@@ -235,6 +235,7 @@ public sealed class RestaurationPostgres(string chaineConnexion, string? cheminP
         foreach (var a in arguments) info.ArgumentList.Add(a);
         info.Environment["PGPASSWORD"] = connexion.Password ?? "";   // jamais sur la ligne de commande
         info.Environment["PGCLIENTENCODING"] = "UTF8";
+        info.Environment["PGAPPNAME"] = Pharma.Application.SecuriteBase.NomsApplicationBase.Sauvegarde;   // reconnu par la sonde des connexions hors API
         if (scripts) info.Environment["PGOPTIONS"] = OptionsScripts;
         using var p = Process.Start(info) ?? throw new InvalidOperationException($"{OutilsPostgres.NomExecutable(outil, OperatingSystem.IsWindows())} n'a pas pu démarrer.");
         var sortie = p.StandardOutput.ReadToEndAsync(ct);

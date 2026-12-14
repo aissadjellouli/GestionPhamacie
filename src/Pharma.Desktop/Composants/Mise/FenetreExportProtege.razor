@@ -1,0 +1,75 @@
+@implements IDisposable
+@inject DemandesExport Demandes
+@inject SessionPoste Session
+@inject ApiClient Api
+@inject NavigationManager Nav
+@using Microsoft.AspNetCore.Components.Routing
+
+@* Export protégé (décision C du titulaire, 2026-12-13) : le mot de passe de l'employé connecté est ressaisi avant CHAQUE export (le serveur le vérifie :
+   mot de passe faux compté avec les essais de connexion, blocage après 5 refus) ; il rend un jeton d'export à usage unique. Refus : la fenêtre reste
+   ouverte, seul le mot de passe est à ressaisir ; la saisie de l'écran qui a demandé l'export reste intacte. *@
+@if (Demandes.EnCours is { } d)
+{
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-export-protege">
+        <section class="panneau fenetre-export">
+            <h2 id="t-export-protege">@d.Titre</h2>
+            <p class="detail">@d.Explication</p>
+            <div class="champ">
+                <label for="export-mdp" class="requis">Votre mot de passe</label>
+                <input id="export-mdp" data-champ="mot_de_passe_export" type="password" autocomplete="current-password" @ref="champ"
+                       @bind="motDePasse" @bind:event="oninput" @onkeydown="ToucheAsync" />
+            </div>
+            @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+            <div class="filtres">
+                <button type="button" class="btn btn-principal" disabled="@(enCours || string.IsNullOrEmpty(motDePasse))" @onclick="ConfirmerAsync">Exporter</button>
+                <button type="button" class="btn" disabled="@enCours" @onclick="Demandes.Fermer">Annuler</button>
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    private string? motDePasse, erreur;
+    private bool enCours, aFocaliser;
+    private ElementReference champ;
+    private DemandesExport.Demande? affichee;
+
+    // Session fermée ou changement d'écran : la demande appartient à l'écran quitté, elle est abandonnée
+    protected override void OnInitialized() { Demandes.Changee += Rafraichir; Session.AvantFermeture += Abandonner; Nav.LocationChanged += Navigation; }
+    public void Dispose() { Demandes.Changee -= Rafraichir; Session.AvantFermeture -= Abandonner; Nav.LocationChanged -= Navigation; }
+    private void Abandonner() { if (Demandes.EnCours is not null) Demandes.Fermer(); }
+    private void Navigation(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(Abandonner);
+
+    private void Rafraichir() => _ = InvokeAsync(() =>
+    {
+        if (!ReferenceEquals(Demandes.EnCours, affichee))
+            (affichee, motDePasse, erreur, aFocaliser) = (Demandes.EnCours, null, null, Demandes.EnCours is not null);
+        StateHasChanged();
+    });
+
+    protected override async Task OnAfterRenderAsync(bool premier)
+    {
+        if (!aFocaliser) return;
+        aFocaliser = false;
+        try { await champ.FocusAsync(); } catch (InvalidOperationException) { }
+    }
+
+    private async Task ConfirmerAsync()
+    {
+        if (Demandes.EnCours is not { } d || string.IsNullOrEmpty(motDePasse) || enCours) return;
+        (enCours, erreur) = (true, null);
+        try
+        {
+            var saisi = motDePasse;
+            motDePasse = null;   // jamais gardé : à ressaisir à chaque essai
+            var (jeton, e) = await Api.DemanderJetonExportAsync(d.Famille, saisi);
+            if (jeton is null) { erreur = e ?? "Mot de passe non vérifié."; return; }
+            if (d.EnteteHttp) Api.PreparerExport(jeton.Jeton);
+            var echec = await d.Lancer(jeton.Jeton);
+            if (echec is null) Demandes.Fermer(); else erreur = echec;
+        }
+        finally { enCours = false; }
+    }
+
+    private async Task ToucheAsync(KeyboardEventArgs e) { if (e.Key == "Enter") await ConfirmerAsync(); }
+}

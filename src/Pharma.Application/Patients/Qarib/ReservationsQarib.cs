@@ -8,12 +8,12 @@ using Pharma.Domain.Securite;
 namespace Pharma.Application.Patients.Qarib;
 
 // ---- Tracodex Qarib, étape « Ordonnance et réservation » (ticket de préparation, 2026-12-05) : réservations actives d'un dossier à l'officine ----
-// Après la mise de côté, le pharmacien prépare le sachet et imprime un ticket (prénom, n° de dossier, FIN du code, lignes et prix annoncés, date limite) ; si le
+// Après la mise de côté, le pharmacien prépare le sachet et imprime un ticket (prénom, n° de dossier, FIN du code, lignes SANS prix, date limite) ; si le
 // patient ne vient pas, il annule la réservation sans encaissement. Le central (script 096) tient les réservations : le poste ne garde rien. Le code complet n'arrive
 // jamais ici (le central ne le garde qu'en empreinte) : seuls ses 4 derniers caractères servent au ticket. Droit « patients.retirer » (même cycle que le retrait).
 
-/// <summary>Ligne mise de côté à l'officine, avec le nom lu dans le catalogue (prix annoncé par boîte).</summary>
-public sealed record LigneReservationQarib(int Ligne, long ProduitId, string Nom, int Quantite, decimal Prix);
+/// <summary>Ligne mise de côté à l'officine, avec le nom lu dans le catalogue. Aucun prix (2026-12-13).</summary>
+public sealed record LigneReservationQarib(int Ligne, long ProduitId, string Nom, int Quantite);
 
 /// <summary>Réservation active de l'officine pour un dossier : Role « principale » (code 1) ou « complement » (code 2) ; CodeFin = 4 derniers caractères du code.</summary>
 public sealed record ReservationQarib(string ReservationId, string DossierId, string Role, string? Prenom, string? CodeFin, DateTime ExpireLeUtc, IReadOnlyList<LigneReservationQarib> Lignes);
@@ -67,7 +67,7 @@ public sealed class ListerReservationsQarib(IClasseProduitsQarib classes, IEnvoi
         var noms = (await classes.LireAsync(lues.SelectMany(r => r.Lignes).Select(l => l.ProduitId).Distinct().ToList(), ct)).ToDictionary(p => p.Id, p => p.Nom);
         var reservations = lues.Where(r => RegleRetraitQarib.ReservationIdValide(r.ReservationId) && (role is null || r.Role == role))
             .Select(r => new ReservationQarib(r.ReservationId, r.DossierId, r.Role, RegleQarib.TexteAffichable(r.Prenom, 60), CodeFinValide(r.CodeFin), r.ExpireLeUtc,
-                r.Lignes.OrderBy(l => l.Ligne).Select(l => new LigneReservationQarib(l.Ligne, l.ProduitId, noms.GetValueOrDefault(l.ProduitId) ?? ResultatReservationsQarib.TexteProduitInconnu, l.Quantite, l.Prix)).ToList()))
+                r.Lignes.OrderBy(l => l.Ligne).Select(l => new LigneReservationQarib(l.Ligne, l.ProduitId, noms.GetValueOrDefault(l.ProduitId) ?? ResultatReservationsQarib.TexteProduitInconnu, l.Quantite)).ToList()))
             .ToList();
         return new(ResultatReservationsQarib.Ok, null, reservations);
     }

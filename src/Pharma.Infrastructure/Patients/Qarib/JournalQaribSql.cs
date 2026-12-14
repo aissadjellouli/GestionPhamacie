@@ -69,26 +69,6 @@ public static class JournalQaribSql
         }
     }
 
-    /// <summary>Montant annoncé de l'événement « reservee » de cette réservation, s'il existe (sel déjà créé par ADejaAsync).</summary>
-    public static async Task<decimal?> MontantAnnonceAsync(NpgsqlConnection cx, NpgsqlTransaction tx, string reservationId, CancellationToken ct)
-    {
-        await tx.SaveAsync(Savepoint, ct);
-        try
-        {
-            await using var cmd = new NpgsqlCommand(
-                "SELECT montant_annonce FROM patient_qarib_evenement WHERE reservation_cle = patient_qarib_empreinte($1) AND evenement = 'reservee' ORDER BY id LIMIT 1", cx, tx);
-            cmd.Parameters.AddWithValue(reservationId);
-            var r = await cmd.ExecuteScalarAsync(ct) is decimal d ? d : (decimal?)null;
-            await tx.ReleaseAsync(Savepoint, ct);
-            return r;
-        }
-        catch (PostgresException)
-        {
-            await tx.RollbackAsync(Savepoint, ct);
-            return null;
-        }
-    }
-
     /// <summary>Parmi ces réservations, celles qui ont déjà un événement de l'un de ces types (une seule requête). Erreur de base : toutes (on n'écrit rien).</summary>
     public static async Task<HashSet<string>> DejaNoteesAsync(NpgsqlConnection cx, NpgsqlTransaction tx, IReadOnlyCollection<string> reservations, string[] evenements, CancellationToken ct)
     {

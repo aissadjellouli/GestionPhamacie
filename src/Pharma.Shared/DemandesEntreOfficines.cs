@@ -45,11 +45,15 @@ public sealed record AnnulationConfrereRequete(string? Raison);
 public sealed record DemandeRelationLegereRequete(string? Agrement);
 
 /// <summary>Résultat d'une demande ou d'un retrait de mise en relation : statut stable (envoyee, non_trouvee, deja_reliee, limite ; ok, inconnu).</summary>
+/// <summary>Script central 131 : relation acceptée avant le passage de l'officine du certificat (ancienne légère) au logiciel complet.</summary>
+public sealed record RelationPasseeDto(Guid RelationId, Guid Officine, string? Nom, string? WilayaCode, string? Commune);
+
 public sealed record ReponseRelationLegereDto(string Statut, Guid? RelationId = null);
 
-/// <summary>Mise en relation vue par l'officine équipée : identité de la légère seulement une fois acceptée ; RetireePar : equipee ou legere.</summary>
+/// <summary>Mise en relation vue par l'officine équipée : identité de la légère seulement une fois acceptée ; RetireePar : equipee ou legere.
+/// Passee (script central 129) : relation acceptée dont la légère est passée au logiciel complet (continuité des relations).</summary>
 public sealed record RelationLegereDto(Guid RelationId, string Etat, Guid? Legere, string? Nom, string? Telephone, string? WilayaCode, string? Commune,
-    string? RetireePar, DateTimeOffset ModifieLe);
+    string? RetireePar, DateTimeOffset ModifieLe, bool Passee = false);
 
 // H2-4 (« go all H2 » du 2026-12-11, script central 124) : règlements et échanges hors demande entre une officine équipée et une officine
 // légère reliée. Sens vu du POSTE ; montant en dinars ; aucun patient, aucun employé.
@@ -84,7 +88,8 @@ public sealed record ContestationMouvementLegereRequete(string? Raison);
 // ---- Lot 6 H2-6 (scripts 237 et central 127) : reprise des échanges de la version légère par le poste de l'officine passée ----
 
 /// <summary>État de la reprise au central : statut aucune, disponible ou faite ; nombres de confrères et de lignes.</summary>
-public sealed record RepriseLegereEtatDto(string Statut, int? Confreres, int? Lignes, DateTimeOffset? RepriseLe);
+/// <remarks>Geles (script central 129) : mouvements « à confirmer » ou « contestés », hors du solde d'ouverture.</remarks>
+public sealed record RepriseLegereEtatDto(string Statut, int? Confreres, int? Lignes, DateTimeOffset? RepriseLe, int? Geles = null);
 
 /// <summary>Confrère repris : officine au central, fiche, relation (acceptee, retiree), solde d'ouverture (positif : le confrère doit à l'officine).</summary>
 public sealed record ConfrereRepriseDto(Guid Officine, string? Nom, string? Telephone, string? WilayaCode, string? Commune, string? Relation, decimal Solde);
@@ -100,7 +105,7 @@ public sealed record RepriseLegereDto(string Statut, List<ConfrereRepriseDto>? C
 public sealed record RepriseLegereNoteeRequete(int Confreres, int Lignes);
 
 /// <summary>Écran Échanges du poste : état local de la reprise (aucune, disponible, faite), nombres, date et notée au central.</summary>
-public sealed record RepriseLegereLocaleDto(string Etat, int? Confreres, int? Lignes, DateTime? FaiteLe, bool NoteeCentral);
+public sealed record RepriseLegereLocaleDto(string Etat, int? Confreres, int? Lignes, DateTime? FaiteLe, bool NoteeCentral, int? Geles = null);
 
 /// <summary>Ligne de l'historique de la version légère vue au poste (en lecture).</summary>
 public sealed record HistoriqueLegereDto(long Id, long ConfrereId, string Confrere, string Nature, string Sens, DateTime Le, string? Numero, decimal Montant,

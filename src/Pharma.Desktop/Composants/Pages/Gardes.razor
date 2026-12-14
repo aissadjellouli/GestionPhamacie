@@ -118,7 +118,7 @@
         _ => "Serveur central injoignable et aucune lecture du jour : réessayez dans un instant."
     };
 
-    internal static string Libelle(string type) => type switch { "nuit" => "Nuit", "week_end" => "Week-end", "ferie" => "Jour férié", _ => type };
+    internal static string Libelle(string type) => type switch { "nuit" => "Nuit", "week_end" => "Vendredi", "ferie" => "Jour férié", _ => type };
 
     internal static string Horaire(DateTimeOffset debut, DateTimeOffset fin)
     {

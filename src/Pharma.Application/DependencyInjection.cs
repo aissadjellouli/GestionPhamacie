@@ -72,6 +72,14 @@ public static class DependencyInjection
         services.AddScoped<ObtenirReglageTachesLaissees>();
         services.AddScoped<ModifierReglageTachesLaissees>();
         services.AddScoped<ConsulterJournal>();
+        // Carnet des opérations (loi 25-11, script 252) : traces de consultation sans doublon au rafraîchissement
+        services.AddSingleton<Commun.AntiDoublonTraces>(_ => new Commun.AntiDoublonTraces());
+        services.AddScoped<Commun.TraceConsultation>();
+        services.AddScoped<Commun.VerifierCarnet>();
+        // Carnet des opérations et inventaire des violations (script 253)
+        services.AddScoped<Commun.TraceDocumentNominatif>();
+        services.AddScoped<ProtectionDonnees.CarnetDesOperations>();
+        services.AddScoped<ProtectionDonnees.InventaireViolations>();
         services.AddScoped<RechercherPatients>();
         services.AddScoped<CreerPatient>();
         services.AddScoped<RechercherMedecins>();
@@ -238,6 +246,8 @@ public static class DependencyInjection
         services.AddScoped<Patients.MettreAJourFinDroit>();
         services.AddScoped<Patients.ListerSuiviDroitsChifa>();
         services.AddScoped<Patients.ConsulterHistoriquePatient>();
+        services.AddScoped<Patients.DroitsPersonnes>();
+        services.AddScoped<Patients.AnonymiserPatientsInactifs>();
         services.AddScoped<Patients.ListerFichierPatients>();
         services.AddScoped<Patients.LireFichePatient>();
         services.AddScoped<Contacts.ModifierCoordonneesContact>();
@@ -277,6 +287,8 @@ public static class DependencyInjection
         services.AddScoped<GererContenancesManquantes>();
         services.AddScoped<ImporterContenances>();
         services.AddScoped<Fiscal.GererTauxTva>();
+        services.AddScoped<Fiscal.ConsulterDroitTimbre>();
+        services.AddScoped<Fiscal.ModifierDroitTimbre>();
         services.AddScoped<Fiscal.TauxTvaAutorises>();
         services.AddScoped<Patients.ModifierMedecin>();
         services.AddScoped<Suivi.ModifierDelaiAlerteDettes>();
@@ -402,6 +414,9 @@ public static class DependencyInjection
         services.AddSingleton<Reseau.MemoireEtatZone>();
         services.AddScoped<Reseau.ConsulterEtatZone>();
         services.AddScoped<Reseau.ChercherZone>();
+        services.AddScoped<Reseau.ListerOfficinesStockGroupe>();
+        services.AddScoped<Reseau.ConsulterListeStockGroupe>();
+        services.AddScoped<Reseau.ConsulterVuesStockGroupe>();
         // Recherche en cascade dans tous les réseaux (« go cascade », script central 067) et lieux du référentiel pour le lieu préféré du patient
         services.AddScoped<Reseau.ChercherCascade>();
         // « Disponible ailleurs » malgré un équivalent en stock (script 202) : vérification au clic, raison et droit (ou code), garde des recherches
@@ -455,7 +470,6 @@ public static class DependencyInjection
         services.AddScoped<Patients.Qarib.LireActivationQarib>();
         services.AddScoped<Patients.Qarib.DeciderActivationQarib>();
         services.AddScoped<Patients.Qarib.ReleverQarib>();
-        services.AddSingleton<Patients.Qarib.IPrixRetraitsQarib, Patients.Qarib.PrixRetraitsQaribEnMemoire>();
         services.AddScoped<Patients.Qarib.OuvrirRetraitQarib>();
         services.AddScoped<Patients.Qarib.RattraperRetraitsQarib>();
         services.AddScoped<Patients.Qarib.ListerReservationsQarib>();
@@ -510,6 +524,18 @@ public static class DependencyInjection
         services.AddScoped<Psychotropes.AnnulerEcritureRegistre>();
         services.AddScoped<Psychotropes.ScellerRegistreMensuel>();
         services.AddScoped<Psychotropes.SuiviClassesTherapeutiques>();
+        // Registre conforme au décret 19-379 (script 250) : éditions légales, risque avéré, inventaire trimestriel, décharges, service fait, DSP
+        services.AddScoped<Psychotropes.ReglerIdentiteReglementaire>();
+        services.AddScoped<Psychotropes.ReglerRegistreLegal>();
+        services.AddScoped<Psychotropes.EditerRegistreLegal>();
+        services.AddScoped<Psychotropes.ConsulterObligationsPsychotropes>();
+        services.AddScoped<Psychotropes.GererRisqueAvere>();
+        services.AddScoped<Psychotropes.AttesterExemplairesPsychotrope>();
+        services.AddScoped<Psychotropes.InventairePsychotropes>();
+        services.AddScoped<Psychotropes.DechargesPsychotropes>();
+        services.AddScoped<Psychotropes.ServiceFaitPsychotropes>();
+        services.AddScoped<Psychotropes.SignalementsDsp>();
+        services.AddScoped<Psychotropes.BonCommandeSepare>();
         services.AddScoped<Integrite.IControleJournal, Psychotropes.ConcordanceRegistre>();
         // Journal fiscal des ventes (lot 3) : clôtures scellées, continuité des tickets, écran et export du titulaire
         services.AddScoped<Fiscal.ScellerClotureCaisse>();
@@ -524,6 +550,7 @@ public static class DependencyInjection
         services.AddScoped<TerminerInventaire>();
         services.AddScoped<ListerMouvementsComptage>();
         services.AddScoped<RepondreMouvementComptage>();
+        services.AddScoped<NoterOuvertureInventaire>();
         services.AddScoped<AnnulerInventaire>();
         services.AddScoped<DeciderEcartInventaire>();
         services.AddScoped<ModifierParametresInventaire>();
@@ -541,6 +568,13 @@ public static class DependencyInjection
         services.AddScoped<Notifications.AlertesTitulaire>();
         services.AddScoped<Notifications.IAlertesTitulaire>(sp => new Notifications.AlertesTitulaireSelonOffre(
             sp.GetRequiredService<Notifications.AlertesTitulaire>(), sp.GetRequiredService<Offre.IPacksOffre>()));
+        // Lot « export » (2026-12-13) : connexions à la base hors API, contrôle des rôles (111b), jeton d'export à usage unique
+        services.AddSingleton<SecuriteBase.EtatSondeBase>();
+        services.AddSingleton<SecuriteBase.JetonsExport>();
+        services.AddScoped<SecuriteBase.SurveillerConnexionsBase>();
+        services.AddScoped<SecuriteBase.ControlerSeparationRoles>();
+        services.AddScoped<SecuriteBase.ConsulterSecuriteBase>();
+        services.AddScoped<SecuriteBase.DemanderJetonExport>();
         services.AddScoped<Notifications.TraiterFileAttente>();
         services.AddScoped<Notifications.ConsulterAlertesNonEnvoyees>();
         services.AddScoped<Notifications.MarquerAlertesNonEnvoyeesVues>();
@@ -585,6 +619,14 @@ public static class DependencyInjection
         services.AddScoped<SecondServeur.ExporterCleScellement>();
         services.AddScoped<SecondServeur.ImporterCleScellement>();
         services.AddScoped<Sauvegardes.TesterRestaurationCopie>();
+        // Chiffrement des sauvegardes (script 251) : clé de restauration du titulaire, copies, essais trimestriels
+        services.AddScoped<Sauvegardes.ObtenirChiffrementSauvegardes>();
+        services.AddScoped<Sauvegardes.CreerCleRestauration>();
+        services.AddScoped<Sauvegardes.ConfirmerCopiesCle>();
+        services.AddScoped<Sauvegardes.DeposerCleAuCentral>();
+        services.AddScoped<Sauvegardes.RecupererCleDuCentral>();
+        services.AddScoped<Sauvegardes.EssayerRestauration>();
+        services.AddScoped<Sauvegardes.SurveillerChiffrementSauvegardes>();
         // Liste des postes autorisés (2026-11-24, script 167) : caches (mode, clés, noms réservés) et dernières preuves en singleton, gestion par le titulaire
         services.AddSingleton<Postes.RegistrePostesAutorises>();
         services.AddSingleton<Postes.DernieresPreuvesPostes>();

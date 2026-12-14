@@ -211,6 +211,7 @@ public sealed class HistoriqueNavigation(NavigationManager nav, FichesContact fi
         "patients/instances" => "Instances d’ordonnance",
         "patients/restes-ordonnance" => "Restes d’ordonnance",
         "patients/gardes" => "Pharmacies de garde",
+        "patients/droits-personnes" => "Droits des patients",
         "rapports" => "Rapports",
         "pilotage-financier" => "Tableau de bord financier",
         "pilotage-qarib" => "Tracodex Qarib",

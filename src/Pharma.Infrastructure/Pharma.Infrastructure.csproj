@@ -25,6 +25,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\Pharma.Shared\NomsProduit.cs" Link="Systeme\NomsProduit.cs" />
+    <!-- Libellés du ticket (français / arabe) : même texte que le ticket imprimé par le poste, copie INTERNE -->
+    <Compile Include="..\Pharma.Shared\LibellesTicket.cs" Link="Impression\LibellesTicket.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- Logo imprimé en tête des documents PDF -->

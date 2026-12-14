@@ -91,6 +91,12 @@ public partial class EchangesOfficinesTests
             RelationRetiree = (confrereId, journal);
             return Task.CompletedTask;
         }
+        public (long Confrere, Guid Officine, JournalDansTransaction J)? RelationPasseeRetiree { get; private set; }
+        public Task RetirerRelationPasseeAsync(long confrereId, Guid officine, long utilisateurId, JournalDansTransaction journal, CancellationToken ct = default)
+        {
+            RelationPasseeRetiree = (confrereId, officine, journal);
+            return Task.CompletedTask;
+        }
         public Task<bool> RelationsASuivreAsync(CancellationToken ct = default) => Task.FromResult(ASuivre);
         public Task<int> AppliquerRelationsAsync(IReadOnlyList<RelationLegereCentrale> relations, CancellationToken ct = default)
         {
@@ -157,6 +163,20 @@ public partial class EchangesOfficinesTests
         {
             Appel("relations");
             return Task.FromResult<IReadOnlyList<RelationLegereCentrale>>(Relations);
+        }
+        // Script central 131
+        public List<RelationPasseeCentrale> Passees { get; } = [];
+        public Guid? PasseeRetiree { get; private set; }
+        public Task<IReadOnlyList<RelationPasseeCentrale>> RelationsPasseesAsync(string adresse, CancellationToken ct = default)
+        {
+            Appel("relations_passees");
+            return Task.FromResult<IReadOnlyList<RelationPasseeCentrale>>(Passees);
+        }
+        public Task<string> RetirerRelationPasseeAsync(string adresse, Guid id, CancellationToken ct = default)
+        {
+            Appel("retrait_relation_passee");
+            PasseeRetiree = id;
+            return Task.FromResult(StatutEcriture);
         }
     }
 

@@ -15,7 +15,7 @@ internal sealed class LectureLocaleFactice(Dictionary<string, string> valeurs) :
 
 internal sealed class ParametresFiscalTracabiliteEnMemoire : IParametresFiscalTracabilite
 {
-    public ParametreFiscal Fiscal { get; set; } = new(6, "csv-v1", ";", "Africa/Algiers");
+    public ParametreFiscal Fiscal { get; set; } = new(10, "csv-v1", ";", "Africa/Algiers");
     public ParametreTracabilite Tracabilite { get; set; } = new(false, "ordonnance");
     public int Ecritures { get; private set; }
     public Task<ParametreFiscal> FiscalAsync(CancellationToken ct = default) => Task.FromResult(Fiscal);
@@ -148,21 +148,21 @@ public class ReglagesMutualisesLocauxTests
     public async Task Le_reglage_fiscal_est_enregistre_et_journalise_avant_apres()
     {
         var (fiscal, _, depot, journal, _) = Fabrique();
-        await fiscal.ExecuterAsync(new ParametreFiscal(10, "csv-v1", ",", " Europe/Paris "), 1);
-        Assert.Equal(new ParametreFiscal(10, "csv-v1", ",", "Europe/Paris"), depot.Fiscal);
+        await fiscal.ExecuterAsync(new ParametreFiscal(12, "csv-v1", ",", " Europe/Paris "), 1);
+        Assert.Equal(new ParametreFiscal(12, "csv-v1", ",", "Europe/Paris"), depot.Fiscal);
         Assert.Equal("parametre_fiscal", Assert.Single(journal.Actions));
         var d = journal.Details[0];
-        Assert.Contains("conservation_annees = 6", d["avant"]!.ToString());
-        Assert.Contains("conservation_annees = 10", d["apres"]!.ToString());
+        Assert.Contains("conservation_annees = 10", d["avant"]!.ToString());
+        Assert.Contains("conservation_annees = 12", d["apres"]!.ToString());
     }
 
     [Theory]
-    [InlineData(5, "csv-v1", ";", "Africa/Algiers", "conservation_annees")]
+    [InlineData(9, "csv-v1", ";", "Africa/Algiers", "conservation_annees")]
     [InlineData(31, "csv-v1", ";", "Africa/Algiers", "conservation_annees")]
-    [InlineData(6, "xml", ";", "Africa/Algiers", "format_export_dgi")]
-    [InlineData(6, "csv-v1", "|", "Africa/Algiers", "separateur_csv")]
-    [InlineData(6, "csv-v1", ";", "", "fuseau")]
-    [InlineData(6, "csv-v1", ";", "Mars/Olympus", "fuseau")]
+    [InlineData(10, "xml", ";", "Africa/Algiers", "format_export_dgi")]
+    [InlineData(10, "csv-v1", "|", "Africa/Algiers", "separateur_csv")]
+    [InlineData(10, "csv-v1", ";", "", "fuseau")]
+    [InlineData(10, "csv-v1", ";", "Mars/Olympus", "fuseau")]
     public async Task Le_reglage_fiscal_refuse_une_valeur_invalide_en_designant_le_champ(int annees, string format, string separateur, string fuseau, string champ)
     {
         var (fiscal, _, depot, _, _) = Fabrique();

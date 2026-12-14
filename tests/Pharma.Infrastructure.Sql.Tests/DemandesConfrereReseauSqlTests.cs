@@ -336,4 +336,27 @@ public sealed class DemandesConfrereReseauSqlTests(CopieSql copie) : IClassFixtu
         await sql.EnregistrerRelationAsync(c1, Guid.NewGuid(), u, j);
         Assert.Equal("demandee", (await echanges.ConfrereAsync(c1))!.RelationEtat);
     }
+
+    [FactSql]
+    public async Task Relation_reprise_de_la_version_legere_retiree_fiche_deliee_et_journalisee()
+    {
+        // Script central 131 : l'ancienne légère retire une relation reprise ; la fiche (reliée par la reprise) est déliée
+        var sql = new DemandesConfrereReseauSql(copie.Source);
+        var echanges = new EchangesOfficinesSql(copie.Source);
+        var (u, c, officine) = await ConfrereReseauAsync();
+        await sql.RetirerRelationPasseeAsync(c, officine, u, new JournalDansTransaction("confrere_relation_passee_retiree", "confrere", c,
+            new Dictionary<string, object?> { ["confrere"] = "essai" }, null));
+        Assert.Null((await echanges.ConfrereAsync(c))!.OfficineReseau);
+        await using var cmd = copie.Verif.CreateCommand(
+            "SELECT count(*) FROM journal_audit WHERE action = 'confrere_relation_passee_retiree' AND enregistrement_id = $1 AND utilisateur_id = $2");
+        cmd.Parameters.AddWithValue(c);
+        cmd.Parameters.AddWithValue(u);
+        Assert.Equal(1L, (long)(await cmd.ExecuteScalarAsync())!);
+        // Fiche reliée entre-temps à une autre officine : jamais déliée par erreur
+        var autre = Guid.NewGuid();
+        await copie.Donnees.ExecuterAsync("UPDATE confrere SET officine_reseau = @o WHERE id = @c", ("o", autre), ("c", c));
+        await sql.RetirerRelationPasseeAsync(c, officine, u, new JournalDansTransaction("confrere_relation_passee_retiree", "confrere", c,
+            new Dictionary<string, object?>(), null));
+        Assert.Equal(autre, (await echanges.ConfrereAsync(c))!.OfficineReseau);
+    }
 }

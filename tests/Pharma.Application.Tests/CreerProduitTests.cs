@@ -36,6 +36,10 @@ internal sealed class CatalogueEcritureEnMemoire : ICatalogueEcriture
 
 public class CreerProduitTests
 {
+    /// <summary>Information sans l'alerte « TVA 0 % hors nomenclature » (2026-12-13), pour les tests qui portent sur la classe.</summary>
+    internal static string? SansAlerteTva(string? information) =>
+        information == Pharma.Domain.Catalogue.RegleProduit.AlerteTvaExoneree(0m, false) ? null : information;
+
     private static FicheProduit Fiche(string nom = "Sintrom 4 mg cp", string dosage = "4 mg", string? code = null) =>
         new(nom, "Acénocoumarol", dosage, "comprimé", 280m, ClasseReglementaire.ListeI, code, 280m, true, 0m, 5);
 
@@ -44,7 +48,8 @@ public class CreerProduitTests
     {
         var (catalogue, journal) = (new CatalogueEcritureEnMemoire(), new JournalEspion());
         var cree = await new CreerProduit(catalogue, new DroitsFactices("catalogue.creer", "prix.modifier"), journal).ExecuterAsync(Fiche(), 2);
-        Assert.Equal((50, null), (cree.Id, cree.Information));
+        // TVA 0 % sans n° d'enregistrement de la nomenclature : seule l'alerte non bloquante (2026-12-13)
+        Assert.Equal((50, Pharma.Domain.Catalogue.RegleProduit.AlerteTvaExoneree(0m, false)), (cree.Id, cree.Information));
         Assert.Equal("Sintrom 4 mg cp", catalogue.Crees.Single().NomCommercial);
         Assert.Equal(ClasseReglementaire.ListeI, catalogue.Crees.Single().Classe);
         Assert.False(catalogue.AVerifier.Single());
@@ -126,7 +131,7 @@ public class CreerProduitTests
         var titulaire = new CatalogueEcritureEnMemoire();
         var r = await new CreerProduit(titulaire, new DroitsFactices("catalogue.creer", "prix.modifier") { Titulaire = true }, new JournalEspion())
             .ExecuterAsync(Psychotrope(ClasseReglementaire.Libre, dci) with { NumEnregistrement = num }, 1);
-        Assert.Equal((ClasseReglementaire.Libre, null), (titulaire.Crees.Single().Classe, r.Information));
+        Assert.Equal((ClasseReglementaire.Libre, null), (titulaire.Crees.Single().Classe, SansAlerteTva(r.Information)));
     }
 
     [Theory]
@@ -145,12 +150,12 @@ public class CreerProduitTests
         var titulaire = new CatalogueEcritureEnMemoire();
         var r1 = await new CreerProduit(titulaire, new DroitsFactices("catalogue.creer", "prix.modifier") { Titulaire = true }, new JournalEspion())
             .ExecuterAsync(Psychotrope(ClasseReglementaire.Libre), 1);
-        Assert.Equal((ClasseReglementaire.Libre, false, null), (titulaire.Crees.Single().Classe, titulaire.AVerifier.Single(), r1.Information));
+        Assert.Equal((ClasseReglementaire.Libre, false, null), (titulaire.Crees.Single().Classe, titulaire.AVerifier.Single(), SansAlerteTva(r1.Information)));
 
         var dejaSousRegistre = new CatalogueEcritureEnMemoire();
         var r2 = await new CreerProduit(dejaSousRegistre, new DroitsFactices("catalogue.creer", "prix.modifier"), new JournalEspion())
             .ExecuterAsync(Psychotrope(ClasseReglementaire.Psychotrope), 3);
-        Assert.Equal((ClasseReglementaire.Psychotrope, false, null), (dejaSousRegistre.Crees.Single().Classe, dejaSousRegistre.AVerifier.Single(), r2.Information));
+        Assert.Equal((ClasseReglementaire.Psychotrope, false, null), (dejaSousRegistre.Crees.Single().Classe, dejaSousRegistre.AVerifier.Single(), SansAlerteTva(r2.Information)));
 
         var nonSurveillee = new CatalogueEcritureEnMemoire();
         await new CreerProduit(nonSurveillee, new DroitsFactices("catalogue.creer", "prix.modifier"), new JournalEspion()).ExecuterAsync(Fiche(), 3);

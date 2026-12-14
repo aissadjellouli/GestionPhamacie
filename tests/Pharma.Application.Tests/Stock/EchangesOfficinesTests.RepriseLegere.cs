@@ -23,9 +23,9 @@ public partial class EchangesOfficinesTests
         public int NoteeCentral;
 
         public Task<RepriseLocale> LireAsync(CancellationToken ct = default) => Task.FromResult(Locale);
-        public Task NoterEtatAsync(string etat, int? confreres, int? lignes, CancellationToken ct = default)
+        public Task NoterEtatAsync(string etat, int? confreres, int? lignes, CancellationToken ct = default, int? geles = null)
         {
-            Locale = Locale with { Etat = etat, Confreres = confreres, Lignes = lignes };
+            Locale = Locale with { Etat = etat, Confreres = confreres, Lignes = lignes, Geles = geles };
             return Task.CompletedTask;
         }
         public Task<int> AppliquerAsync(RepriseCentrale reprise, long utilisateurId, JournalDansTransaction journal, CancellationToken ct = default)
@@ -196,12 +196,53 @@ public partial class EchangesOfficinesTests
         Assert.Equal(RegleRepriseLegere.Disponible, autre.Locale.Etat);
     }
 
+    /// <summary>Recommandation 5 de H2-6 (décision du titulaire du 2026-12-12) : le nombre de mouvements gelés est lu à la relève pour être
+    /// affiché avant la reprise ; un changement de ce seul nombre est noté.</summary>
+    [Fact]
+    public async Task Releve_note_le_nombre_de_mouvements_geles_avant_la_reprise()
+    {
+        var depot = new RepriseFausse();
+        var central = new CentralRepriseFaux { Etat = new(RegleRepriseLegere.Disponible, 2, 3, 1) };
+        var releve = new ReleverRepriseLegere(depot, central);
+        Assert.Equal(1, await releve.ExecuterAsync("https://central"));
+        Assert.Equal(1, depot.Locale.Geles);
+        central.Etat = new(RegleRepriseLegere.Disponible, 2, 3, 2);
+        Assert.Equal(1, await releve.ExecuterAsync("https://central"));
+        Assert.Equal(2, depot.Locale.Geles);
+        Assert.Equal(0, await releve.ExecuterAsync("https://central"));
+    }
+
     [Fact]
     public async Task Solde_repris_jamais_annule()
     {
         var (cas, b, _) = Especes();
         b.Reglements[5] = Regle(5, null) with { Mode = RegleEchanges.ModeReprise };
         Assert.Contains("ne s’annule pas", (await Assert.ThrowsAsync<RegleMetierException>(() => cas.AnnulerReglementAsync(5, "Erreur de solde", Titulaire))).Message);
+        Assert.Null(b.Annulation);
+    }
+
+    /// <summary>Revue du 2026-12-13 : une réponse « aucune » du central (sans nombre) ne remet pas à vide le nombre de mouvements gelés connu.</summary>
+    [Fact]
+    public async Task Reponse_aucune_garde_le_nombre_de_mouvements_geles()
+    {
+        var depot = new RepriseFausse();
+        var central = new CentralRepriseFaux { Etat = new(RegleRepriseLegere.Disponible, 2, 3, 4) };
+        var releve = new ReleverRepriseLegere(depot, central);
+        Assert.Equal(1, await releve.ExecuterAsync("https://central"));
+        Assert.Equal(4, depot.Locale.Geles);
+        central.Etat = new(RegleRepriseLegere.Aucune, null, null, null);
+        Assert.Equal(1, await releve.ExecuterAsync("https://central"));
+        Assert.Equal(RegleRepriseLegere.Aucune, depot.Locale.Etat);
+        Assert.Equal(4, depot.Locale.Geles);
+    }
+
+    /// <summary>Revue du 2026-12-13 : règlement « à confirmer » d'une ancienne légère passée au logiciel complet : ne s'annule plus.</summary>
+    [Fact]
+    public async Task Reglement_a_confirmer_d_une_legere_passee_jamais_annule()
+    {
+        var (cas, b, _) = Especes();
+        b.Reglements[6] = Regle(6, null) with { FigeLegere = true };
+        Assert.Contains("ne s’annule plus", (await Assert.ThrowsAsync<RegleMetierException>(() => cas.AnnulerReglementAsync(6, "Erreur de montant", Titulaire))).Message);
         Assert.Null(b.Annulation);
     }
 }

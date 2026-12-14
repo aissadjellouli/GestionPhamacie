@@ -113,13 +113,13 @@ internal static class RepriseEndpoints
         {
             var (contenu, nom) = await consulter.PdfAsync(id, ct);
             return Results.File(contenu, "application/pdf", nom);
-        });
+        }).JournaliserExportNominatif("reprise_rapport");
 
         reprise.MapGet("/rapports/{id:long}/rejets.csv", async (long id, ConsulterRapportsReprise consulter, CancellationToken ct) =>
         {
             var (contenu, nom) = await consulter.RejetsCsvAsync(id, ct);
             return Results.File(contenu, "text/csv", nom);
-        });
+        }).JournaliserExportNominatif("reprise_rapport");
 
         reprise.MapGet("/sessions/{id:long}/rapport", async (long id, ConsulterRapportsReprise consulter, CancellationToken ct) =>
             Results.Ok(new RapportDeLaSessionDto(await consulter.IdDeLaSessionAsync(id, ct))));

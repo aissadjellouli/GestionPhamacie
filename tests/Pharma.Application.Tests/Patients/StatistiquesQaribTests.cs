@@ -11,7 +11,7 @@ namespace Pharma.Application.Tests.Patients;
 
 /// <summary>
 /// Statistiques Qarib du poste (2026-12-06) : droits (rapports.ventes, noms d'employés au titulaire seul), bornes de période, calculs (chiffre d'affaires net des retours,
-/// panier moyen, part du CA, taux d'annulation), classement de la fin d'une réservation, montant annoncé du miroir, purge par lots, transmission de l'employé à l'annulation.
+/// panier moyen, part du CA, taux d'annulation), classement de la fin d'une réservation, miroir sans montant (jamais de prix, 2026-12-13), purge par lots, transmission de l'employé à l'annulation.
 /// </summary>
 public class StatistiquesQaribTests
 {
@@ -38,10 +38,10 @@ public class StatistiquesQaribTests
             AvecNoms = avecNoms;
             return Task.FromResult(new LectureStatistiquesQarib(new DateOnly(2026, 10, 15),
                 [
-                    new("recue", null, null, null, 40, 0), new("conforme", null, "employe", 7, 30, 0), new("non_conforme", "illisible", "employe", 7, 3, 0),
-                    new("non_conforme", "expiree", "employe", 8, 2, 0), new("declinee", "surcharge", "employe", 8, 4, 0), new("signalee", null, "employe", 7, 1, 0),
-                    new("reservee", null, null, null, 28, 5000m), new("retiree", null, "employe", 7, 22, 0),
-                    new("annulee", null, "patient", null, 2, 600m), new("annulee", null, "employe", 7, 1, 150m), new("echue", null, "echeance", null, 2, 300m)
+                    new("recue", null, null, null, 40), new("conforme", null, "employe", 7, 30), new("non_conforme", "illisible", "employe", 7, 3),
+                    new("non_conforme", "expiree", "employe", 8, 2), new("declinee", "surcharge", "employe", 8, 4), new("signalee", null, "employe", 7, 1),
+                    new("reservee", null, null, null, 28), new("retiree", null, "employe", 7, 22),
+                    new("annulee", null, "patient", null, 2), new("annulee", null, "employe", 7, 1), new("echue", null, "echeance", null, 2)
                 ],
                 new Dictionary<long, string> { [7] = "Employé A", [8] = "Employé B" },
                 new FamilleBrute(22, 41000m, 2, 9, 1, 1000m, 0m), new FamilleBrute(610, 905000m, 9, 440, 20, 5000m, 450m), new FamilleBrute(900, 1_200_000m, 30, 500, 40, 10000m, 450m),
@@ -89,11 +89,11 @@ public class StatistiquesQaribTests
     }
 
     [Fact]
-    public async Task Entonnoir_rejets_annulations_et_montant_annonce_non_vendu()
+    public async Task Entonnoir_rejets_annulations_sans_aucun_montant_annonce()
     {
         var r = await Service(new Depot()).ExecuterAsync(Du, Au, null, "semaine", Titulaire);
         Assert.Equal(new EntonnoirQarib(40, 30, 5, 1, 4, 28, 22, 3, 2), r.Entonnoir);
-        Assert.Equal(new ReservationsNonHonorees(3, 2, 1050m), r.ReservationsNonHonorees);
+        Assert.Equal(new ReservationsNonHonorees(3, 2), r.ReservationsNonHonorees);
         Assert.Equal("non_conforme:illisible", r.RejetsParMotif.First(c => c.Nombre == 3).Code);
         Assert.Contains(r.RejetsParMotif, c => c.Code == "declinee:surcharge" && c.Libelle == "Surcharge");
         Assert.Equal([("echeance", 2), ("patient", 2), ("employe", 1)], r.AnnulationsParAuteur.Select(c => (c.Code, c.Nombre)));
@@ -194,14 +194,16 @@ public class StatistiquesQaribTests
     }
 
     [Fact]
-    public void Le_miroir_calcule_le_montant_annonce_somme_des_prix_par_boite_fois_quantite()
+    public void Le_miroir_garde_les_quantites_reservees_sans_aucun_montant()
     {
         var lues = new List<ReservationCentrale>
         {
             new("0b3c8c1e-1f4e-4a54-9d5e-3a6c2f0a7b11", "7f1d2c3b-4a59-4e6f-8a90-123456069171", "principale", "Karim", "AB12", DateTime.UtcNow.AddHours(5),
-                [new(1, 1, 2, 250m), new(2, 2, 1, 480m), new(3, 3, 0, 999m)])
+                [new(1, 1, 2), new(2, 2, 1), new(3, 3, 0)])
         };
-        Assert.Equal(980m, Assert.Single(RegleStockReserveQarib.Miroir(lues)).MontantAnnonce);
+        var m = Assert.Single(RegleStockReserveQarib.Miroir(lues));
+        Assert.Null(typeof(ReservationAMiroiter).GetProperty("MontantAnnonce"));
+        Assert.Equal(3, m.Lignes.Sum(l => l.Quantite));
     }
 
     // ---- Annulation par l'employé : l'employé n'est transmis au journal que si le central a confirmé ----

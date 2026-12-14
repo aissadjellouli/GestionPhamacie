@@ -98,6 +98,11 @@
                         <label class="case"><input type="checkbox" data-champ="categorie_actif" @bind="k.Actif" /><span>Activé</span></label>
                         <label class="case"><input type="checkbox" data-champ="categorie_psychotropes" @bind="k.ExclurePsychotropes" /><span>Sans psychotropes</span></label>
                         <label class="case"><input type="checkbox" data-champ="categorie_sensibles" @bind="k.ExclureSensibles" /><span>Sans sensibles</span></label>
+                        @if (k.Cercle == "groupe")
+                        {
+                            @* Script 239 (« go stock réseau », 2026-12-12) : désactivé par défaut ; groupe du titulaire seulement, jamais hors groupe *@
+                            <label class="case" title="Les autres officines du groupe (même titulaire, confirmées) voient la liste de votre stock, réserve déduite, sans prix, fournisseur, vente, patient ni médecin ; chaque page vue est notée"><input type="checkbox" data-champ="groupe_voir_tout_stock" @bind="k.VoirToutStock" /><span>Les officines du groupe peuvent voir tout mon stock</span></label>
+                        }
                     </div>
                     <div class="ligne-champs">
                         <div class="champ">
@@ -285,6 +290,7 @@
         public string? Plafond { get; set; }
         public string? Reserve { get; set; }
         public string? Recherches { get; set; }
+        public bool VoirToutStock { get; set; }
     }
 
     private sealed class Saisie
@@ -377,7 +383,7 @@
         ficheCat = new LigneCercle
         {
             Cercle = c.Cercle, Actif = c.Actif, Niveau = c.Niveau, ExclurePsychotropes = c.ExclurePsychotropes, ExclureSensibles = c.ExclureSensibles,
-            Plafond = c.Plafond, Reserve = c.Reserve, Recherches = c.Recherches
+            Plafond = c.Plafond, Reserve = c.Reserve, Recherches = c.Recherches, VoirToutStock = c.VoirToutStock
         };
     }
 
@@ -401,6 +407,7 @@
         if (!string.IsNullOrWhiteSpace(c.Plafond)) parts.Add($"{c.Plafond.Trim()} boîte(s) max.");
         parts.Add(string.IsNullOrWhiteSpace(c.Reserve) ? "réserve : stock min." : $"réserve {c.Reserve.Trim()}");
         if (!string.IsNullOrWhiteSpace(c.Recherches)) parts.Add($"{c.Recherches.Trim()} recherche(s)/jour");
+        if (c.Cercle == "groupe" && c.VoirToutStock) parts.Add("stock visible par le groupe");
         return string.Join(" · ", parts);
     }
 
@@ -725,7 +732,8 @@
             n.Cercles.Add(new LigneCercle
             {
                 Cercle = a.Cercle, Actif = a.Actif, Niveau = a.Niveau, ExclurePsychotropes = a.ExclurePsychotropes, ExclureSensibles = a.ExclureSensibles,
-                Plafond = a.PlafondBoites?.ToString(), Reserve = a.ReserveBoites?.ToString(), Recherches = a.RecherchesJour?.ToString()
+                Plafond = a.PlafondBoites?.ToString(), Reserve = a.ReserveBoites?.ToString(), Recherches = a.RecherchesJour?.ToString(),
+                VoirToutStock = a.VoirToutStock
             });
         s = n;
         await ChangerWilayaAsync();
@@ -751,7 +759,8 @@
             var c = categorie is not null && categorie.Cercle == c0.Cercle ? categorie : c0;
             if (!Nombre(c.Plafond, "Boîtes au plus par recherche", out var p) || !Nombre(c.Reserve, "Réserve", out var r)
                 || !Nombre(c.Recherches, "Recherches par jour", out var q)) return;
-            adhesions.Add(new AdhesionReseauDto(c.Cercle, c.Actif, c.Cercle == "groupe" ? c.Niveau : "oui_non", c.ExclurePsychotropes, c.ExclureSensibles, p, r, q));
+            adhesions.Add(new AdhesionReseauDto(c.Cercle, c.Actif, c.Cercle == "groupe" ? c.Niveau : "oui_non", c.ExclurePsychotropes, c.ExclureSensibles, p, r, q,
+                c.Cercle == "groupe" && c.VoirToutStock));
         }
         enCours = true;
         try

@@ -41,6 +41,7 @@
                 {
                     <button type="button" class="btn" data-champ="rubrique_zone" disabled title="@bz">Dans mes réseaux</button>
                 }
+                <button type="button" class="btn @(rubrique == "stock" ? "btn-principal" : null)" data-champ="rubrique_stock" @onclick="OuvrirStockAsync">Stock du groupe</button>
                 <button type="button" class="btn @(rubrique == "consultations" ? "btn-principal" : null)" @onclick="OuvrirConsultationsAsync">Qui a consulté mon stock</button>
             </div>
         </div>
@@ -63,12 +64,12 @@
         {
             <section class="panneau bon-orientation" aria-labelledby="t-bon">
                 <h2 id="t-bon">Bon d’orientation</h2>
-                <p style="margin: 0">Produit recherché : <strong>@bon.Produit</strong></p>
-                <p style="margin: 0">Officine : <strong>@bon.Nom</strong></p>
-                <p style="margin: 0">Adresse : @(string.IsNullOrWhiteSpace(bon.Adresse) ? "non renseignée" : bon.Adresse)@(string.IsNullOrWhiteSpace(bon.Commune) ? "" : $" · {bon.Commune}")@(bon.WilayaCode is { } bw ? $" · wilaya {Libelles.Wilaya(bw, wilayas)}" : "")</p>
-                <p style="margin: 0">Téléphone : @(bon.Telephone ?? "non renseigné")</p>
-                <p style="margin: 0">Délivré le @bon.ReponduLe.ToLocalTime().ToString("dd/MM/yyyy à HH:mm")</p>
-                <p class="detail" style="margin: 0">Disponibilité annoncée par le réseau à cette heure : à confirmer par téléphone. Ce bon ne porte aucune donnée du patient.</p>
+                <p class="sans-marge">Produit recherché : <strong>@bon.Produit</strong></p>
+                <p class="sans-marge">Officine : <strong>@bon.Nom</strong></p>
+                <p class="sans-marge">Adresse : @(string.IsNullOrWhiteSpace(bon.Adresse) ? "non renseignée" : bon.Adresse)@(string.IsNullOrWhiteSpace(bon.Commune) ? "" : $" · {bon.Commune}")@(bon.WilayaCode is { } bw ? $" · wilaya {Libelles.Wilaya(bw, wilayas)}" : "")</p>
+                <p class="sans-marge">Téléphone : @(bon.Telephone ?? "non renseigné")</p>
+                <p class="sans-marge">Délivré le @bon.ReponduLe.ToLocalTime().ToString("dd/MM/yyyy à HH:mm")</p>
+                <p class="detail sans-marge">Disponibilité annoncée par le réseau à cette heure : à confirmer par téléphone. Ce bon ne porte aucune donnée du patient.</p>
                 <div class="actions">
                     <button type="button" class="btn btn-principal" data-champ="imprimer_bon" @onclick="ImprimerBonAsync">Imprimer</button>
                     <button type="button" class="btn" @onclick="() => bon = null">Retour à la liste</button>
@@ -116,7 +117,7 @@
                     <button type="button" class="btn btn-principal" disabled="@(produit is null || enCours || Blocage is not null)" title="@Blocage" @onclick="ChercherAsync">Chercher</button>
                     @if (produit is not null) { <span class="detail">Produit choisi : <strong>@produit.NomCommercial</strong></span> }
                 </div>
-                @if (Blocage is { } b) { <p class="message-reseau" data-champ="message_reseau" role="status" style="margin: 0">@b</p> }
+                @if (Blocage is { } b) { <p class="message-reseau sans-marge" data-champ="message_reseau" role="status">@b</p> }
             </section>
 
             @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
@@ -126,7 +127,7 @@
                     <h2 id="t-cascade">@c.Produit · @c.Quantite boîte(s) souhaitée(s)@(lieuRecherche is { } lr ? $" · {lr.Libelle}" : "") <span class="detail">· réponse du @c.ReponduLe.ToLocalTime().ToString("HH:mm")</span></h2>
                     @if (cascadeLignes.Count == 0)
                     {
-                        <p class="detail" style="margin: 0">@(lieuRecherche is null ? "Aucune officine de vos réseaux ne peut fournir cette quantité pour l’instant." : "Aucune officine de vos réseaux dans ce lieu.")</p>
+                        <p class="detail sans-marge">@(lieuRecherche is null ? "Aucune officine de vos réseaux ne peut fournir cette quantité pour l’instant." : "Aucune officine de vos réseaux dans ce lieu.")</p>
                     }
                     else
                     {
@@ -153,7 +154,7 @@
                     }
                     @if (cascadeSautes.Count > 0)
                     {
-                        <p class="detail" style="margin: 0" data-champ="niveaux_sautes">Non interrogés : @string.Join(" · ", cascadeSautes.Select(s => $"{s.Libelle} ({s.Raison})"))</p>
+                        <p class="detail sans-marge" data-champ="niveaux_sautes">Non interrogés : @string.Join(" · ", cascadeSautes.Select(s => $"{s.Libelle} ({s.Raison})"))</p>
                     }
                     @if (lieuRecherche is { ParentType: not null } lp)
                     {
@@ -169,7 +170,7 @@
                     <h2 id="t-zone">@z.Produit · @z.Quantite boîte(s) souhaitée(s) <span class="detail">· réponse du @z.ReponduLe.ToLocalTime().ToString("HH:mm")</span></h2>
                     @if (z.Officines.Count == 0)
                     {
-                        <p class="detail" style="margin: 0">Aucune officine de ce réseau ne peut fournir cette quantité pour l’instant (ou n’a activé son cercle). Seules les officines qui peuvent répondre « oui » sont listées.</p>
+                        <p class="detail sans-marge">Aucune officine de ce réseau ne peut fournir cette quantité, ni au moins la moitié, pour l’instant (ou n’a activé son cercle). Seules les officines qui répondent « Oui » ou « Majorité » sont listées.</p>
                     }
                     else
                     {
@@ -184,7 +185,7 @@
                                             <td>@Proximite(o)</td>
                                             <td>@LieuZone(o)</td>
                                             <td>@(o.Telephone ?? "—")</td>
-                                            <td>Oui (@z.Quantite boîte(s))</td>
+                                            <td>@ReponseZone(o.Resultat, z.Quantite)</td>
                                             <td>@(o.MajLe?.ToLocalTime().ToString("dd/MM HH:mm") ?? "—")</td>
                                             <td><button type="button" class="lien-bouton" data-champ="bon_orientation" @onclick="() => bon = new(z.Produit, o.Nom, o.Adresse, o.Commune, o.WilayaCode, o.Telephone, z.ReponduLe)">Bon d’orientation</button></td>
                                         </tr>
@@ -205,7 +206,7 @@
                     <h2 id="t-resultat">@r.Produit · @r.Quantite boîte(s) souhaitée(s) <span class="detail">· réponse du @r.ReponduLe.ToLocalTime().ToString("HH:mm")</span></h2>
                     @if (r.Officines.Count == 0)
                     {
-                        <p class="detail" style="margin: 0">Aucune autre officine du groupe ne partage son stock (cercle « Groupe du titulaire » à activer sur chacune).</p>
+                        <p class="detail sans-marge">Aucune autre officine du groupe ne partage son stock (cercle « Groupe du titulaire » à activer sur chacune).</p>
                     }
                     else
                     {
@@ -231,11 +232,99 @@
                 </section>
             }
         }
+        else if (rubrique == "stock")
+        {
+            @* « Go stock réseau » (2026-12-12, scripts 239 et central 130) : liste du stock d'une officine du groupe du titulaire qui l'a ouverte ;
+               jamais hors groupe ; filtre et pages faits par le serveur central, chaque page vue est notée et montrée à l'officine consultée.
+               Jamais de prix, fournisseur, vente, patient ni médecin. *@
+            @* 1366 × 768 : pas de titre au-dessus du choix (les libellés suffisent), seul le tableau défile *@
+            <section class="panneau reseau-stock-choix" aria-label="Stock d’une officine du groupe">
+                @if (officinesStock.Count == 0)
+                {
+                    <h2>Stock d’une officine du groupe <span class="detail">· officines qui ont ouvert la liste de leur stock</span></h2>
+                    <p class="detail reseau-stock-texte" data-champ="aucune_officine_stock">@(enCours ? "Lecture au serveur central…" : "Aucune officine du groupe n’a ouvert la liste de son stock (réglage « Les officines du groupe peuvent voir tout mon stock », dans les réglages du réseau de chaque officine).")</p>
+                }
+                else
+                {
+                    <div class="ligne-champs">
+                        <div class="champ reseau-stock-officine">
+                            <label for="s-officine">Officine du groupe (liste de son stock ouverte)</label>
+                            <select id="s-officine" data-champ="officine_stock" @bind="officineStock" @bind:after="ChoisirOfficineStockAsync">
+                                <option value="">Choisir une officine…</option>
+                                @foreach (var o in officinesStock)
+                                {
+                                    <option value="@o.Officine">@o.Nom@(LieuStock(o) is { Length: > 0 } ls ? $" · {ls}" : "")</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="champ reseau-stock-filtre">
+                            <label for="s-filtre">Produit</label>
+                            <input id="s-filtre" data-champ="filtre_stock" maxlength="60" placeholder="Nom du produit (facultatif)" @bind="filtreStock" @bind:event="oninput" @onkeydown="FiltreStockToucheAsync" />
+                        </div>
+                        <div class="actions reseau-stock-actions">
+                            <button type="button" class="btn btn-principal" data-champ="chercher_stock" disabled="@(officineStock is null || enCours)" @onclick="() => ChargerStockAsync(1)">Afficher</button>
+                        </div>
+                    </div>
+                }
+            </section>
+            @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+            @if (pageStock is { } ps && officinesStock.FirstOrDefault(x => x.Officine == officineStock) is { } os)
+            {
+                @* Écran fixe : seul le tableau défile (hauteur posée par poste.js), la pagination reste visible sous lui *@
+                <h2 id="t-stock-liste" class="reseau-stock-titre">@os.Nom <span class="detail">· @ps.Total produit(s)@(os.MajLe is { } mj ? $" · stock à jour du {mj.ToLocalTime():dd/MM HH:mm}" : "")</span></h2>
+                    <section class="tableau-cadre" aria-labelledby="t-stock-liste">
+                        <table class="tableau">
+                            <thead><tr><th scope="col">Produit</th><th scope="col">Dosage</th><th scope="col">Forme</th><th scope="col">Disponible</th><th scope="col">Péremption la plus proche</th></tr></thead>
+                            <tbody>
+                                @foreach (var l in ps.Lignes)
+                                {
+                                    <tr>
+                                        <th scope="row">@l.Nom</th>
+                                        <td>@(l.Dosage ?? "—")</td>
+                                        <td>@(l.Forme ?? "—")</td>
+                                        <td>@QuantiteStock(l)</td>
+                                        <td>@(l.PeremptionProche?.ToString("dd/MM/yyyy") ?? "—")</td>
+                                    </tr>
+                                }
+                                @if (ps.Lignes.Count == 0) { <tr><td colspan="5" class="detail">@(string.IsNullOrWhiteSpace(filtreStock) ? "Aucun produit disponible dans cette officine." : "Aucun produit de ce nom dans cette officine.")</td></tr> }
+                            </tbody>
+                        </table>
+                    </section>
+                <Pagination Total="ps.Total" Numero="ps.Numero" Taille="ps.Taille" Libelle="Pages du stock" OnChange="p => ChargerStockAsync(p.Numero, p.Taille)" />
+            }
+        }
         else
         {
             @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
             <section class="panneau cadre-defilant" aria-labelledby="t-consultations">
                 <h2 id="t-consultations">Qui a consulté mon stock <span class="detail">· journal tenu par le serveur central</span></h2>
+                <div class="actions reseau-vues-choix" role="group" aria-label="Journal">
+                    <button type="button" class="puce" aria-pressed="@(!voirVues)" data-champ="journal_recherches" @onclick="() => ChoisirJournalAsync(false)">Recherches</button>
+                    <button type="button" class="puce" aria-pressed="@voirVues" data-champ="journal_listes" @onclick="() => ChoisirJournalAsync(true)">Listes de mon stock</button>
+                </div>
+                @if (voirVues)
+                {
+                    <div class="tableau-cadre">
+                        <table class="tableau">
+                            <thead><tr><th scope="col">Quand</th><th scope="col">Officine du groupe</th><th scope="col">Page vue</th><th scope="col">Recherche saisie</th></tr></thead>
+                            <tbody>
+                                @foreach (var v in vues)
+                                {
+                                    <tr>
+                                        <td>@v.Le.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                                        <td>@(v.Officine ?? "Officine du groupe")</td>
+                                        <td>@v.Page</td>
+                                        <td>@(v.Filtre ? "Oui" : "Non")</td>
+                                    </tr>
+                                }
+                                @if (vues.Count == 0 && !enCours) { <tr><td colspan="4" class="detail">Aucune officine du groupe n’a vu la liste de votre stock.</td></tr> }
+                            </tbody>
+                        </table>
+                    </div>
+                    <Pagination Total="totalVues" Numero="pageVues" Taille="tailleVues" Libelle="Pages des listes vues" OnChange="p => ChargerVuesAsync(p.Numero, p.Taille)" />
+                }
+                else
+                {
                 <div class="tableau-cadre">
                     <table class="tableau">
                         <thead><tr><th scope="col">Quand</th><th scope="col">Officine</th><th scope="col">Cercle</th><th scope="col">Produit (clé)</th><th scope="col">Quantité demandée</th><th scope="col">Réponse donnée</th></tr></thead>
@@ -256,6 +345,7 @@
                     </table>
                 </div>
                 <Pagination Total="totalConsultations" Numero="pageConsultations" Taille="tailleConsultations" Libelle="Pages des consultations" OnChange="p => ChargerConsultationsAsync(p.Numero, p.Taille)" />
+                }
             </section>
         }
         @if (equivalentAilleurs is { Equivalent: not null } eqa && produit is not null)
@@ -438,9 +528,105 @@
     {
         "quantite" => (o.Quantite is > 0 and var n ? $"{n} boîte(s) disponible(s)" : "Aucune boîte disponible")
                       + (o.PeremptionProche is { } p ? $" · péremption {p:dd/MM/yyyy}" : ""),
-        "disponible" => $"Oui ({demande} boîte(s))",
+        "disponible" or "majorite" => ReponseZone(o.Resultat, demande),
         _ => o.Resultat
     };
+
+    /// <summary>Hors groupe (script central 130) : « Oui » (toute la quantité demandée, réserve déduite) ou « Majorité » (au moins la moitié) ;
+    /// jamais la quantité réelle.</summary>
+    internal static string ReponseZone(string? resultat, int demande) => resultat switch
+    {
+        "majorite" => $"Majorité (au moins la moitié de {demande} boîte(s))",
+        _ => $"Oui ({demande} boîte(s))"
+    };
+
+    // ---- Stock du groupe (« go stock réseau », script central 130) ----
+    private List<OfficineStockGroupeDto> officinesStock = [];
+    private Guid? officineStock;
+    private string? filtreStock;
+    private PageDto<LigneStockGroupeDto>? pageStock;
+    private int tailleStock = 20;
+
+    private async Task OuvrirStockAsync()
+    {
+        rubrique = "stock";
+        (erreur, resultat, zoneResultat, bon) = (null, null, null, null);
+        ViderCascade();
+        enCours = true;
+        try
+        {
+            var (l, e) = await Api.OfficinesStockGroupeAsync();
+            (officinesStock, erreur) = (l, e);
+            if (officineStock is { } o && officinesStock.All(x => x.Officine != o)) (officineStock, pageStock) = (null, null);
+        }
+        finally { enCours = false; }
+    }
+
+    private async Task ChoisirOfficineStockAsync()
+    {
+        pageStock = null;
+        if (officineStock is not null) await ChargerStockAsync(1);
+    }
+
+    private async Task FiltreStockToucheAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && officineStock is not null) await ChargerStockAsync(1);
+    }
+
+    private Task ChargerStockAsync(int page) => ChargerStockAsync(page, tailleStock);
+
+    /// <summary>Une page demandée au serveur central ; refus (officine plus ouverte, central injoignable) : message, filtre gardé.</summary>
+    private async Task ChargerStockAsync(int page, int taille)
+    {
+        if (officineStock is not { } o) return;
+        erreur = null;
+        enCours = true;
+        try
+        {
+            var (p, e) = await Api.ListeStockGroupeAsync(o, filtreStock?.Trim(), page, taille);
+            // Page au-delà de la fin (stock réduit, taille agrandie) : le central rend le vrai total (script central 136) ; retour une fois
+            // sur la dernière page, jamais un total de 0 affiché à tort
+            if (p is { Lignes.Count: 0, Total: > 0 } && p.Numero > 1)
+            {
+                var derniere = (int)Math.Ceiling(p.Total / (double)p.Taille);
+                if (derniere >= 1 && derniere < p.Numero) (p, e) = await Api.ListeStockGroupeAsync(o, filtreStock?.Trim(), derniere, p.Taille);
+            }
+            (pageStock, erreur) = (p, e);
+            if (p is not null) tailleStock = p.Taille;
+        }
+        finally { enCours = false; }
+    }
+
+    private string LieuStock(OfficineStockGroupeDto o) =>
+        string.Join(" · ", new[] { o.Commune, o.WilayaCode is { } w ? $"wilaya {Libelles.Wilaya(w, wilayas)}" : null }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+    /// <summary>Quantité utilisable (réserve déduite) si l'officine répond en « quantité exacte » au groupe ; sinon « En stock », sans quantité.</summary>
+    internal static string QuantiteStock(LigneStockGroupeDto l) => l.Quantite is { } n ? $"{n} boîte(s)" : "En stock";
+
+    // ---- Qui a consulté mon stock : recherches ou listes de mon stock vues par le groupe ----
+    private bool voirVues;
+    private List<VueStockGroupeDto> vues = [];
+    private int totalVues, pageVues = 1, tailleVues = 20;
+
+    private async Task ChoisirJournalAsync(bool listes)
+    {
+        voirVues = listes;
+        erreur = null;
+        if (listes) await ChargerVuesAsync(1, tailleVues);
+        else await ChargerConsultationsAsync(1, tailleConsultations);
+    }
+
+    private async Task ChargerVuesAsync(int page, int taille)
+    {
+        enCours = true;
+        try
+        {
+            var (p, e) = await Api.VuesStockGroupeAsync(page, taille);
+            erreur = e;
+            if (p is not null) (vues, totalVues, pageVues, tailleVues) = (p.Lignes.ToList(), p.Total, p.Numero, p.Taille);
+        }
+        finally { enCours = false; }
+    }
 
     private async Task ChercherCascadeAsync(int q)
     {
@@ -518,7 +704,7 @@
     private async Task OuvrirConsultationsAsync()
     {
         rubrique = "consultations";
-        (zoneResultat, bon) = (null, null);
+        (zoneResultat, bon, voirVues) = (null, null, false);
         ViderCascade();
         erreur = null;
         await ChargerConsultationsAsync(1, tailleConsultations);
@@ -555,6 +741,7 @@
     {
         "quantite" => "Quantité exacte",
         "disponible" => "Disponible",
+        "majorite" => "Majorité (au moins la moitié)",
         "indisponible" => "Pas disponible",
         "plafond" => "Refus : au-dessus du plafond",
         "limite" => "Refus : limite du jour",

@@ -186,10 +186,10 @@ public class JugementStockQaribTests
         private Task<bool> Conforme(string dossier) { Conformes.Add(dossier); return Task.FromResult(true); }
 
         public Task<ResultatJugementQarib> JugerAsync() =>
-            Cas().ExecuterAsync(Dossier, true, null, [new LigneProposee(1, 2, true, 100m)], false, Pharmacien);
+            Cas().ExecuterAsync(Dossier, true, null, [new LigneProposee(1, 2, true)], false, Pharmacien);
 
         public static ReservationCentrale ReservationDuCentral() =>
-            new(ReservationId, Dossier, "principale", "Fatima", "AB12", Maintenant.AddHours(20), [new LigneRetraitCentrale(1, 1, 2, 100m)]);
+            new(ReservationId, Dossier, "principale", "Fatima", "AB12", Maintenant.AddHours(20), [new LigneRetraitCentrale(1, 1, 2)]);
     }
 
     [Fact]
@@ -368,7 +368,7 @@ public class JugementStockQaribTests
     {
         public Task<IReadOnlyList<ReservationCentrale>> ReservationsAsync(string adresse, string? dossierId, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<ReservationCentrale>>(Enumerable.Range(0, nombre).Select(i =>
-                new ReservationCentrale(Guid.NewGuid().ToString(), $"D-{i}", "principale", null, null, Maintenant.AddHours(5), [new LigneRetraitCentrale(1, 1, 1, 10m)])).ToList());
+                new ReservationCentrale(Guid.NewGuid().ToString(), $"D-{i}", "principale", null, null, Maintenant.AddHours(5), [new LigneRetraitCentrale(1, 1, 1)])).ToList());
         public Task<ResultatAnnulationCentral> AnnulerReservationAsync(string adresse, string reservationId, long employeId, CancellationToken ct = default) => throw new NotSupportedException();
     }
 

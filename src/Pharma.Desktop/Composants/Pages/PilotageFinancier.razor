@@ -1,5 +1,6 @@
 ﻿@page "/pilotage-financier"
 @inject ApiClient Api
+@inject DemandesExport Export
 @inject SessionPoste Session
 @inject HistoriqueNavigation Historique
 
@@ -398,7 +399,11 @@
         return ChargerAsync();
     }
 
-    private async Task ExporterAsync(string format)
+    // Export protégé : le mot de passe est ressaisi avant chaque export (fenêtre commune), le serveur refuse sans jeton
+    private Task ExporterAsync(string format) =>
+        Export.Demander(FamillesExport.PilotageFinancier, "Exporter le tableau de bord", async () => { await ExporterTableauAsync(format); return null; });
+
+    private async Task ExporterTableauAsync(string format)
     {
         (enCours, erreur, message) = (true, null, null);
         try

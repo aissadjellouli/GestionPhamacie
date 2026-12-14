@@ -266,10 +266,10 @@ public class FormatMutuV1Tests
     [Fact]
     public void Un_modele_invalide_passe_le_format_mais_pas_la_validation_du_domaine()
     {
-        // Le format ne porte que la forme : la règle « conservation de 6 à 30 ans » est celle du domaine
+        // Le format ne porte que la forme : la règle « conservation de 10 à 30 ans » est celle du domaine
         var invalide = Element("parametre_fiscal", new MutuFiscalDto(2, "csv-v1", ";", "Africa/Algiers"));
         var octets = SerialisationMutuV1.Serialiser("parametre_fiscal", invalide);
         Assert.Equal(2, ((MutuFiscalDto)SerialisationMutuV1.Lire("parametre_fiscal", octets).Valeur!).ConservationAnnees);
-        Assert.Contains(ValidationModele.ValiderElement("parametre_fiscal", Encoding.UTF8.GetString(octets)), e => e.Contains("6 à 30"));
+        Assert.Contains(ValidationModele.ValiderElement("parametre_fiscal", Encoding.UTF8.GetString(octets)), e => e.Contains("10 à 30"));
     }
 }

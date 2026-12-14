@@ -63,6 +63,11 @@ public interface IQaribDepot
     Task<bool> EffacerAsync(string dossierId, CancellationToken ct = default);
     Task<int> PurgerAsync(DateTime maintenantUtc, CancellationToken ct = default);
     /// <summary>
+    /// Même purge, avec le nombre de lignes supprimées 30 jours après leur effacement (carnet des opérations, script 253) ; sans
+    /// implémentation propre (doublures de tests) : enveloppes seulement.
+    /// </summary>
+    async Task<(int Enveloppes, int Lignes)> PurgerDetailAsync(DateTime maintenantUtc, CancellationToken ct = default) => (await PurgerAsync(maintenantUtc, ct), 0);
+    /// <summary>
     /// Filet des refus interrompus : en une seule écriture (UPDATE ... RETURNING, un seul poste obtient chaque ligne), libère les ordonnances « à juger » dont la
     /// retenue de refus est échue (une prise ordinaire passe l'état à « prise » : elle n'est jamais touchée) et rend leur dossier et l'employé qui les retenait.
     /// Une entrée du journal d'audit (<paramref name="actionJournal"/>, au nom de l'employé qui retenait, dossier en détail) est écrite par ligne dans la même transaction.
@@ -92,7 +97,7 @@ public sealed record DemandeCentrale(string DossierId, int RangChoix, string Cle
 public sealed record JugementCentral(string DossierId, string Jugement, string? Motif, IReadOnlyList<LigneJugee>? Lignes, long EmployeId = 0, string? Commentaire = null);
 
 /// <summary>Ligne désignée par le pharmacien dans son catalogue.</summary>
-public sealed record LigneJugee(long ProduitId, int Quantite, bool EnStock, decimal? Prix, string? Libelle = null);
+public sealed record LigneJugee(long ProduitId, int Quantite, bool EnStock, string? Libelle = null);
 
 /// <summary>Charte Qarib lue au central (version et empreinte du texte affiché au titulaire).</summary>
 public sealed record CharteQarib(int Version, string Langue, string Texte, string Empreinte);
@@ -137,8 +142,8 @@ public interface IClientQaribCentral
     Task<string> AccuserEffacementAsync(string adresse, string dossierId, CancellationToken ct = default);
 }
 
-/// <summary>Ligne mise de côté lue au central : produit du catalogue de l'officine, quantité, prix annoncé au patient.</summary>
-public sealed record LigneRetraitCentrale(int Ligne, long ProduitId, int Quantite, decimal Prix);
+/// <summary>Ligne mise de côté lue au central : produit du catalogue de l'officine, quantité. Aucun prix (2026-12-13).</summary>
+public sealed record LigneRetraitCentrale(int Ligne, long ProduitId, int Quantite);
 
 /// <summary>Réponse du central à l'ouverture d'un retrait : Statut (ok, format, inconnu, autre_officine, deja_retiree, expiree, annulee, limite) ; sans donnée du patient hors le prénom.</summary>
 public sealed record RetraitOuvertCentral(string Statut, string? ReservationId, string? Role, string? Prenom, DateTime? ExpireLeUtc, IReadOnlyList<LigneRetraitCentrale> Lignes);

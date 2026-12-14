@@ -49,6 +49,13 @@ public static class RegleQarib
     /// </summary>
     public static bool PsychotropeOuSensible(string classe, bool sensible) => sensible || classe is "psychotrope" or "stupefiant";
 
+    /// <summary>
+    /// Produit que Qarib peut chercher SANS ordonnance (décision du titulaire du 2026-12-13, rôle de Qarib : un produit que la loi autorise sans
+    /// ordonnance). La liste officielle n'existe pas encore [À VÉRIFIER liste officielle] : en attendant, le filtre le plus prudent — classe « libre »
+    /// (ni liste I, ni liste II, ni psychotrope, ni stupéfiant), NON remboursable et NON sensible. Tout autre produit exige une ordonnance.
+    /// </summary>
+    public static bool ProduitSansOrdonnanceAutorise(string classe, bool remboursable, bool sensible) => classe == "libre" && !remboursable && !sensible;
+
     /// <summary>Délai de retrait valable : 2 h à 48 h.</summary>
     public static bool DelaiRetraitValide(int minutes) => minutes is >= DelaiRetraitMinMinutes and <= DelaiRetraitMaxMinutes;
 

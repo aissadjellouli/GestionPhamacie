@@ -21,8 +21,10 @@ namespace Pharma.Application.Caisse;
 /// <summary>
 /// Ligne demandée à la prise : un lot du produit et un nombre de boîtes. Boites : boîtes identifiées scannées (au plus Quantite), sorties du
 /// stock comme boîtes et gardées avec la ligne (script 234) ; exigées une par boîte quand le titulaire a rendu le scan obligatoire.
+/// RaisonLot : lot plus récent pris alors qu'un lot plus ancien est en stock, raison choisie ou validée comme à la vente (script 238,
+/// décision du titulaire du 2026-12-12) ; codes de Domain.Ventes.RaisonLot.
 /// </summary>
-public sealed record LignePriseInstance(long ProduitId, long LotId, int Quantite, IReadOnlyList<long>? Boites = null);
+public sealed record LignePriseInstance(long ProduitId, long LotId, int Quantite, IReadOnlyList<long>? Boites = null, string? RaisonLot = null);
 
 /// <summary>
 /// Prise en instance. InstanceId : ajout à cette instance ouverte du patient ; null : ajout à son instance ouverte s'il n'en a qu'une,
@@ -34,9 +36,10 @@ public sealed record LignePriseInstance(long ProduitId, long LotId, int Quantite
 public sealed record SaisiePriseInstance(long PatientId, IReadOnlyList<LignePriseInstance> Lignes, int? DelaiJours, long? InstanceId = null,
     bool Nouvelle = false, string? Commentaire = null, long? RepriseAttenteId = null, string? Poste = null);
 
-/// <summary>Ligne prête à écrire (contrôlée) : valeur d'une boîte à la prise (PPA + SHP) ; boîtes identifiées (relues sous verrou à l'écriture).</summary>
+/// <summary>Ligne prête à écrire (contrôlée) : valeur d'une boîte à la prise (PPA + SHP) ; boîtes identifiées (relues sous verrou à l'écriture) ;
+/// raison du lot servi (script 238), null si aucun lot plus ancien n'est en stock.</summary>
 public sealed record LignePriseAEcrire(long ProduitId, string Produit, long LotId, string NumeroLot, int Quantite, decimal PrixUnitaire,
-    IReadOnlyList<long>? Boites = null);
+    IReadOnlyList<long>? Boites = null, string? RaisonLot = null);
 
 /// <summary>
 /// Prise prête à écrire. InstanceId null : nouvelle instance avec cette date limite. Aujourdhui : date du jour de l'horloge de
@@ -130,6 +133,17 @@ public sealed class PrendreEnInstance(IVentesEnInstance instances, IPreparationV
         }
         if (lignes.SelectMany(x => x.Boites ?? []).GroupBy(b => b).Any(g => g.Count() > 1))
             throw new RegleMetierException("Une même boîte est scannée sur deux lignes.", "boites");
+        // Lot plus ancien en stock : raison choisie ou validée, comme à la vente (décision du titulaire du 2026-12-12, script 238)
+        var situations = await preparation.SituationsAsync(lignes.Select(x => x.LotId).Distinct().ToList(), ct);
+        for (var i = 0; i < lignes.Count; i++)
+        {
+            if (situations.GetValueOrDefault(lignes[i].LotId) is not { } sit) continue;
+            var choix = s.Lignes.Where(x => x.LotId == lignes[i].LotId).Select(x => x.RaisonLot).FirstOrDefault(r => !string.IsNullOrWhiteSpace(r));
+            lignes[i] = lignes[i] with
+            {
+                RaisonLot = SituationLot.Raison(sit.Situation, choix, lignes[i].Produit, sit.NumeroLot ?? lignes[i].NumeroLot, sit.LotDelaisse, exiger: true)
+            };
+        }
 
         await Stock.StockFige.VerifierAsync(campagnes, "les prises en instance reprennent", ct);
         var p = await instances.ParametresAsync(ct);
@@ -165,7 +179,7 @@ public sealed class PrendreEnInstance(IVentesEnInstance instances, IPreparationV
                 new Dictionary<string, object?>
                 {
                     ["numero"] = e.Numero, ["patient_id"] = s.PatientId, ["date_limite"] = e.DateLimite, ["valeur"] = e.Valeur,
-                    ["lignes"] = lignes.Select(x => new { produit_id = x.ProduitId, lot_id = x.LotId, boites = x.Quantite, boites_identifiees = x.Boites }).ToList(),
+                    ["lignes"] = lignes.Select(x => new { produit_id = x.ProduitId, lot_id = x.LotId, boites = x.Quantite, boites_identifiees = x.Boites, raison_lot = x.RaisonLot }).ToList(),
                     ["vente_attente_reprise"] = s.RepriseAttenteId
                 }, Permissions.CaisseVenteInstance), ct);
     }

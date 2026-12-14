@@ -94,7 +94,8 @@ public sealed class FichiersCopieSecours : IFichiersCopieSecours
 
     public IReadOnlyList<string> Copies(string dossier) =>
         Directory.Exists(dossier)
-            ? new DirectoryInfo(dossier).GetFiles("pharmacie_*.dump").OrderByDescending(f => f.Name, StringComparer.Ordinal).Select(f => f.FullName).ToList()
+            ? new DirectoryInfo(dossier).GetFiles("pharmacie_*.dump").Concat(new DirectoryInfo(dossier).GetFiles("pharmacie_*.dump" + ChiffrementSauvegarde.Extension))
+                .OrderByDescending(f => Path.GetFileName(ChiffrementSauvegarde.NomEnClair(f.Name)), StringComparer.Ordinal).Select(f => f.FullName).ToList()
             : [];
 
     public bool Existe(string fichier) => File.Exists(fichier);

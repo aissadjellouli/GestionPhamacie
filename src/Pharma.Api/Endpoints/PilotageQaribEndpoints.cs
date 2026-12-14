@@ -43,7 +43,7 @@ internal static class PilotageQaribEndpoints
         static VentesCompareesDto V(VentesComparees v) => new(v.Nombre, v.ChiffreAffaires, v.PanierMoyen, v.PartCaPct, v.Annulees, v.TauxAnnulationPct, v.PartTiersPayantPct, v.Retours, v.MontantRendu, v.PerteDetruite);
         return new StatistiquesQaribDto(r.Du, r.Au, r.DonneesDepuis, r.AttributionPartielle, r.RejetsNominatifsMasques,
             new EntonnoirQaribDto(r.Entonnoir.Recues, r.Entonnoir.Conformes, r.Entonnoir.NonConformes, r.Entonnoir.Signalees, r.Entonnoir.Declinees, r.Entonnoir.Reservees, r.Entonnoir.Retirees, r.Entonnoir.Annulees, r.Entonnoir.Echues),
-            new ReservationsNonHonoreesDto(r.ReservationsNonHonorees.Annulees, r.ReservationsNonHonorees.Echues, r.ReservationsNonHonorees.MontantAnnonceNonVendu),
+            new ReservationsNonHonoreesDto(r.ReservationsNonHonorees.Annulees, r.ReservationsNonHonorees.Echues),
             r.RejetsParMotif.Select(c => new CompteMotifDto(c.Code, c.Libelle, c.Nombre)).ToList(), r.RejetsParEmploye.Select(c => new CompteEmployeDto(c.UtilisateurId, c.Nom, c.Nombre)).ToList(),
             r.AnnulationsParAuteur.Select(c => new CompteMotifDto(c.Code, c.Libelle, c.Nombre)).ToList(), r.AnnulationsParEmploye.Select(c => new CompteEmployeDto(c.UtilisateurId, c.Nom, c.Nombre)).ToList(),
             V(r.Qarib), V(r.AutresOrdonnances), r.Evolution.Select(p => new PointEvolutionDto(p.Debut, p.Qarib, p.AutresOrdonnances, p.CaQarib, p.CaAutres)).ToList());

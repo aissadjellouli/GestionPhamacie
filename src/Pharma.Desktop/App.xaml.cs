@@ -101,6 +101,8 @@ public partial class App : Application
         // Historique des écrans pour « ← Retour » (un par fenêtre du poste)
         services.AddScoped<HistoriqueNavigation>();
         services.AddSingleton<DemandesAutorisation>();
+        // Export protégé (2026-12-13) : mot de passe ressaisi avant chaque export de données (fenêtre commune FenetreExportProtege)
+        services.AddSingleton<DemandesExport>();
         // « Rembourser » le trop-payé d'une régularisation Chifa : demande reprise par la colonne d'actions de la caisse (2026-11-15)
         services.AddSingleton<RemboursementsTiroir>();
 

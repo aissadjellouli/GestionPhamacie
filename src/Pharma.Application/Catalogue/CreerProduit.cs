@@ -108,7 +108,9 @@ public sealed class CreerProduit(ICatalogueEcriture catalogue, IPermissionServic
         if (aVerifier) { details["classe_choisie"] = choisie.Code(); details["a_verifier"] = true; }
         if (confirmeeContre is not null) { details["classe_confirmee"] = true; details["classe_proposee"] = confirmeeContre; }
         await journal.EcrireAsync(utilisateurId, "produit_cree", "produit", id, details, Permissions.CatalogueCreer, ct);
-        return new ProduitCree(id, information);
+        // TVA à 0 % hors nomenclature nationale : alerte non bloquante (2026-12-13)
+        var alerteTva = RegleProduit.AlerteTvaExoneree(f.TauxTva, f.NumEnregistrement is { } n && await catalogue.DansNomenclatureAsync(n, ct));
+        return new ProduitCree(id, information is null ? alerteTva : alerteTva is null ? information : $"{information} {alerteTva}");
     }
 
     private static string? NullSiVide(string s) => s.Length == 0 ? null : s;

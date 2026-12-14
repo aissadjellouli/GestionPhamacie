@@ -28,16 +28,38 @@ public sealed class RepriseLegereSqlTests(CopieSql copie) : IClassFixture<CopieS
         Assert.Equal((RegleRepriseLegere.Disponible, 2, 3, false), ((await sql.LireAsync()).Etat, (await sql.LireAsync()).Confreres, (await sql.LireAsync()).Lignes,
             (await sql.LireAsync()).NoteeCentral));
 
-        Guid a = Guid.NewGuid(), b = Guid.NewGuid();
+        // Revue du 2026-12-13 : une fiche du même nom déjà reliée à une AUTRE officine du central ne reçoit jamais le solde d'une officine reprise
+        var nomRelie = "Pharmacie Reliee " + Donnees.Suivant();
+        var relieeAilleurs = await copie.Donnees.InsererAsync(
+            "INSERT INTO confrere (nom, wilaya_code, cree_par, officine_reseau, equipe_tracodex) VALUES (@n, @w, @u, @o, true) RETURNING id",
+            ("n", nomRelie), ("w", w), ("u", u), ("o", Guid.NewGuid()));
+
+        Guid a = Guid.NewGuid(), b = Guid.NewGuid(), h1 = Guid.NewGuid(), h2 = Guid.NewGuid(), r = Guid.NewGuid();
         var nomNouveau = "Pharmacie Nouvelle " + Donnees.Suivant();
+        var nomHomonyme = "Pharmacie Homonyme " + Donnees.Suivant();
         var reprise = new RepriseCentrale("ok",
             [new(a, " " + nomExistant.ToUpperInvariant() + " ", "021", w, "Commune", "acceptee", 200m),
-             new(b, nomNouveau, new string('9', 40), "ZZ", null, "retiree", -50m)],
+             new(b, nomNouveau, new string('9', 40), "ZZ", null, "retiree", -50m),
+             // Deux confrères homonymes (même nom, même wilaya) : deux fiches, deux soldes, jamais mélangés
+             new(h1, nomHomonyme, null, w, null, "retiree", 70m),
+             new(h2, nomHomonyme, null, w, null, "acceptee", -30m),
+             new(r, nomRelie, null, w, null, "acceptee", 40m)],
             [new(Guid.NewGuid(), a, "echange", "donne", DateTime.UtcNow.AddDays(-2), "DEM-2026-00001", 500m, "confirme", null, null, "SPASFON (2)", null),
              new(Guid.NewGuid(), a, "reglement", "recu", DateTime.UtcNow.AddDays(-1), null, 100m, "annonce", "especes", "R1", null, null),
              new(Guid.NewGuid(), b, "echange", "donne", DateTime.UtcNow, null, 300m, "conteste", null, null, null, "prix")]);
         var journal = new JournalDansTransaction("legere_reprise", "legere_reprise", 1, new Dictionary<string, object?> { ["confreres"] = 2 }, "stock.echanger");
-        Assert.Equal(1, await sql.AppliquerAsync(reprise, u, journal));
+        Assert.Equal(4, await sql.AppliquerAsync(reprise, u, journal));
+
+        // Nom et wilaya uniques : le second homonyme reçoit « (2) »
+        Assert.Equal(2L, await copie.Donnees.LireAsync<long>("SELECT count(*) FROM confrere WHERE nom IN (@n, @n || ' (2)')", ("n", nomHomonyme)));
+        Assert.Equal(70m, await copie.Donnees.LireAsync<decimal>(
+            "SELECT echange_solde(id, now() + interval '1 minute') FROM confrere WHERE nom = @n", ("n", nomHomonyme)));
+        Assert.Equal(-30m, await copie.Donnees.LireAsync<decimal>(
+            "SELECT echange_solde(id, now() + interval '1 minute') FROM confrere WHERE officine_reseau = @o", ("o", h2)));
+        Assert.Equal(0m, await copie.Donnees.LireAsync<decimal>("SELECT echange_solde(@c, now() + interval '1 minute')", ("c", relieeAilleurs)));
+        Assert.Equal(nomRelie + " (2)", await copie.Donnees.LireAsync<string>("SELECT nom FROM confrere WHERE officine_reseau = @o", ("o", r)));
+        Assert.Equal(40m, await copie.Donnees.LireAsync<decimal>(
+            "SELECT echange_solde(id, now() + interval '1 minute') FROM confrere WHERE officine_reseau = @o", ("o", r)));
 
         var nouveau = await copie.Donnees.LireAsync<long>("SELECT id FROM confrere WHERE nom = @n", ("n", nomNouveau));
         Assert.Equal("vide", await copie.Donnees.LireAsync<string>("SELECT COALESCE(wilaya_code, 'vide') FROM confrere WHERE id = @c", ("c", nouveau)));   // wilaya inconnue
@@ -55,7 +77,7 @@ public sealed class RepriseLegereSqlTests(CopieSql copie) : IClassFixture<CopieS
         await Assert.ThrowsAsync<PostgresException>(() => copie.Donnees.ExecuterAsync("DELETE FROM legere_historique"));
 
         var l = await sql.LireAsync();
-        Assert.Equal((RegleRepriseLegere.Faite, 2, 3, false), (l.Etat, l.Confreres, l.Lignes, l.NoteeCentral));
+        Assert.Equal((RegleRepriseLegere.Faite, 5, 3, false), (l.Etat, l.Confreres, l.Lignes, l.NoteeCentral));   // 5 confrères repris
         await sql.NoterEtatAsync(RegleRepriseLegere.Aucune, null, null);   // jamais par-dessus une reprise faite
         Assert.Equal(RegleRepriseLegere.Faite, (await sql.LireAsync()).Etat);
         await Assert.ThrowsAsync<RegleMetierException>(() => sql.AppliquerAsync(reprise, u, journal));

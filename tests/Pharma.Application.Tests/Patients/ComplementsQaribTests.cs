@@ -91,7 +91,7 @@ public class ComplementsQaribTests
 
     private sealed class ProduitsCle : IProduitsParCleQarib
     {
-        public List<ProduitParCleQarib> Connus { get; } = [new("N:DZ123", 1, 250.50m), new("C:6130001", 2, null)];
+        public List<ProduitParCleQarib> Connus { get; } = [new("N:DZ123", 1), new("C:6130001", 2)];
         public List<IReadOnlyCollection<string>> Demandes { get; } = [];
         public Task<IReadOnlyList<ProduitParCleQarib>> LireAsync(IReadOnlyCollection<string> cles, CancellationToken ct = default)
         {
@@ -238,16 +238,6 @@ public class ComplementsQaribTests
     [InlineData("1a", false)]
     [InlineData(null, false)]
     public void Le_code_de_wilaya_est_sur_deux_chiffres(string? v, bool ok) => Assert.Equal(ok, RegleComplementQarib.WilayaCodeValide(v));
-
-    [Theory]
-    [InlineData("0", true)]
-    [InlineData("250.50", true)]
-    [InlineData("9999999.99", true)]
-    [InlineData("10000000", false)]
-    [InlineData("-1", false)]
-    [InlineData("1.234", false)]
-    public void Le_prix_est_de_zero_a_neuf_millions_avec_deux_decimales(string v, bool ok) =>
-        Assert.Equal(ok, RegleComplementQarib.PrixValide(decimal.Parse(v, System.Globalization.CultureInfo.InvariantCulture)));
 
     // ---------------------------------------------------------------- Billets d'activation
 
@@ -425,8 +415,8 @@ public class ComplementsQaribTests
         Assert.Equal([41L, 42L], r.Page!.Lignes.Select(c => c.ComplementId));
         Assert.Equal((3, 1, 2), (r.Page.Total, r.Page.Numero, r.Page.Taille));
         var lignes = r.Page.Lignes[0].Lignes;
-        Assert.Equal((1L, 250.50m), (lignes[0].ProduitId!.Value, lignes[0].Prix!.Value));
-        Assert.Equal((2L, (decimal?)null), (lignes[1].ProduitId!.Value, lignes[1].Prix));
+        Assert.Equal(1L, lignes[0].ProduitId!.Value);
+        Assert.Equal(2L, lignes[1].ProduitId!.Value);
         Assert.Null(lignes[2].ProduitId);
         Assert.Equal(3, m.Produits.Demandes.Single().Count);   // une seule lecture pour les clés de la page, sans doublon
     }
@@ -480,13 +470,13 @@ public class ComplementsQaribTests
     public async Task Confirmer_envoie_les_lignes_au_central_journalise_sans_produit_ni_prenom_et_signale()
     {
         var m = MondeAvecComplement();
-        var r = await m.Repondre().ExecuterAsync(41, true, null, [new(1, 1, 250.50m), new(2, 2, 90m)], Pharmacien);
+        var r = await m.Repondre().ExecuterAsync(41, true, null, [new(1, 1), new(2, 2)], Pharmacien);
 
         Assert.Equal((ResultatReponseComplementQarib.Ok, "reserve"), (r.Statut, r.EtatDossier));
         var (id, confirme, motif, lignes, employe) = Assert.Single(m.Central.Reponses);
         Assert.Equal((41L, true, (string?)null, Pharmacien), (id, confirme, motif, employe));
-        // Prix annoncé SHP INCLUS (décision du 2026-12-05) : le produit 2 (liste I) reçoit son SHP de 2,50 DA, le produit 1 (sans SHP) est inchangé
-        Assert.Equal([(1, 1L, 250.50m), (2, 2L, 92.50m)], lignes!.Select(l => (l.Ligne, l.ProduitId, l.Prix)));
+        // Jamais de prix (décision du 2026-12-13) : ligne et produit seulement
+        Assert.Equal([(1, 1L), (2, 2L)], lignes!.Select(l => (l.Ligne, l.ProduitId)));
         var j = Assert.Single(m.Journal.Entrees);
         Assert.Equal((RepondreComplementQarib.ActionConfirme, Permissions.PatientsCompleter), (j.Action, j.Droit));
         Assert.Equal(2, j.Details["lignes"]);
@@ -525,15 +515,12 @@ public class ComplementsQaribTests
     {
         null,
         new List<LigneReponseCentrale>(),
-        new List<LigneReponseCentrale> { new(1, 1, 10m), new(1, 2, 10m) },        // ligne en double
-        new List<LigneReponseCentrale> { new(1, 0, 10m) },                       // produit invalide
-        new List<LigneReponseCentrale> { new(1, 1, -1m) },                       // prix négatif
-        new List<LigneReponseCentrale> { new(1, 1, 10.123m) },                   // trois décimales
-        new List<LigneReponseCentrale> { new(1, 1, 10_000_000m) },               // prix trop grand
-        new List<LigneReponseCentrale> { new(1, 99, 10m) },                      // produit introuvable
-        new List<LigneReponseCentrale> { new(1, 3, 10m) },                       // psychotrope
-        new List<LigneReponseCentrale> { new(2, 4, 10m) },                       // sensible
-        new List<LigneReponseCentrale> { new(7, 1, 10m) },                       // ligne hors complément
+        new List<LigneReponseCentrale> { new(1, 1), new(1, 2) },        // ligne en double
+        new List<LigneReponseCentrale> { new(1, 0) },                       // produit invalide
+        new List<LigneReponseCentrale> { new(1, 99) },                      // produit introuvable
+        new List<LigneReponseCentrale> { new(1, 3) },                       // psychotrope
+        new List<LigneReponseCentrale> { new(2, 4) },                       // sensible
+        new List<LigneReponseCentrale> { new(7, 1) },                       // ligne hors complément
     };
 
     [Theory]
@@ -551,7 +538,7 @@ public class ComplementsQaribTests
     public async Task Confirmer_plus_de_trente_lignes_est_refuse()
     {
         var m = MondeAvecComplement();
-        var trop = Enumerable.Range(0, 31).Select(i => new LigneReponseCentrale(i, 1, 1m)).ToList();
+        var trop = Enumerable.Range(0, 31).Select(i => new LigneReponseCentrale(i, 1)).ToList();
         await Assert.ThrowsAsync<RegleMetierException>(() => m.Repondre().ExecuterAsync(41, true, null, trop, Pharmacien));
     }
 
@@ -569,12 +556,12 @@ public class ComplementsQaribTests
     [Theory]
     [InlineData("etat", RepondreComplementQarib.RefusEtat)]
     [InlineData("inconnu", RepondreComplementQarib.RefusInconnu)]
-    [InlineData("prix", "Prix invalide.")]
+    [InlineData("prix", "Le serveur central a refusé la réponse.")]   // ancien central qui attend encore un prix
     public async Task Un_refus_du_central_sur_une_reponse_devient_un_refus_metier_sans_journal(string statut, string message)
     {
         var m = MondeAvecComplement();
         m.Central.ResultatReponse = new(statut, null);
-        var e = await Assert.ThrowsAsync<RegleMetierException>(() => m.Repondre().ExecuterAsync(41, true, null, [new(1, 1, 10m)], Pharmacien));
+        var e = await Assert.ThrowsAsync<RegleMetierException>(() => m.Repondre().ExecuterAsync(41, true, null, [new(1, 1)], Pharmacien));
         Assert.Equal(message, e.Message);
         Assert.Empty(m.Journal.Entrees);
     }

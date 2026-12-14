@@ -14,9 +14,8 @@ namespace Pharma.Application.Patients.Qarib;
 /// <summary>Ligne à mettre de côté : produit du catalogue et quantité.</summary>
 public sealed record LigneAMettreDeCote(long ProduitId, int Quantite);
 
-/// <summary>Réservation lue au central, réduite à ce que l'officine garde : identifiants, date limite, produits et quantités.</summary>
-/// <param name="MontantAnnonce">Montant annoncé au patient (somme prix par boîte x quantité, SHP inclus) : indicatif, pour les statistiques ; nul si inconnu.</param>
-public sealed record ReservationAMiroiter(string ReservationId, string DossierId, DateTime ExpireLeUtc, IReadOnlyList<LigneAMettreDeCote> Lignes, decimal? MontantAnnonce = null);
+/// <summary>Réservation lue au central, réduite à ce que l'officine garde : identifiants, date limite, produits et quantités. Aucun prix ni montant (2026-12-13).</summary>
+public sealed record ReservationAMiroiter(string ReservationId, string DossierId, DateTime ExpireLeUtc, IReadOnlyList<LigneAMettreDeCote> Lignes);
 
 /// <summary>Fin d'une réservation pour le journal statistique : Evenement « annulee » ou « echue », Auteur (patient, employe, central, signalement, compte_supprime, inconnu, echeance), employé éventuel.</summary>
 public sealed record FinReservationQarib(string Evenement, string Auteur, long? UtilisateurId, DateTime? SurvenuLeUtc);
@@ -100,7 +99,7 @@ public static class RegleStockReserveQarib
             var dispo = restant.GetValueOrDefault(l.ProduitId);
             var enStock = l.EnStock && dispo >= l.Quantite;
             if (enStock) restant[l.ProduitId] = dispo - l.Quantite;
-            resultat.Add(enStock || !l.EnStock ? l : l with { EnStock = false, Prix = null });   // passée « à compléter » : plus de prix annoncé
+            resultat.Add(enStock || !l.EnStock ? l : l with { EnStock = false });   // passée « à compléter »
         }
         return resultat;
     }
@@ -109,8 +108,7 @@ public static class RegleStockReserveQarib
     public static IReadOnlyList<ReservationAMiroiter> Miroir(IReadOnlyList<ReservationCentrale> lues) =>
         lues.Where(r => RegleRetraitQarib.ReservationIdValide(r.ReservationId) && RegleQarib.DossierIdValide(r.DossierId))
             .Select(r => new ReservationAMiroiter(r.ReservationId, r.DossierId, r.ExpireLeUtc,
-                r.Lignes.Where(l => l.Quantite > 0).GroupBy(l => l.ProduitId).Select(g => new LigneAMettreDeCote(g.Key, g.Sum(l => l.Quantite))).ToList(),
-                r.Lignes.Where(l => l.Quantite > 0).Sum(l => l.Prix * l.Quantite)))
+                r.Lignes.Where(l => l.Quantite > 0).GroupBy(l => l.ProduitId).Select(g => new LigneAMettreDeCote(g.Key, g.Sum(l => l.Quantite))).ToList()))
             .ToList();
 
     /// <summary>

@@ -278,4 +278,14 @@ public static class RegleFacture
         }
         return liste;
     }
+
+    /// <summary>
+    /// Remplacement d'une facture rejetée qui a des règlements ou avoirs (2026-12-13) : mention ajoutée au commentaire de la nouvelle
+    /// facture, pour que son « déjà payé » se lise (montant reporté de la facture remplacée, dont les règlements et avoirs restent attachés).
+    /// </summary>
+    public static string CommentaireReport(string? commentaire, decimal report)
+    {
+        var mention = $"Dont {report.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"))} DA de règlements et avoirs de la facture remplacée.";
+        return string.IsNullOrWhiteSpace(commentaire) ? mention : $"{commentaire.Trim()} — {mention}";
+    }
 }

@@ -14,17 +14,19 @@ namespace Pharma.Application.Stock;
 // =====================================================================================================================================
 
 /// <summary>Fiche d'un confrère. Commune : nom (lu avec la fiche). Solde : positif = le confrère nous doit. OfficineLegere (script 235) : fiche
-/// reliée à une officine légère par une mise en relation acceptée ; RelationEtat : état de la mise en relation vu à la dernière relève.</summary>
+/// reliée à une officine légère par une mise en relation acceptée ; RelationEtat : état de la mise en relation vu à la dernière relève.
+/// RelationConflit (script 238) : autre fiche déjà reliée à la même officine légère, quand l'acceptation n'a pas pu être appliquée.</summary>
 public sealed record Confrere(long Id, string Nom, string? Pharmacien, string? Adresse, string? WilayaCode, string? Wilaya, int? CommuneId,
     string? Commune, string? Telephone, string? Email, bool EquipeTracodex, string? Note, bool Actif, decimal Solde = 0, Guid? OfficineReseau = null,
-    bool OfficineLegere = false, string? RelationEtat = null, Guid? RelationLegere = null)
+    bool OfficineLegere = false, string? RelationEtat = null, Guid? RelationLegere = null, string? RelationConflit = null,
+    string? NumeroAgrement = null, string? NumeroOrdre = null)   // script 250 : imprimés sur la décharge d'un échange de psychotropes
 {
     /// <summary>Mise en relation en attente de la réponse de l'officine légère, ou acceptée.</summary>
     public bool RelationOuverte => RelationEtat is "demandee" or "acceptee";
 }
 
 public sealed record SaisieConfrere(string? Nom, string? Pharmacien, string? Adresse, string? WilayaCode, int? CommuneId, string? Telephone,
-    string? Email, bool EquipeTracodex, string? Note);
+    string? Email, bool EquipeTracodex, string? Note, string? NumeroAgrement = null, string? NumeroOrdre = null);
 
 /// <summary>Ligne saisie. Don : LotId (lot à céder). Réception : ProduitId, n° de lot et péremption (le lot est créé ou complété).
 /// PrixUnitaire : seulement pour une valeur « libre ».</summary>
@@ -79,7 +81,7 @@ public sealed record Echange(long Id, string Numero, DateTime Le, long ConfrereI
 /// MotifAnnulation) ou règlement annulé (Annule), n° du bon de sortie du tiroir.</summary>
 public sealed record ReglementEchange(long Id, DateTime Le, long ConfrereId, string Confrere, string Sens, string Mode, decimal Montant,
     string? Reference, string Employe, string? Source = null, decimal PartTiroir = 0, long? SessionId = null, bool SessionOuverte = false,
-    long? AnnuleId = null, string? MotifAnnulation = null, bool Annule = false, string? NumeroBon = null);
+    long? AnnuleId = null, string? MotifAnnulation = null, bool Annule = false, string? NumeroBon = null, bool FigeLegere = false);
 
 /// <summary>Filtre des échanges : confrère, sens, période (dates incluses), produit (partie du nom), à notifier seulement.</summary>
 public sealed record FiltreEchanges(long? ConfrereId = null, string? Sens = null, DateOnly? Du = null, DateOnly? Au = null, string? Produit = null,
@@ -201,6 +203,9 @@ public static class RegleEchanges
     public static readonly string[] Modes = ["especes", "cheque", "virement", "autre"];
     /// <summary>H2-6 (script 237) : solde d'ouverture repris de la version légère ; jamais saisi ni annulé.</summary>
     public const string ModeReprise = "reprise";
+    /// <summary>Règlement « à confirmer » d'une ancienne officine légère passée au logiciel complet : ne s'annule plus (revue du 2026-12-13).</summary>
+    public const string MessageFigeLegere =
+        "Ce règlement est encore « à confirmer » par une ancienne officine légère passée au logiciel complet : il ne s’annule plus (il est hors du solde d’ouverture repris). Réglez-le directement avec le confrère.";
     /// <summary>Espèces (décision du titulaire du 2026-12-09) : tiroir de la caisse ouverte du poste ou coffre, au choix à chaque règlement.</summary>
     public const string Tiroir = "tiroir", Coffre = "coffre";
     public static readonly string[] Sources = [Tiroir, Coffre];
@@ -230,7 +235,9 @@ public static class RegleEchanges
         return s with
         {
             Nom = nom, Pharmacien = Texte(s.Pharmacien, 120, "pharmacien", "Pharmacien"), Adresse = Texte(s.Adresse, 300, "adresse", "Adresse"),
-            WilayaCode = Texte(s.WilayaCode, 3, "wilaya", "Wilaya"), Telephone = tel, Email = email, Note = Texte(s.Note, 500, "note", "Note")
+            WilayaCode = Texte(s.WilayaCode, 3, "wilaya", "Wilaya"), Telephone = tel, Email = email, Note = Texte(s.Note, 500, "note", "Note"),
+            NumeroAgrement = Texte(s.NumeroAgrement, 60, "numero_agrement", "N° d’agrément"),
+            NumeroOrdre = Texte(s.NumeroOrdre, 40, "numero_ordre", "N° d’inscription à l’Ordre")
         };
     }
 
@@ -317,7 +324,11 @@ public sealed class GererConfreres(IEchangesOfficines echanges, IPermissionServi
         if (id is { } existant && await echanges.ConfrereAsync(existant, ct) is null) throw new RegleMetierException("Confrère introuvable.");
         return await echanges.EnregistrerConfrereAsync(id, s, utilisateurId, new JournalDansTransaction(
             id is null ? "confrere_cree" : "confrere_modifie", "confrere", id,
-            new Dictionary<string, object?> { ["nom"] = s.Nom, ["wilaya"] = s.WilayaCode, ["equipe_tracodex"] = s.EquipeTracodex },
+            new Dictionary<string, object?>
+            {
+                ["nom"] = s.Nom, ["wilaya"] = s.WilayaCode, ["equipe_tracodex"] = s.EquipeTracodex, ["numero_agrement"] = s.NumeroAgrement,
+                ["numero_ordre"] = s.NumeroOrdre
+            },
             Permissions.StockEchanger), ct);
     }
 
@@ -520,6 +531,9 @@ public sealed class EnregistrerEchange(IEchangesOfficines echanges, IPermissionS
         if (r.Annule) throw new RegleMetierException("Ce règlement est déjà annulé.");
         // H2-6 (script 237) : le solde d'ouverture repris de la version légère ne s'annule pas (la base le refuse aussi)
         if (r.Mode == RegleEchanges.ModeReprise) throw new RegleMetierException("Un solde repris de la version légère ne s’annule pas.");
+        // Revue du 2026-12-13 : règlement encore « à confirmer » par une ancienne légère passée au logiciel complet (gelé au central, script
+        // central 134 ; hors du solde d'ouverture repris) : il ne s'annule plus (sinon l'historique repris changerait). Relu sous verrou par le dépôt.
+        if (r.FigeLegere) throw new RegleMetierException(RegleEchanges.MessageFigeLegere);
         if (r.Source == RegleEchanges.Coffre)
             await droits.ExigerAsync(utilisateurId, Permissions.TresorerieGerer, "annuler un règlement d’un confrère passé par le coffre", ct);
         if (r.Source == RegleEchanges.Tiroir && !r.SessionOuverte)

@@ -1,0 +1,470 @@
+@inject ApiClient Api
+@inject SessionPoste Session
+@inject NavigationManager Nav
+@inject HistoriqueNavigation Historique
+
+@* Registre › Obligations (script 250) : service fait des réceptions (art. 11), décharges et notifications des échanges (art. 29),
+   inventaire trimestriel et écarts justifiés (art. 35 et 36), identité réglementaire et rappels (art. 9). Une vue à la fois (puces),
+   seul le tableau défile. Saisie gardée après un refus. *@
+<div class="titre-page">
+    <div>
+        <h1>Registre des psychotropes · Obligations</h1>
+        <p class="sous-titre texte-onglet">Service fait à la réception, décharges et notifications des échanges, inventaire trimestriel, n° d’agrément et d’Ordre.</p>
+    </div>
+</div>
+
+@if (erreur is not null && fenetre is null) { <div class="erreur" role="alert">@erreur</div> }
+@if (message is not null) { <div class="succes" role="status">@message</div> }
+@if (fichier is not null)
+{
+    <div class="succes" role="status">Fichier rangé : @(emplacement ?? fichier) <button type="button" class="lien-bouton" @onclick="() => Documents.Ouvrir(fichier)">Ouvrir</button></div>
+}
+
+<section aria-label="Obligations en attente">
+    <div class="registre-legal-choix">
+        <div class="registre-legal-puces" role="tablist" aria-label="Obligation affichée">
+            @foreach (var (code, libelle, nombre) in Vues)
+            {
+                <button type="button" role="tab" class="puce" aria-selected="@(vue == code ? "true" : "false")" aria-pressed="@(vue == code ? "true" : "false")" @onclick="() => ChangerVueAsync(code)">@libelle @if (nombre > 0) { <span class="compteur">@nombre</span> }</button>
+            }
+        </div>
+        @if (vue != "identite")
+        {
+            <label class="case"><input type="checkbox" @bind="enAttente" @bind:after="() => ChargerAsync(1, taille)" /> En attente seulement</label>
+        }
+    </div>
+</section>
+
+@if (vue == "receptions")
+{
+    <section aria-label="Réceptions de psychotropes">
+        @if (receptions is { } p)
+        {
+            @if (p.Lignes.Count == 0) { <p class="vide">@(enAttente ? "Toutes les réceptions de psychotropes sont contrôlées." : "Aucune réception de psychotropes.")</p> }
+            else
+            {
+                <div class="tableau-cadre">
+                    <table class="tableau tableau-compact">
+                        <thead><tr><th scope="col">Reçue le</th><th scope="col">Fournisseur</th><th scope="col">Facture · BL</th><th scope="col" class="nombre">Produits · boîtes</th>
+                            <th scope="col">Contrôle (art. 11)</th><th scope="col"><span class="visuellement-cache">Actions</span></th></tr></thead>
+                        <tbody>
+                            @foreach (var r in p.Lignes)
+                            {
+                                <tr>
+                                    <td>@Libelles.DateHeureLocale(r.Le)</td>
+                                    <td>@r.Fournisseur</td>
+                                    <td>@(r.NumeroFacture ?? "facture à compléter") <span class="detail">@(r.NumeroBl is { } bl ? $"BL {bl}" : "")</span></td>
+                                    <td class="nombre">@r.Produits · @r.Boites</td>
+                                    <td>
+                                        @if (r.ServiceFaitLe is null) { <span class="pastille attention">à contrôler</span> }
+                                        else if (r.Conforme == true) { <span class="pastille succes">service fait</span> <span class="detail">@Libelles.DateHeureLocale(r.ServiceFaitLe.Value) · @r.ServiceFaitPar</span> }
+                                        else { <span class="pastille danger">réserves</span> <span class="detail" title="@r.Observation">@r.ServiceFaitPar · @r.Observation</span> }
+                                    </td>
+                                    <td class="actions-ligne">
+                                        @if (r.ServiceFaitLe is null) { <button type="button" class="lien-bouton" @onclick="() => OuvrirServiceFait(r)">Contrôler</button> }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            <Pagination Total="p.Total" Numero="p.Numero" Taille="p.Taille" Libelle="Pages des réceptions" OnChange="x => ChargerAsync(x.Numero, x.Taille)" />
+        }
+        else if (erreur is null) { <Chargement /> }
+    </section>
+}
+else if (vue == "decharges")
+{
+    <section aria-label="Décharges des échanges de psychotropes">
+        @if (decharges is { } p)
+        {
+            @if (p.Lignes.Count == 0) { <p class="vide">@(enAttente ? "Aucune décharge à signer ni notification à déposer." : "Aucun échange de psychotropes.")</p> }
+            else
+            {
+                <div class="tableau-cadre">
+                    <table class="tableau tableau-compact">
+                        <thead><tr><th scope="col">Décharge</th><th scope="col">Échange</th><th scope="col">Sens · confrère</th>
+                            <th scope="col">Signée</th><th scope="col">Notification (commission de wilaya)</th><th scope="col"><span class="visuellement-cache">Actions</span></th></tr></thead>
+                        <tbody>
+                            @foreach (var d in p.Lignes)
+                            {
+                                <tr>
+                                    <td>@d.Numero</td>
+                                    <td>@d.NumeroEchange <span class="detail">@Libelles.DateHeureLocale(d.Le)</span></td>
+                                    <td>@(d.Sens == "donne" ? "Cédé à" : "Reçu de") @d.Confrere</td>
+                                    <td>@if (d.SigneeLe is { } s) { <span class="pastille succes">le @s.ToString("dd/MM/yyyy")</span> } else { <span class="pastille attention">à signer</span> }</td>
+                                    <td>@if (d.NotifieLe is { } n) { <span class="pastille succes">déposée le @n.ToString("dd/MM/yyyy")</span> } else { <span class="pastille danger">à déposer</span> }</td>
+                                    <td class="actions-ligne"><span class="registre-legal-actions">
+                                        <button type="button" class="lien-bouton" disabled="@enCours" @onclick="() => FichierAsync(() => Api.DechargePdfAsync(d.EchangeId), d.Numero)">Décharge</button>
+                                        <button type="button" class="lien-bouton" disabled="@enCours" @onclick="() => FichierAsync(() => Api.NotificationCommissionPdfAsync(d.EchangeId), d.Numero)">Notification</button>
+                                        @if (d.SigneeLe is null) { <button type="button" class="lien-bouton" @onclick="() => OuvrirDate(d, false)">Signée…</button> }
+                                        @if (d.NotifieLe is null) { <button type="button" class="lien-bouton" @onclick="() => OuvrirDate(d, true)">Déposée…</button> }
+                                    </span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            <Pagination Total="p.Total" Numero="p.Numero" Taille="p.Taille" Libelle="Pages des décharges" OnChange="x => ChargerAsync(x.Numero, x.Taille)" />
+            @if (reglages?.RecapitulatifMensuel == true)
+            {
+                <div class="registre-legal-choix">
+                    <div class="champ"><label for="ob-mois">Récapitulatif du mois</label><input id="ob-mois" type="month" data-champ="mois" @bind="moisRecap" /></div>
+                    <button type="button" class="btn" disabled="@enCours" @onclick="RecapitulatifAsync">Récapitulatif mensuel (PDF)</button>
+                </div>
+            }
+        }
+        else if (erreur is null) { <Chargement /> }
+    </section>
+}
+else if (vue == "inventaire")
+{
+    <section aria-label="Inventaire trimestriel des psychotropes">
+        <div class="registre-legal-choix">
+            <button type="button" class="btn btn-principal" disabled="@(enCours || !Session.A("stock.ajuster"))" title="@(Session.A("stock.ajuster") ? null : "Droit « stock.ajuster » nécessaire")" @onclick="CompterAsync">Compter les psychotropes</button>
+            <div class="champ"><label for="ob-annee">Année</label><input id="ob-annee" type="number" data-champ="annee" min="2020" max="2100" @bind="annee" /></div>
+            <div class="registre-legal-puces" role="radiogroup" aria-label="Trimestre" data-champ="trimestre">
+                @for (var t = 1; t <= 4; t++)
+                {
+                    var tr = t;
+                    <button type="button" role="radio" class="puce" aria-checked="@(trimestre == tr ? "true" : "false")" aria-pressed="@(trimestre == tr ? "true" : "false")" @onclick="() => trimestre = tr">T@(tr)</button>
+                }
+            </div>
+            <button type="button" class="btn" disabled="@enCours" @onclick="InventaireAsync">Édition pour la commission (PDF)</button>
+            <button type="button" class="btn" disabled="@enCours" @onclick="OuvrirDepot">Dépôt noté…</button>
+        </div>
+        @if (ecarts is { } p)
+        {
+            @if (p.Lignes.Count == 0) { <p class="vide">@(enAttente ? "Aucun écart à justifier." : "Aucun écart d’inventaire sur les psychotropes.")</p> }
+            else
+            {
+                <div class="tableau-cadre">
+                    <table class="tableau tableau-compact">
+                        <thead><tr><th scope="col">Comptage</th><th scope="col">Produit · lot</th><th scope="col" class="nombre">Théorique</th><th scope="col" class="nombre">Compté</th>
+                            <th scope="col" class="nombre">Écart</th><th scope="col">Justification (art. 36)</th><th scope="col"><span class="visuellement-cache">Actions</span></th></tr></thead>
+                        <tbody>
+                            @foreach (var e in p.Lignes)
+                            {
+                                <tr>
+                                    <td>@Libelles.DateHeureLocale(e.ComptageLe)</td>
+                                    <td>@e.Produit <span class="detail">lot @e.NumeroLot</span></td>
+                                    <td class="nombre">@e.Theorique</td>
+                                    <td class="nombre">@e.Compte</td>
+                                    <td class="nombre"><strong>@e.Ecart.ToString("+#;-#;0")</strong></td>
+                                    <td>@if (e.Justification is { } j) { <span title="@j">@j</span> <span class="detail">@e.JustifiePar</span> } else { <span class="pastille danger">à justifier</span> }</td>
+                                    <td class="actions-ligne">
+                                        @if (e.Justification is null && Session.A("role.titulaire")) { <button type="button" class="lien-bouton" @onclick="() => OuvrirJustification(e)">Justifier</button> }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            <Pagination Total="p.Total" Numero="p.Numero" Taille="p.Taille" Libelle="Pages des écarts" OnChange="x => ChargerAsync(x.Numero, x.Taille)" />
+        }
+        else if (erreur is null) { <Chargement /> }
+    </section>
+}
+else
+{
+    <div class="registre-legal-panneaux">
+        <section class="panneau" aria-labelledby="t-identite">
+            <h2 id="t-identite">N° d’agrément et d’inscription à l’Ordre</h2>
+            <p class="detail">Imprimés sur le bon de commande des psychotropes (décret 21-196, art. 9), les décharges et les éditions. Vide : « à compléter ». Titulaire seul.</p>
+            <div class="ligne-champs">
+                <div class="champ"><label for="ob-agrement">N° d’agrément de l’officine</label><input id="ob-agrement" type="text" data-champ="numero_agrement" maxlength="60" disabled="@(!Session.A("role.titulaire"))" @bind="agrement" /></div>
+                <div class="champ"><label for="ob-ordre">N° d’inscription à l’Ordre</label><input id="ob-ordre" type="text" data-champ="numero_ordre" maxlength="40" disabled="@(!Session.A("role.titulaire"))" @bind="ordre" /></div>
+            </div>
+            @if (Session.A("role.titulaire")) { <div class="registre-legal-boutons"><button type="button" class="btn btn-principal" disabled="@enCours" @onclick="EnregistrerIdentiteAsync">Enregistrer</button></div> }
+        </section>
+        <section class="panneau" aria-labelledby="t-rappels">
+            <h2 id="t-rappels">Rappels</h2>
+            @if (obligations is { } o)
+            {
+                <ul class="registre-legal-resume">
+                    <li>Jours sans impression quotidienne <span class="compteur neutre">@o.JoursNonImprimes.Count</span></li>
+                    <li>Réceptions à contrôler <span class="compteur neutre">@o.ReceptionsSansServiceFait</span></li>
+                    <li>Décharges à signer <span class="compteur neutre">@o.DechargesASigner</span></li>
+                    <li>Notifications à déposer <span class="compteur neutre">@o.NotificationsADeposer</span></li>
+                    <li>Écarts à justifier <span class="compteur neutre">@o.EcartsAJustifier</span></li>
+                    <li>Signalements DSP à transmettre <span class="compteur neutre">@o.SignalementsNonTransmis</span></li>
+                    <li>Inventaires trimestriels à déposer : @(o.TrimestresADeposer.Count == 0 ? "aucun" : string.Join(", ", o.TrimestresADeposer))</li>
+                </ul>
+            }
+            <div class="ligne-champs">
+                <div class="champ"><label for="ob-depuis">Rappels à partir du</label><input id="ob-depuis" type="date" data-champ="rappels_depuis" disabled="@(!Session.A("role.titulaire"))" @bind="rappelsDepuis" /></div>
+                <label class="case"><input type="checkbox" disabled="@(!Session.A("role.titulaire"))" @bind="recapitulatif" /> Récapitulatif mensuel des échanges</label>
+            </div>
+            @if (Session.A("role.titulaire")) { <div class="registre-legal-boutons"><button type="button" class="btn" disabled="@enCours" @onclick="EnregistrerReglagesAsync">Enregistrer les rappels</button></div> }
+        </section>
+    </div>
+}
+
+@if (fenetre == "service" && receptionChoisie is { } rc)
+{
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-service">
+        <section class="panneau registre-legal-fenetre">
+            <h2 id="t-service">Contrôle de la réception du @Libelles.DateHeureLocale(rc.Le) (@rc.Fournisseur)</h2>
+            <p class="detail">Décret 19-379, art. 11 : conformité de la facture au bon de commande, n° de lot, quantité livrée, date de péremption. Tout conforme : « service fait ». Portez aussi la mention, la date, votre signature et votre griffe sur la facture.</p>
+            @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+            <label class="case"><input type="checkbox" @bind="sfFacture" /> Facture conforme au bon de commande</label>
+            <label class="case"><input type="checkbox" @bind="sfLots" /> N° de lot conformes</label>
+            <label class="case"><input type="checkbox" @bind="sfQuantites" /> Quantités livrées conformes</label>
+            <label class="case"><input type="checkbox" @bind="sfPeremptions" /> Dates de péremption conformes</label>
+            <div class="champ"><label for="sf-obs" class="@(sfFacture && sfLots && sfQuantites && sfPeremptions ? null : "requis")">Observation (réserves)</label><textarea id="sf-obs" data-champ="observation" maxlength="1000" @bind="sfObservation"></textarea></div>
+            <div class="registre-legal-boutons">
+                <button type="button" class="btn" @onclick="Fermer">Annuler</button>
+                <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="NoterServiceFaitAsync">@(sfFacture && sfLots && sfQuantites && sfPeremptions ? "Service fait" : "Noter les réserves")</button>
+            </div>
+        </section>
+    </div>
+}
+else if (fenetre == "date" && dechargeChoisie is { } dc)
+{
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-date">
+        <section class="panneau registre-legal-fenetre">
+            <h2 id="t-date">@(dateDepot ? $"Notification de la décharge {dc.Numero} déposée à la DSP" : $"Décharge {dc.Numero} signée par les deux officines")</h2>
+            <p class="detail">La date se note une seule fois.</p>
+            @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+            @if (dateDepot)
+            {
+                <div class="champ"><label for="dt-le" class="requis">Déposée le</label><input id="dt-le" type="date" data-champ="notifie_le" @bind="dateChoisie" /></div>
+            }
+            else
+            {
+                <div class="champ"><label for="dt-le" class="requis">Signée le</label><input id="dt-le" type="date" data-champ="signee_le" @bind="dateChoisie" /></div>
+            }
+            <div class="registre-legal-boutons">
+                <button type="button" class="btn" @onclick="Fermer">Annuler</button>
+                <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="NoterDateAsync">Enregistrer</button>
+            </div>
+        </section>
+    </div>
+}
+else if (fenetre == "justification" && ecartChoisi is { } ec)
+{
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-justif">
+        <section class="panneau registre-legal-fenetre">
+            <h2 id="t-justif">Justifier l’écart de @ec.Ecart.ToString("+#;-#") sur @ec.Produit (lot @ec.NumeroLot)</h2>
+            <p class="detail">Décret 19-379, art. 36 (rédaction du 21-196) : écart signalé et justifié auprès de la commission de wilaya. La justification ne se modifie plus.</p>
+            @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+            <div class="champ"><label for="ju-texte" class="requis">Justification</label><textarea id="ju-texte" data-champ="justification" maxlength="1000" @bind="justification"></textarea></div>
+            <div class="registre-legal-boutons">
+                <button type="button" class="btn" @onclick="Fermer">Annuler</button>
+                <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="JustifierAsync">Enregistrer</button>
+            </div>
+        </section>
+    </div>
+}
+else if (fenetre == "depot")
+{
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-depot">
+        <section class="panneau registre-legal-fenetre">
+            <h2 id="t-depot">Inventaire du @(trimestre == 1 ? "1er" : $"{trimestre}e") trimestre @annee déposé à la commission de wilaya</h2>
+            <p class="detail">Décret 19-379, art. 35 : copie adressée à la commission de wilaya. La date se note une seule fois.</p>
+            @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+            <div class="champ"><label for="dp-le" class="requis">Déposé le</label><input id="dp-le" type="date" data-champ="depose_le" @bind="dateChoisie" /></div>
+            <div class="registre-legal-boutons">
+                <button type="button" class="btn" @onclick="Fermer">Annuler</button>
+                <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="NoterDepotAsync">Enregistrer</button>
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    private string vue = "receptions";
+    private bool enAttente = true, enCours;
+    private string? erreur, message, fichier, emplacement, fenetre;
+    private int taille = Pagination.TailleParDefaut;
+    private ObligationsPsychotropesDto? obligations;
+    private ParametresRegistreLegalDto? reglages;
+    private PageDto<ReceptionPsychotropesDto>? receptions;
+    private PageDto<SuiviDechargeDto>? decharges;
+    private PageDto<EcartPsychotropeDto>? ecarts;
+    private ReceptionPsychotropesDto? receptionChoisie;
+    private SuiviDechargeDto? dechargeChoisie;
+    private EcartPsychotropeDto? ecartChoisi;
+    private bool sfFacture = true, sfLots = true, sfQuantites = true, sfPeremptions = true, dateDepot, recapitulatif;
+    private string? sfObservation, justification, agrement, ordre;
+    private DateOnly? dateChoisie;
+    private DateOnly rappelsDepuis = DateOnly.FromDateTime(DateTime.Today);
+    private DateTime moisRecap = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private int annee = DateTime.Today.Year, trimestre = (DateTime.Today.Month - 1) / 3 + 1;
+
+    private IEnumerable<(string Code, string Libelle, int Nombre)> Vues =>
+    [
+        ("receptions", "Service fait (art. 11)", obligations?.ReceptionsSansServiceFait ?? 0),
+        ("decharges", "Décharges (art. 29)", (obligations?.DechargesASigner ?? 0) + (obligations?.NotificationsADeposer ?? 0)),
+        ("inventaire", "Inventaire trimestriel (art. 35-36)", (obligations?.EcartsAJustifier ?? 0) + (obligations?.TrimestresADeposer.Count ?? 0)),
+        ("identite", "Agrément et rappels", obligations?.IdentiteIncomplete == true ? 1 : 0)
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Trimestre proposé : le dernier terminé
+        if (trimestre == 1) (annee, trimestre) = (annee - 1, 4); else trimestre--;
+        // « ← Retour » retrouve la vue, le filtre et la page
+        Historique.Suivre("registre-obligations", e =>
+        {
+            e.Mettre("vue", vue); e.Mettre("attente", enAttente ? "oui" : "non"); e.Mettre("taille", (long?)taille);
+            e.Mettre("page", (long?)(vue switch { "receptions" => receptions?.Numero, "decharges" => decharges?.Numero, "inventaire" => ecarts?.Numero, _ => null } ?? 1));
+        });
+        var numero = 1;
+        if (Historique.Restaurer("registre-obligations") is { } h)
+        {
+            vue = Vues.Any(v => v.Code == h.Texte("vue")) ? h.Texte("vue")! : vue;
+            enAttente = h.Texte("attente") != "non";
+            (numero, taille) = (h.Entier("page") ?? 1, h.Entier("taille") ?? taille);
+        }
+        (reglages, _) = await Api.ReglagesRegistreLegalAsync();
+        await ChargerObligationsAsync();
+        if (vue == "identite") await ChangerVueAsync(vue); else await ChargerAsync(numero, taille);
+    }
+
+    private async Task ChargerObligationsAsync()
+    {
+        string? e;
+        (obligations, e) = await Api.ObligationsPsychotropesAsync();
+        erreur ??= e;
+    }
+
+    private async Task ChangerVueAsync(string v)
+    {
+        (vue, erreur, message, fichier) = (v, null, null, null);
+        if (v == "identite")
+        {
+            var (i, e) = await Api.IdentiteReglementaireAsync();
+            (agrement, ordre, erreur) = (i?.NumeroAgrement, i?.NumeroOrdre, e);
+            (reglages, _) = await Api.ReglagesRegistreLegalAsync();
+            (rappelsDepuis, recapitulatif) = (reglages?.RappelsDepuis ?? rappelsDepuis, reglages?.RecapitulatifMensuel ?? false);
+            return;
+        }
+        await ChargerAsync(1, taille);
+    }
+
+    private async Task ChargerAsync(int numero, int t)
+    {
+        taille = t;
+        string? e = null;
+        switch (vue)
+        {
+            case "receptions": { var (r, x) = await Api.ReceptionsPsychotropesAsync(enAttente, numero, t); (receptions, e) = (r ?? receptions, x); break; }
+            case "decharges": { var (r, x) = await Api.DechargesPsychotropesAsync(enAttente, numero, t); (decharges, e) = (r ?? decharges, x); break; }
+            case "inventaire": { var (r, x) = await Api.EcartsPsychotropesAsync(enAttente, numero, t); (ecarts, e) = (r ?? ecarts, x); break; }
+        }
+        erreur = e;
+    }
+
+    private void Fermer() => (fenetre, erreur) = (null, null);
+
+    private void OuvrirServiceFait(ReceptionPsychotropesDto r) =>
+        (fenetre, erreur, message, receptionChoisie, sfFacture, sfLots, sfQuantites, sfPeremptions, sfObservation) = ("service", null, null, r, true, true, true, true, null);
+
+    private async Task NoterServiceFaitAsync()
+    {
+        if (receptionChoisie is null) return;
+        enCours = true;
+        var e = await Api.NoterServiceFaitAsync(receptionChoisie.ReceptionId, new ServiceFaitRequete(sfFacture, sfLots, sfQuantites, sfPeremptions, sfObservation));
+        enCours = false;
+        if (e is not null) { erreur = e; return; }   // saisie gardée
+        (fenetre, message) = (null, $"Contrôle de la réception du {Libelles.DateHeureLocale(receptionChoisie.Le)} noté.");
+        await ChargerObligationsAsync();
+        await ChargerAsync(receptions?.Numero ?? 1, taille);
+    }
+
+    private void OuvrirDate(SuiviDechargeDto d, bool depot) =>
+        (fenetre, erreur, message, dechargeChoisie, dateDepot, dateChoisie) = ("date", null, null, d, depot, DateOnly.FromDateTime(DateTime.Today));
+
+    private async Task NoterDateAsync()
+    {
+        if (dechargeChoisie is null) return;
+        if (dateChoisie is null) { erreur = Api.SignalerChamp(dateDepot ? "notifie_le" : "signee_le", "Indiquez la date."); return; }
+        enCours = true;
+        var e = dateDepot ? await Api.NoterNotificationEchangeAsync(dechargeChoisie.EchangeId, dateChoisie.Value)
+                          : await Api.SignerDechargeAsync(dechargeChoisie.EchangeId, dateChoisie.Value);
+        enCours = false;
+        if (e is not null) { erreur = e; return; }
+        (fenetre, message) = (null, dateDepot ? $"Dépôt de la notification {dechargeChoisie.Numero} noté." : $"Signature de la décharge {dechargeChoisie.Numero} notée.");
+        await ChargerObligationsAsync();
+        await ChargerAsync(decharges?.Numero ?? 1, taille);
+    }
+
+    private void OuvrirJustification(EcartPsychotropeDto e) => (fenetre, erreur, message, ecartChoisi, justification) = ("justification", null, null, e, null);
+
+    private async Task JustifierAsync()
+    {
+        if (ecartChoisi is null) return;
+        if (string.IsNullOrWhiteSpace(justification) || justification.Trim().Length < 10)
+        { erreur = Api.SignalerChamp("justification", "Justifiez l’écart (10 caractères au moins)."); return; }
+        enCours = true;
+        var e = await Api.JustifierEcartPsychotropeAsync(ecartChoisi.LigneInventaireId, justification.Trim());
+        enCours = false;
+        if (e is not null) { erreur = e; return; }
+        (fenetre, message) = (null, $"Écart sur {ecartChoisi.Produit} justifié.");
+        await ChargerObligationsAsync();
+        await ChargerAsync(ecarts?.Numero ?? 1, taille);
+    }
+
+    private void OuvrirDepot() => (fenetre, erreur, message, dateChoisie) = ("depot", null, null, DateOnly.FromDateTime(DateTime.Today));
+
+    private async Task NoterDepotAsync()
+    {
+        if (dateChoisie is null) { erreur = Api.SignalerChamp("depose_le", "Indiquez la date du dépôt."); return; }
+        enCours = true;
+        var e = await Api.NoterDepotTrimestreAsync(annee, trimestre, dateChoisie.Value);
+        enCours = false;
+        if (e is not null) { erreur = e; return; }
+        (fenetre, message) = (null, $"Dépôt de l’inventaire du trimestre {trimestre} de {annee} noté.");
+        await ChargerObligationsAsync();
+    }
+
+    private async Task CompterAsync()
+    {
+        enCours = true;
+        var (id, e) = await Api.CommencerInventairePsychotropesAsync();
+        enCours = false;
+        if (e is not null) { erreur = e; return; }
+        Nav.NavigateTo($"inventaire?ouvrir={id!.Id}");
+    }
+
+    private Task InventaireAsync() => FichierAsync(() => Api.InventaireTrimestrielAsync(annee, trimestre), $"T{trimestre} {annee}");
+
+    private Task RecapitulatifAsync() => FichierAsync(() => Api.RecapitulatifEchangesPdfAsync(moisRecap.Year, moisRecap.Month), $"{moisRecap:MM/yyyy}");
+
+    private async Task FichierAsync(Func<Task<(byte[]?, string?, string?)>> produire, string reference)
+    {
+        (erreur, message, fichier, enCours) = (null, null, null, true);
+        try
+        {
+            var (contenu, nom, e) = await produire();
+            if (e is not null) { erreur = e; return; }
+            var doc = await Documents.RangerAsync(Api, "Registre", nom!, contenu!);
+            (fichier, emplacement, erreur) = (doc.CheminLocal, doc.Emplacement, doc.Erreur);
+            Documents.Ouvrir(fichier);
+        }
+        catch (Exception ex) { erreur = $"Fichier {reference} impossible à ouvrir : {ex.Message}"; }
+        finally { enCours = false; }
+    }
+
+    private async Task EnregistrerIdentiteAsync()
+    {
+        enCours = true;
+        var e = await Api.EnregistrerIdentiteReglementaireAsync(agrement, ordre);
+        enCours = false;
+        (erreur, message) = e is null ? ((string?)null, (string?)"N° d’agrément et d’Ordre enregistrés.") : (e, null);
+        if (e is null) await ChargerObligationsAsync();
+    }
+
+    private async Task EnregistrerReglagesAsync()
+    {
+        enCours = true;
+        var e = await Api.EnregistrerReglagesRegistreLegalAsync(new ParametresRegistreLegalDto(rappelsDepuis, recapitulatif));
+        enCours = false;
+        (erreur, message) = e is null ? ((string?)null, (string?)"Rappels enregistrés.") : (e, null);
+        if (e is null) { (reglages, _) = await Api.ReglagesRegistreLegalAsync(); await ChargerObligationsAsync(); }
+    }
+}

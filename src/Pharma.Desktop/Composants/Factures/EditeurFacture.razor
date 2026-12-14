@@ -35,7 +35,7 @@
     else if (destinataire == "patient")
     {
         @* Patient : propositions pendant la frappe (ChoixPatient, 2026-11-18 ; le droit factures.gerer suffit), choix affiché avec « Changer » *@
-        <ChoixPatient Id="f-patient" Libelle="Patient" data-champ="patient" TexteInitial="@recherchePatient" OnTexte="t => recherchePatient = t"
+        <ChoixPatient Id="f-patient" Contexte="factures" Libelle="Patient" data-champ="patient" TexteInitial="@recherchePatient" OnTexte="t => recherchePatient = t"
                       Choix="@(patient is { } p ? ChoixPatient.Nom(p) + (p.NumAssure is { } n ? $" · n° d’assuré {n}" : "") : null)"
                       OnChoisi="x => patient = x" OnEfface="() => { patient = null; candidates = []; }" />
     }

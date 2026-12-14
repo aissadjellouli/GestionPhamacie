@@ -15,7 +15,7 @@ public static class MarqueurDemo
         if (string.IsNullOrWhiteSpace(chaineConnexion)) return null;
         try
         {
-            var b = new NpgsqlConnectionStringBuilder(chaineConnexion) { Timeout = 5 };
+            var b = new NpgsqlConnectionStringBuilder(chaineConnexion) { Timeout = 5, Pooling = false, ApplicationName = Pharma.Application.SecuriteBase.NomsApplicationBase.ApiPonctuelle };
             await using var c = new NpgsqlConnection(b.ConnectionString);
             await c.OpenAsync(ct);
             await using (var cmd = new NpgsqlCommand("SELECT to_regclass($1) IS NOT NULL", c))

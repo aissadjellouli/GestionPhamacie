@@ -13,13 +13,14 @@ namespace Pharma.Application.Catalogue;
 /// Contenance : unités par boîte saisies par le pharmacien (facultatif, 1 à 10000, produit.contenance). ContenanceNomenclature et
 /// ConditionnementNomenclature : lus en base (nomenclature nationale, version la plus récente du n° d'enregistrement), jamais saisis ;
 /// la contenance de la nomenclature ne sert que si la saisie est vide (ContenanceProduit).
+/// NumeroAttestationClassification : n° d'attestation de classification d'un complément alimentaire (décret 26-381, produit.numero_attestation_classification, facultatif, 60 caractères au plus).
 /// Categorie : code de categorie_produit (null en saisie : inchangée). DansNomenclature : lu en base, jamais saisi (n° d'enregistrement
 /// présent dans la nomenclature nationale : la parapharmacie lui est refusée).
 /// </summary>
 public sealed record FicheProduitModifiable(long Id, string NomCommercial, string? Dci, string? Dosage, string? Forme, string? CodeBarre,
     decimal PrixPublic, decimal? TarifReference, bool Remboursable, decimal TauxTva, bool Actif, string Classe = "libre", string? NumEnregistrement = null,
     bool ClasseConfirmee = false, int? Contenance = null, int? ContenanceNomenclature = null, string? ConditionnementNomenclature = null,
-    string? Categorie = null, bool DansNomenclature = false);
+    string? Categorie = null, bool DansNomenclature = false, string? NumeroAttestationClassification = null);
 
 public interface IProduitsModification
 {
@@ -69,7 +70,10 @@ public sealed class ModifierProduit(IProduitsModification produits, IPermissionS
         var f = saisie with { NomCommercial = saisie.NomCommercial?.Trim() ?? "", Dci = N(saisie.Dci), Dosage = N(saisie.Dosage), Forme = N(saisie.Forme),
             CodeBarre = N(saisie.CodeBarre), Classe = actuel.Classe, NumEnregistrement = actuel.NumEnregistrement, ClasseConfirmee = actuel.ClasseConfirmee,
             ContenanceNomenclature = actuel.ContenanceNomenclature, ConditionnementNomenclature = actuel.ConditionnementNomenclature,
-            Categorie = N(saisie.Categorie) ?? categorieActuelle, DansNomenclature = actuel.DansNomenclature };
+            Categorie = N(saisie.Categorie) ?? categorieActuelle, DansNomenclature = actuel.DansNomenclature,
+            NumeroAttestationClassification = N(saisie.NumeroAttestationClassification) };
+        if (f.NumeroAttestationClassification is { Length: > 60 })
+            throw new RegleMetierException("N° d'attestation de classification : 60 caractères au plus.", "numero_attestation_classification");
         // Catégorie : code connu ; parapharmacie refusée pour un produit de la nomenclature ou d'une classe autre que « libre »
         var categorieChangee = f.Categorie != categorieActuelle;
         var medicament = await produits.CategorieMedicamentAsync(f.Categorie!, ct);
@@ -141,6 +145,7 @@ public sealed class ModifierProduit(IProduitsModification produits, IPermissionS
         Comparer("taux_tva", actuel.TauxTva, f.TauxTva); Comparer("actif", actuel.Actif, f.Actif);
         Comparer("classe", actuel.Classe, f.Classe); Comparer("contenance", actuel.Contenance, f.Contenance);
         Comparer("categorie", categorieActuelle, f.Categorie);
+        Comparer("numero_attestation_classification", actuel.NumeroAttestationClassification, f.NumeroAttestationClassification);
         if (information is not null) changes["a_verifier"] = true;
         if (confirmationRetiree) changes["confirmation_classe_retiree"] = true;
         if (changes.Count > 1)
@@ -151,6 +156,8 @@ public sealed class ModifierProduit(IProduitsModification produits, IPermissionS
                 Permissions.PrixModifier, ct);
         // Surveillance : baisse de prix par un autre que le titulaire
         if (f.PrixPublic < actuel.PrixPublic && surveillance is not null) await surveillance.ExecuterAsync(ct);
-        return information;
+        // TVA à 0 % hors nomenclature nationale : alerte non bloquante (2026-12-13), seulement quand le taux change
+        var alerteTva = f.TauxTva != actuel.TauxTva ? RegleProduit.AlerteTvaExoneree(f.TauxTva, actuel.DansNomenclature) : null;
+        return information is null ? alerteTva : alerteTva is null ? information : $"{information} {alerteTva}";
     }
 }

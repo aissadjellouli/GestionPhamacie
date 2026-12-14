@@ -51,18 +51,27 @@ public static class SuperAdminEndpoints
         {
             var c = await lister.ExecuterAsync(ct);
             return Results.Ok(new ChoixRestaurationDto(c.NomBase, c.BaseExiste, c.DossierExterne, c.DisqueBranche, c.SourceGed,
-                c.Sauvegardes.Select(s => new SauvegardeDisponibleDto(s.Fichier, s.Emplacement, s.Date, s.Taille)).ToList()));
+                c.Sauvegardes.Select(s => new SauvegardeDisponibleDto(s.Fichier, s.Emplacement, s.Date, s.Taille, s.Chiffree)).ToList()));
         });
 
         super.MapGet("/restauration/etat", (RestaurationsSuperAdmin restaurations) => Results.Ok(VersDto(restaurations.Etat)));
 
         super.MapPost("/restauration/base", async (RestaurationBaseRequete req, RestaurationsSuperAdmin restaurations, SuperAdminCourant courant, CancellationToken ct) =>
-                Results.Ok(VersDto(await restaurations.RestaurerBaseAsync(req.Fichier, courant, ct))))
+                Results.Ok(VersDto(await restaurations.RestaurerBaseAsync(req.Fichier, courant, ct, Base64(req.FichierCleBase64), req.Secret))))
             .ValidationSuperAdmin(ActionsSuperAdmin.RestaurerBase);
 
-        super.MapPost("/restauration/ged", async (RestaurationsSuperAdmin restaurations, SuperAdminCourant courant, CancellationToken ct) =>
-                Results.Ok(VersDto(await restaurations.RestaurerGedAsync(courant, ct))))
+        super.MapPost("/restauration/ged", async (RestaurationGedRequete? req, RestaurationsSuperAdmin restaurations, SuperAdminCourant courant, CancellationToken ct) =>
+                Results.Ok(VersDto(await restaurations.RestaurerGedAsync(courant, ct, Base64(req?.FichierCleBase64), req?.Secret))))
             .ValidationSuperAdmin(ActionsSuperAdmin.RestaurerGed);
+    }
+
+    /// <summary>Fichier de clé transmis en base64 (8 Kio au plus) ; mal formé : refus métier.</summary>
+    internal static byte[]? Base64(string? texte)
+    {
+        if (string.IsNullOrWhiteSpace(texte)) return null;
+        if (texte.Length > 16_384) throw new Pharma.Domain.Commun.RegleMetierException(Pharma.Application.Sauvegardes.CleRestauration.RefusFichier, "fichier_cle");
+        try { return Convert.FromBase64String(texte); }
+        catch (FormatException) { throw new Pharma.Domain.Commun.RegleMetierException(Pharma.Application.Sauvegardes.CleRestauration.RefusFichier, "fichier_cle"); }
     }
 
     private static EtatRestaurationDto VersDto(EtatRestauration e) => new(e.EnCours, e.Type, e.Debut, e.Fin, e.Etapes.ToList(), e.Resultat, e.Erreur);

@@ -38,16 +38,47 @@ public sealed class MouvementsComptageSql(NpgsqlDataSource db, Pharma.Applicatio
         return (bool)(await cmd.ExecuteScalarAsync(ct))!;
     }
 
+    /// <summary>Script 238 passé : lots ouverts (saisie à la main) notés.</summary>
+    internal static async Task<bool> OuverturePresenteAsync(NpgsqlConnection cx, NpgsqlTransaction? tx, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand("SELECT to_regclass('public.ligne_inventaire_ouverture') IS NOT NULL", cx, tx);
+        return (bool)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>
+    /// Employés dont la réponse est attendue (décision du titulaire du 2026-12-12) : ceux qui ont compté la ligne et l'avaient ouverte ou
+    /// comptée avant le mouvement ; s'il n'y en a aucun, tous ceux qui ont compté la ligne. JSON [{id, nom}] trié par nom.
+    /// </summary>
+    private const string OuvertAvant = """
+         OR EXISTS (SELECT 1 FROM ligne_inventaire_ouverture o WHERE o.ligne_id = c.ligne_id AND o.utilisateur_id = c.utilisateur_id AND o.ouvert_le < m.le)
+        """;
+
+    private static string AttenduDe(bool ouverture) => $"""
+        coalesce(
+            (SELECT jsonb_agg(jsonb_build_object('id', u.id, 'nom', u.nom_complet) ORDER BY u.nom_complet, u.id)
+             FROM ligne_inventaire_compte c JOIN utilisateur u ON u.id = c.utilisateur_id
+             WHERE c.ligne_id = m.ligne_id AND (c.compte_le < m.le {(ouverture ? OuvertAvant : "")})),
+            (SELECT jsonb_agg(jsonb_build_object('id', u.id, 'nom', u.nom_complet) ORDER BY u.nom_complet, u.id)
+             FROM ligne_inventaire_compte c JOIN utilisateur u ON u.id = c.utilisateur_id WHERE c.ligne_id = m.ligne_id),
+            '[]'::jsonb)::text
+        """;
+
+    [System.Reflection.Obfuscation(Exclude = true, ApplyToMembers = true)]
+    private sealed record Attendu(long Id, string Nom);
+    private static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web);
+
     public async Task<IReadOnlyList<MouvementPendantComptage>> ListerAsync(long inventaireId, CancellationToken ct = default)
     {
         await using var cx = await db.OpenConnectionAsync(ct);
         if (!await PresentAsync(cx, null, ct)) return [];
+        var ouverture = await OuverturePresenteAsync(cx, null, ct);
         await using var cmd = new NpgsqlCommand($"""
             SELECT m.id, m.ligne_id, l.produit_id, p.nom_commercial, l.numero_lot, m.quantite, m.types,
                    to_char(m.le AT TIME ZONE COALESCE((SELECT fuseau FROM parametre_fiscal WHERE id = 1), 'Africa/Algiers'), 'HH24:MI'),
                    CASE WHEN m.reponse IS NULL AND {Identifiees} THEN {ReponseAuto} ELSE m.reponse END,
                    CASE WHEN m.reponse IS NULL AND {Identifiees} THEN sc.n ELSE m.comptees END,
-                   m.automatique OR (m.reponse IS NULL AND {Identifiees})
+                   m.automatique OR (m.reponse IS NULL AND {Identifiees}),
+                   {AttenduDe(ouverture)}
             {Notes}
             JOIN lot l ON l.id = li.lot_id
             JOIN produit p ON p.id = l.produit_id
@@ -60,8 +91,24 @@ public sealed class MouvementsComptageSql(NpgsqlDataSource db, Pharma.Applicatio
         while (await r.ReadAsync(ct))
             liste.Add(new MouvementPendantComptage(r.GetInt64(0), r.GetInt64(1), r.GetInt64(2), r.GetString(3), r.GetString(4), r.GetInt32(5),
                 r.GetFieldValue<string[]>(6), r.GetString(7), r.IsDBNull(8) ? null : r.GetString(8), r.IsDBNull(9) ? null : r.GetInt32(9),
-                r.GetBoolean(10)));
+                r.GetBoolean(10),
+                (System.Text.Json.JsonSerializer.Deserialize<List<Attendu>>(r.GetString(11), Json) ?? []).Select(a => new EmployeInventaire(a.Id, a.Nom)).ToList()));
         return liste;
+    }
+
+    public async Task NoterOuvertureAsync(long ligneId, long utilisateurId, CancellationToken ct = default)
+    {
+        await using var cx = await db.OpenConnectionAsync(ct);
+        if (!await OuverturePresenteAsync(cx, null, ct)) return;
+        // Première ouverture gardée (heure à partir de laquelle les mouvements du lot sont notés) ; inventaire en cours seulement
+        await using var cmd = new NpgsqlCommand("""
+            INSERT INTO ligne_inventaire_ouverture (ligne_id, utilisateur_id)
+            SELECT li.id, $2 FROM ligne_inventaire li JOIN inventaire i ON i.id = li.inventaire_id WHERE li.id = $1 AND i.statut = 'en_cours'
+            ON CONFLICT (ligne_id, utilisateur_id) DO NOTHING
+            """, cx);
+        cmd.Parameters.AddWithValue(ligneId);
+        cmd.Parameters.AddWithValue(utilisateurId);
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 
     public async Task RepondreAsync(long inventaireId, long mouvementId, string reponse, int comptees, long utilisateurId,

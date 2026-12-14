@@ -154,6 +154,7 @@ public sealed class StockagePgDump(string chaineConnexion, string? cheminPgDump)
                                   $"--username={c.Username}", $"--file={temporaire}", c.Database! })
             info.ArgumentList.Add(a);
         info.Environment["PGPASSWORD"] = c.Password ?? "";   // jamais sur la ligne de commande
+        info.Environment["PGAPPNAME"] = Pharma.Application.SecuriteBase.NomsApplicationBase.Sauvegarde;   // reconnu par la sonde des connexions hors API
 
         using var p = Process.Start(info) ?? throw new InvalidOperationException("pg_dump n'a pas pu démarrer.");
         var erreurs = p.StandardError.ReadToEndAsync(ct);
@@ -167,10 +168,27 @@ public sealed class StockagePgDump(string chaineConnexion, string? cheminPgDump)
         return new FileInfo(fichier).Length;
     }
 
+    /// <summary>
+    /// Chiffrement des sauvegardes (script 251) : pg_dump dans le dossier temporaire du SERVEUR (jamais sur le disque externe, où un fichier
+    /// en clair effacé resterait récupérable), chiffré vers la destination (« .partiel » renommé à la fin), temporaire supprimé dans tous les cas.
+    /// </summary>
+    public async Task<long> ExporterBaseChiffreeAsync(string fichier, byte[] clePublique, CancellationToken ct = default)
+    {
+        var clair = Path.Combine(Path.GetTempPath(), $"tracodex-sauvegarde-{Guid.NewGuid():N}.dump");
+        try
+        {
+            await ExporterBaseAsync(clair, ct);
+            return await Task.Run(() => ChiffrementSauvegarde.ChiffrerFichier(clair, fichier, clePublique), ct);
+        }
+        finally { TryDelete(clair); }
+    }
+
     public IReadOnlyList<string> Sauvegardes(string dossier) =>
         Directory.Exists(dossier)
             // Plus récentes d'abord par date d'écriture, puis par nom (revue : un nom tiré d'une horloge en arrière ne fait plus foi)
-            ? new DirectoryInfo(dossier).GetFiles("pharmacie_*.dump").OrderByDescending(f => f.LastWriteTimeUtc).ThenByDescending(f => f.Name)
+            // Sauvegardes en clair (.dump) et chiffrées (.dump.pochif, script 251) : les anciennes en clair expirent normalement
+            ? new DirectoryInfo(dossier).GetFiles("pharmacie_*.dump").Concat(new DirectoryInfo(dossier).GetFiles("pharmacie_*.dump" + ChiffrementSauvegarde.Extension))
+                .OrderByDescending(f => f.LastWriteTimeUtc).ThenByDescending(f => f.Name)
                 .Select(f => f.FullName).ToList()
             : [];
 
@@ -200,9 +218,66 @@ public sealed class StockagePgDump(string chaineConnexion, string? cheminPgDump)
         return copies;
     }
 
+    /// <summary>Documents chiffrés un par un (« nom.pochif ») ; un document déjà chiffré et aussi récent sur le disque n'est pas recopié.</summary>
+    public int CopierDocumentsChiffres(string source, string destination, string exclure, byte[] clePublique)
+    {
+        if (!Directory.Exists(source)) return 0;
+        var copies = 0;
+        foreach (var f in Documents(source, exclure))
+        {
+            var cible = Path.Combine(destination, Path.GetRelativePath(source, f)) + ChiffrementSauvegarde.Extension;
+            var info = new FileInfo(f);
+            if (File.Exists(cible) && new FileInfo(cible).LastWriteTimeUtc >= info.LastWriteTimeUtc) continue;
+            try
+            {
+                ChiffrementSauvegarde.ChiffrerFichier(f, cible, clePublique);
+                File.SetLastWriteTimeUtc(cible, info.LastWriteTimeUtc);
+                copies++;
+            }
+            catch (IOException) { /* fichier en cours d'écriture : copié à la prochaine sauvegarde */ }
+        }
+        return copies;
+    }
+
+    /// <summary>
+    /// Restauration de la GED avec la clé ouverte : document chiffré déchiffré ENTIER et contrôlé avant de remplacer quoi que ce soit ;
+    /// rien n'est supprimé, un document plus récent au serveur est gardé. Sans clé et copie chiffrée : refus avant toute copie.
+    /// </summary>
+    public int RestaurerDocuments(string source, string destination, System.Security.Cryptography.RSA? cle)
+    {
+        if (cle is null) return RestaurerDocuments(source, destination);
+        if (!Directory.Exists(source)) return 0;
+        var (copies, refuses) = (0, new List<string>());
+        foreach (var f in Documents(source, exclure: TypesGedSauvegardes))
+        {
+            var chiffre = ChiffrementSauvegarde.EstChiffre(f);
+            var cible = Path.Combine(destination, Path.GetRelativePath(source, chiffre ? ChiffrementSauvegarde.NomEnClair(f) : f));
+            var info = new FileInfo(f);
+            if (File.Exists(cible) && new FileInfo(cible).LastWriteTimeUtc >= info.LastWriteTimeUtc) continue;
+            Directory.CreateDirectory(Path.GetDirectoryName(cible)!);
+            try
+            {
+                var temporaire = cible + ".restaure";
+                if (chiffre) ChiffrementSauvegarde.DechiffrerFichier(f, temporaire, cle);
+                else File.Copy(f, temporaire, overwrite: true);
+                File.SetLastWriteTimeUtc(temporaire, info.LastWriteTimeUtc);
+                File.Move(temporaire, cible, overwrite: true);
+                copies++;
+            }
+            catch (IOException) { /* document ouvert au serveur : gardé tel quel */ }
+            catch (Pharma.Domain.Commun.RegleMetierException) { refuses.Add(Path.GetRelativePath(source, f)); }   // altéré : jamais recopié
+        }
+        if (refuses.Count > 0)
+            throw new Pharma.Domain.Commun.RegleMetierException($"{copies} document(s) recopié(s) ; {refuses.Count} document(s) chiffré(s) altéré(s) ou d’une autre clé, NON recopié(s) : "
+                + string.Join(", ", refuses.Take(5)) + (refuses.Count > 5 ? "…" : "") + ".");
+        return copies;
+    }
+
     public int RestaurerDocuments(string source, string destination)
     {
         if (!Directory.Exists(source)) return 0;
+        if (Documents(source, exclure: TypesGedSauvegardes).Any(ChiffrementSauvegarde.EstChiffre))
+            throw new Pharma.Domain.Commun.RegleMetierException("La copie de la GED est chiffrée : indiquez le fichier de clé de restauration et le mot de passe ou le code de secours.");
         var copies = 0;
         foreach (var f in Documents(source, exclure: TypesGedSauvegardes))
         {

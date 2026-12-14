@@ -50,6 +50,7 @@ public static class PharmaEndpoints
         api.MapMultiGrossistes();
         api.MapRuptures();
         api.MapNotifications();
+        api.MapSecuriteBase();   // lot « export » : connexions à la base hors API, rôles, interventions (titulaire)
         api.MapEmplacements();
         api.MapMotifsReglables();
         api.MapChifaComplements();
@@ -61,7 +62,10 @@ public static class PharmaEndpoints
         api.MapReprise();
         api.MapSurveillance();
         api.MapNomenclature();
+        api.MapDroitsPersonnes();
+        api.MapProtectionDonnees();
         api.MapRegistre();
+        api.MapRegistreLegal();
         api.MapReglements();
         api.MapTresorerie();
         api.MapFinancements();

@@ -12,6 +12,7 @@
 @inject EcouteCaisse Ecoute
 @inject GardesDuPoste GardesPoste
 @inject SaisonsDuPoste SaisonsPoste
+@inject OffrePoste OffreDuPoste
 
 @* Barre d'état en bas de la fenêtre (charte graphique, « Barre d'état », maquette validée le 2026-11-21). Fixes, toujours affichés : liaison
    au serveur, poste et vendeur connecté, date et heure (version dans l'infobulle). Ponctuelles, au centre, seulement s'il y a une
@@ -226,9 +227,11 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
         finally { verificationSecours = false; }
     }
     private EtatPosteDto? etat;
+    private PacksOffreDto? offre;   // code d'activation obligatoire (2026-12-12) : pastilles « Essai » (titulaire) et « Lecture seule » (tous)
     private AttenteSynchronisationDto? attenteSync;
     private EtatLiaisonsPosteDto? liaisons;
     private CompteursBarreDto? compteurs;
+    private EtatSecuriteBaseDto? securiteBase;   // lot « export » : connexions hors logiciel non vues, rôles (111b), relevé (245b) ; titulaire seul
     private int? secondesAvantDeconnexion;
     private IReadOnlyList<SaisonSuivieDto>? saisons;   // script 191 : saisons dont des produits sont à renforcer (relues toutes les 10 minutes)
     private int? qaribAJuger;   // Tracodex Qarib (lots E1 et E3) : ordonnances à juger, relues à chaque tour complet et au signal « qarib_file »
@@ -252,7 +255,8 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
         var connecte = Session.EstConnecte;
         affichage = PastillesBarre.Calculer(new EtatBarre(serveurJoignable == true && connecte, maintenant, Session.A,
             connecte ? etat : null, connecte ? liaisons : null, connecte ? compteurs : null, connecte ? secondesAvantDeconnexion : null,
-            Tickets.DerniereErreur, connecte ? message : null, connecte ? garde : null, connecte ? saisons : null, connecte ? qaribAJuger : null));
+            Tickets.DerniereErreur, connecte ? message : null, connecte ? garde : null, connecte ? saisons : null, connecte ? qaribAJuger : null,
+            connecte ? offre : null, connecte ? securiteBase : null));
         if (!affichage.Regroupe) listeOuverte = false;
         if (!connecte || message is null) messageOuvert = false;
     }
@@ -434,10 +438,14 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
                 if (Session.A("achats.commander")) { await SaisonsPoste.ChargerAsync(); saisons = SaisonsPoste.Alertes; } else saisons = null;
                 // Ordonnances Qarib à juger : seulement pour qui voit la file ; une erreur (central, droit) garde le dernier nombre connu sans rien afficher de plus
                 if (Session.A("patients.consulter")) { var (q, erreurQarib) = await Api.EtatQaribAsync(); qaribAJuger = erreurQarib is null ? q?.AJuger : qaribAJuger; } else qaribAJuger = null;
+                // Code d'activation obligatoire (2026-12-12) : essai et lecture seule (offre relue toutes les 2 minutes au plus, OffrePoste)
+                offre = await OffreDuPoste.ChargerAsync();
+                // Sécurité de la base : titulaire seul ; une erreur de lecture garde le dernier état connu
+                if (Session.A("role.titulaire")) { var (sb, erreurSecurite) = await Api.EtatSecuriteBaseAsync(); securiteBase = erreurSecurite is null ? sb : securiteBase; } else securiteBase = null;
             }
         }
         if (!Session.EstConnecte) (etat, attenteSync, liaisons, compteurs) = (null, null, null, null);
-        if (!Session.EstConnecte) (message, garde, saisons, qaribAJuger) = (null, null, null, null);
+        if (!Session.EstConnecte) (message, garde, saisons, qaribAJuger, offre, securiteBase) = (null, null, null, null, null, null);
         secondesAvantDeconnexion = await SecondesAvantDeconnexionAsync();
     }
 

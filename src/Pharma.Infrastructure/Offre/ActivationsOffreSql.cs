@@ -167,6 +167,47 @@ public sealed class ActivationsOffreSql(NpgsqlDataSource db) : IActivationsOffre
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.ReadOnlySqlTransaction) { return false; }
     }
 
+    /// <summary>Code obligatoire (décision du titulaire du 2026-12-12) : début de l'essai (offre_essai, script 240) ; null : table ou ligne absente.</summary>
+    public async Task<DateTime?> DebutEssaiAsync(CancellationToken ct = default)
+    {
+        await using var cmd = db.CreateCommand("SELECT debut_le FROM offre_essai WHERE id = 1");
+        try { return await cmd.ExecuteScalarAsync(ct) is DateTime d ? DateTime.SpecifyKind(d, DateTimeKind.Utc) : null; }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UndefinedTable) { return null; }
+    }
+
+    /// <summary>Une seule ligne offre_lecture_seule par fin d'essai (verrou de transaction) ; base en lecture seule : rien n'est noté.</summary>
+    public async Task<bool> SignalerLectureSeuleAsync(DateOnly finEssai, CancellationToken ct = default)
+    {
+        try
+        {
+            await using var cnx = await db.OpenConnectionAsync(ct);
+            await using var tx = await cnx.BeginTransactionAsync(ct);
+            await using (var verrou = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtext($1))", cnx, tx))
+            {
+                verrou.Parameters.AddWithValue(OffreCourante.ActionLectureSeule);
+                await verrou.ExecuteNonQueryAsync(ct);
+            }
+            await using (var deja = new NpgsqlCommand(
+                "SELECT EXISTS (SELECT 1 FROM journal_audit WHERE action = $1 AND details ->> 'fin_essai' = $2)", cnx, tx))
+            {
+                deja.Parameters.AddWithValue(OffreCourante.ActionLectureSeule);
+                deja.Parameters.AddWithValue(Jour(finEssai));
+                if (await deja.ExecuteScalarAsync(ct) is true) return false;
+            }
+            await using (var note = new NpgsqlCommand(
+                "INSERT INTO journal_audit (utilisateur_id, action, table_cible, details) VALUES (NULL, $1, 'offre_essai', jsonb_build_object('fin_essai', $2::text))",
+                cnx, tx))
+            {
+                note.Parameters.AddWithValue(OffreCourante.ActionLectureSeule);
+                note.Parameters.AddWithValue(Jour(finEssai));
+                await note.ExecuteNonQueryAsync(ct);
+            }
+            await tx.CommitAsync(ct);
+            return true;
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.ReadOnlySqlTransaction) { return false; }
+    }
+
     /// <summary>Première constatation seulement : refusee_le et motif posés, puis une ligne au journal des actions (sans utilisateur).</summary>
     public async Task<bool> SignalerRefusAsync(long id, string motif, CancellationToken ct = default)
     {

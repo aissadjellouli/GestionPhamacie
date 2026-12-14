@@ -58,6 +58,20 @@ internal static class ReglagesMutualisesEndpoints
             })
            .ExigerTitulaire();
 
+        // Droit de timbre (script 247) : valeur de l'éditeur (central) et choix du titulaire pour son officine (null = valeur de l'éditeur)
+        api.MapGet("/fiscal/droit-timbre", async (Pharma.Application.Fiscal.ConsulterDroitTimbre c, CancellationToken ct) =>
+            {
+                var r = await c.ExecuterAsync(ct);
+                return Results.Ok(new DroitTimbreReglageDto(r.Factures, r.Tickets, r.FacturesLocal, r.TicketsLocal, r.FacturesEditeur, r.TicketsEditeur));
+            })
+           .ExigerTitulaire();
+        api.MapPut("/fiscal/droit-timbre", async (DroitTimbreRequete d, Pharma.Application.Fiscal.ModifierDroitTimbre m, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                await m.ExecuterAsync(d.Factures, d.Tickets, user.UtilisateurId(), ct);
+                return Results.NoContent();
+            })
+           .ExigerTitulaire();
+
         // Taux de TVA réglables (script 171) : liste lue par tout employé connecté (formulaires), réglée par le titulaire
         api.MapGet("/fiscal/taux-tva", async (Pharma.Application.Fiscal.GererTauxTva g, CancellationToken ct) =>
             {
@@ -95,7 +109,7 @@ internal static class ReglagesMutualisesEndpoints
                     historique.Select(h => new ActivationOffreDto(h.Id, h.EmiseLeUtc, h.Source, h.SaisieLeUtc, h.SaisiePar, h.RefuseeLeUtc, h.MotifRefus)).ToList(),
                     Pharma.Application.Offre.PacksOffre.Tous.Select(p => new PackOffreDto(p.Code, p.Libelle)).ToList(),
                     e.EmpreinteServeur is { } empreinte ? Pharma.Application.Offre.EmpreinteServeur.Afficher(empreinte) : null, e.AlerteServeur, e.AlerteHorloge,
-                    e.AlerteCle));
+                    e.AlerteCle, e.AlerteEssai, e.LectureSeule, e.EssaiJoursRestants, e.DebutEssai));
             })
            .ExigerTitulaire();
         // Lot O6 : packs de l'offre en vigueur, pour tout employé connecté (jamais le code de l'officine ni le NIF)
@@ -103,7 +117,7 @@ internal static class ReglagesMutualisesEndpoints
             {
                 var e = await o.LireAsync(ct);
                 return Results.Ok(new PacksOffreDto(e.Etat, e.Packs, e.Postes, e.ScannersMobiles,
-                    Pharma.Application.Offre.PacksOffre.Tous.Select(p => new PackOffreDto(p.Code, p.Libelle)).ToList()));
+                    Pharma.Application.Offre.PacksOffre.Tous.Select(p => new PackOffreDto(p.Code, p.Libelle)).ToList(), e.LectureSeule, e.EssaiJoursRestants));
             })
            .ExigerConnexion();
         api.MapPost("/offre/activation", async (ActivationOffreRequete r, Pharma.Application.Offre.GererOffre g, ClaimsPrincipal user, CancellationToken ct) =>

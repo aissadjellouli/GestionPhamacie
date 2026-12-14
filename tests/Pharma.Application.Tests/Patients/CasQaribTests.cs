@@ -168,6 +168,10 @@ public class CasQaribTests
             foreach (var l in Lignes.Values.Where(l => l.Enveloppe is not null && l.EffacerAvant <= maintenant)) { l.Enveloppe = null; l.Etat = RegleQarib.EtatEffacee; n++; }
             return Task.FromResult(n);
         }
+        /// <summary>Lignes effacées depuis plus de 30 jours, supprimées par la purge (script 253) : fixées par le test.</summary>
+        public int LignesPurgees { get; set; }
+        public async Task<(int Enveloppes, int Lignes)> PurgerDetailAsync(DateTime maintenant, CancellationToken ct = default) =>
+            (await PurgerAsync(maintenant, ct), LignesPurgees);
         public Task<IReadOnlyList<RefusInterrompuQarib>> LibererRefusEchusAsync(DateTime maintenant, string actionJournal, CancellationToken ct = default)
         {
             var liberees = new List<RefusInterrompuQarib>();
@@ -541,15 +545,15 @@ public class CasQaribTests
     {
         var m = new Monde();
         var c = new ControlerLignesQarib(m.Classes, m.Droits);
-        Assert.False((await c.ExecuterAsync([new(1, 1, true, 100), new(2, 2, true, null)], Titulaire)).Basculer);
-        var x = await c.ExecuterAsync([new(1, 1, true, null), new(3, 1, true, null)], Titulaire);
+        Assert.False((await c.ExecuterAsync([new(1, 1, true), new(2, 2, true)], Titulaire)).Basculer);
+        var x = await c.ExecuterAsync([new(1, 1, true), new(3, 1, true)], Titulaire);
         Assert.True(x.Basculer);
         Assert.Equal([3L], x.Sensibles.Select(p => p.Id));
-        Assert.Equal([4L, 5L], (await c.ExecuterAsync([new(4, 1, true, null), new(5, 1, false, null)], Titulaire)).Sensibles.Select(p => p.Id));
-        await Assert.ThrowsAsync<RegleMetierException>(() => c.ExecuterAsync([new(99, 1, true, null)], Titulaire));   // produit inconnu
+        Assert.Equal([4L, 5L], (await c.ExecuterAsync([new(4, 1, true), new(5, 1, false)], Titulaire)).Sensibles.Select(p => p.Id));
+        await Assert.ThrowsAsync<RegleMetierException>(() => c.ExecuterAsync([new(99, 1, true)], Titulaire));   // produit inconnu
         await Assert.ThrowsAsync<RegleMetierException>(() => c.ExecuterAsync([], Titulaire));
-        await Assert.ThrowsAsync<RegleMetierException>(() => c.ExecuterAsync([new(1, 0, true, null)], Titulaire));
-        await Assert.ThrowsAsync<RegleMetierException>(() => c.ExecuterAsync([new(1, 1, true, null), new(1, 2, true, null)], Titulaire));
+        await Assert.ThrowsAsync<RegleMetierException>(() => c.ExecuterAsync([new(1, 0, true)], Titulaire));
+        await Assert.ThrowsAsync<RegleMetierException>(() => c.ExecuterAsync([new(1, 1, true), new(1, 2, true)], Titulaire));
     }
 
     // ---------------------------------------------------------------- Jugement
@@ -559,7 +563,7 @@ public class CasQaribTests
     {
         var m = new Monde();
         await m.RecevoirEtPrendreAsync();
-        var r = await m.Juger().ExecuterAsync("D-001", true, null, [new(1, 2, true, 250m), new(2, 1, false, null)], false, Titulaire);
+        var r = await m.Juger().ExecuterAsync("D-001", true, null, [new(1, 2, true), new(2, 1, false)], false, Titulaire);
         Assert.Equal((ResultatJugementQarib.Ok, false, true), (r.Statut, r.PhotoEffacee, r.CentralPrevenu));
         var j = Assert.Single(m.Central.Jugements);
         Assert.Equal((RegleQarib.Conforme, 2), (j.Jugement, j.Lignes!.Count));
@@ -577,7 +581,7 @@ public class CasQaribTests
         var m = new Monde();
         await m.RecevoirEtPrendreAsync();
         var ex = await Assert.ThrowsAsync<RegleMetierException>(() =>
-            m.Juger().ExecuterAsync("D-001", true, null, [new(1, 1, true, null), new(3, 1, true, null)], false, Titulaire));
+            m.Juger().ExecuterAsync("D-001", true, null, [new(1, 1, true), new(3, 1, true)], false, Titulaire));
         Assert.Equal(JugerDemandeQarib.RefusBascule, ex.Message);
         Assert.Empty(m.Central.Jugements);
         Assert.NotNull(m.Depot.Lignes["D-001"].Enveloppe);
@@ -931,6 +935,21 @@ public class CasQaribTests
         Assert.Null(m.Depot.Lignes["D-A"].Enveloppe);
         Assert.Equal([CleId], m.Magasin.Supprimees);                              // plus aucune enveloppe : la clé privée disparaît du serveur
         Assert.Equal(2, m.Signaux.Envoyes.Count);
+    }
+
+    [Fact]
+    public async Task L_entretien_inscrit_au_carnet_la_suppression_des_lignes_effacees_depuis_30_jours()
+    {
+        // Script 253 (E6) : la suppression des lignes est inscrite (« purge_conservation », nombre seulement), comme l'effacement des photos
+        var m = new Monde();
+        var journal = new JournalEspion();
+        m.Depot.LignesPurgees = 4;
+        var entretien = new EntretenirQarib(m.Depot, m.Magasin, m.Horloge, m.Signaux, journal);
+        await entretien.ExecuterAsync();
+        Assert.Equal(["purge_conservation"], journal.Actions);
+        m.Depot.LignesPurgees = 0;
+        await entretien.ExecuterAsync();
+        Assert.Single(journal.Actions);                                           // rien supprimé : rien d'inscrit
     }
 
     // ---------------------------------------------------------------- Filet des refus interrompus (retenue de refus de 10 minutes)

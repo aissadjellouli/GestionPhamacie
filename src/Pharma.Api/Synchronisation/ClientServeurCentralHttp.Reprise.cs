@@ -15,7 +15,7 @@ public sealed partial class ClientServeurCentralHttp : IClientRepriseLegere, ICl
     {
         var e = await LireGetAsync<RepriseLegereEtatDto>(adresse, RacineReprise + "/etat", ct)
                 ?? throw new ServeurCentralException("Réponse vide du serveur central (état de la reprise).");
-        return new EtatRepriseCentral(e.Statut, e.Confreres, e.Lignes);
+        return new EtatRepriseCentral(e.Statut, e.Confreres, e.Lignes, e.Geles);
     }
 
     public async Task<RepriseCentrale> RepriseAsync(string adresse, CancellationToken ct = default)

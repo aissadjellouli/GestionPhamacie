@@ -1,7 +1,7 @@
 @using System.Globalization
 
 @* Tracodex Qarib, lot E3 : retrait d'une réservation par son code, à la caisse. Le code (scanné ou saisi) a ouvert une réservation du patient : prénom, produits
-   mis de côté et prix annoncés. « Charger dans le panier » remplit le panier ; l'encaissement suit ensuite EXACTEMENT les règles et contrôles de la caisse
+   mis de côté, SANS prix (Qarib ne donne jamais de prix, décision du titulaire du 2026-12-13). « Charger dans le panier » remplit le panier ; l'encaissement suit ensuite EXACTEMENT les règles et contrôles de la caisse
    (ordonnance, tiers payant, Chifa, registre, remises, lots : rien n'est contourné). Aucun nom ni téléphone du patient ici, jamais le code. *@
 <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-retrait-qarib" aria-describedby="d-retrait-qarib">
     <section class="panneau fenetre-retrait-qarib" data-champ="retrait_qarib">
@@ -12,16 +12,16 @@
         <div class="tableau-cadre" data-hauteur-min="80">
             <table class="tableau" style="min-width: 0">
                 <caption class="visuellement-cache">Produits mis de côté</caption>
-                <thead><tr><th scope="col">Produit</th><th scope="col" class="num">Qté</th><th scope="col" class="num">Prix annoncé</th></tr></thead>
+                <thead><tr><th scope="col">Produit</th><th scope="col" class="num">Qté</th></tr></thead>
                 <tbody>
                     @foreach (var l in Retrait.Lignes)
                     {
-                        <tr><td>@l.Nom</td><td class="num">@l.Quantite</td><td class="num">@Libelles.Dinars(l.Prix, 2)</td></tr>
+                        <tr><td>@l.Nom</td><td class="num">@l.Quantite</td></tr>
                     }
                 </tbody>
             </table>
         </div>
-        <p class="detail">Le panier est rempli avec ces produits ; le prix annoncé est appliqué quand il est plus bas que celui de la caisse (sauf tiers payant ou produit remboursable : prix réglementé), avec les contrôles habituels (ordonnance, tiers payant, registre). La réservation n’est retirée qu’après l’encaissement.</p>
+        <p class="detail">Mise de côté sans prix ni engagement : le panier est rempli avec ces produits au prix de la caisse, avec les contrôles habituels (ordonnance originale, tiers payant, registre). Vous décidez de la délivrance. La réservation n’est retirée qu’après l’encaissement.</p>
         @if (Refus is not null) { <div class="erreur" role="alert" data-champ="retrait_qarib_refus">@Refus</div> }
         <div class="actions">
             <button type="button" class="btn btn-principal" data-champ="retrait_qarib_charger" @ref="charger" autofocus disabled="@(Refus is not null || EnCours)" @onclick="OnCharger">@(EnCours ? "Chargement…" : "Charger dans le panier")</button>

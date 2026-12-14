@@ -41,8 +41,8 @@ public sealed record PageOrdonnanceQaribDto(string TypeMime, string Donnees);
 /// <summary>GET …/image : pages de l'ordonnance, réponse « no-store ».</summary>
 public sealed record OrdonnanceOuverteQaribDto(string DossierId, string Pseudonyme, string Prenom, List<PageOrdonnanceQaribDto> Pages);
 
-/// <summary>Ligne désignée par le pharmacien : produit du catalogue, quantité, en stock ou non, prix de cette officine.</summary>
-public sealed record LigneQaribRequete(long ProduitId, int Quantite, bool EnStock, decimal? Prix);
+/// <summary>Ligne désignée par le pharmacien : produit du catalogue, quantité, en stock ou non. Jamais de prix : Qarib ne donne aucun prix (décision du titulaire du 2026-12-13).</summary>
+public sealed record LigneQaribRequete(long ProduitId, int Quantite, bool EnStock);
 
 /// <summary>POST …/lignes/controle : lignes désignées.</summary>
 public sealed record ControleLignesQaribRequete(List<LigneQaribRequete>? Lignes);
@@ -76,8 +76,8 @@ public sealed record RefusQaribPageDto(List<SuiviRefusQaribDto> Suivi, List<Refu
 public sealed record OfficineProposableQaribDto(string OfficineId, string Nom, string Commune, int WilayaCode, string WilayaNom, double? DistanceKm, string Origine, int? RangChoix,
     bool HorsWilaya = false, bool CouvreTout = false, int NbLignes = 0);
 
-/// <summary>Ligne d'un complément à confirmer : numéro de ligne, produit du catalogue retrouvé (vide si inconnu), quantité et prix prérempli (prix public local, modifiable avant de confirmer).</summary>
-public sealed record LigneComplementQaribDto(long? ProduitId, string Produit, int Quantite, decimal? Prix, int Ligne = 0);
+/// <summary>Ligne d'un complément à confirmer : numéro de ligne, produit du catalogue retrouvé (vide si inconnu), quantité. Jamais de prix (2026-12-13).</summary>
+public sealed record LigneComplementQaribDto(long? ProduitId, string Produit, int Quantite, int Ligne = 0);
 
 /// <summary>GET …/demandes/{id}/officines-proposables : candidates, produits manquants et échéance de la proposition (15 min, réglable au central).</summary>
 public sealed record PropositionsQaribDto(List<OfficineProposableQaribDto> Officines, List<LigneComplementQaribDto> Manquants, DateTimeOffset? EcheanceProposition);
@@ -92,8 +92,8 @@ public sealed record PropositionFaiteQaribDto(string? EtatComplement, string? Ac
 public sealed record ComplementQaribDto(string ComplementId, string Prenom, string Etat, DateTimeOffset RecuLe, DateTimeOffset? EcheanceConfirmation, List<LigneComplementQaribDto> Lignes,
     string? DossierId = null);
 
-/// <summary>Ligne mise de côté en confirmant : numéro de ligne du complément, produit du catalogue, prix de cette officine (0 à 9 999 999,99, deux décimales).</summary>
-public sealed record LigneReponseComplementQaribRequete(int Ligne, long ProduitId, decimal Prix);
+/// <summary>Ligne mise de côté en confirmant : numéro de ligne du complément, produit du catalogue. Jamais de prix (2026-12-13).</summary>
+public sealed record LigneReponseComplementQaribRequete(int Ligne, long ProduitId);
 
 /// <summary>POST …/complements/{id}/repondre : confirmation (Lignes obligatoires) ou refus avec son motif (rupture, ferme, autre).</summary>
 public sealed record ReponseComplementQaribRequete(bool Confirme, string? Motif, List<LigneReponseComplementQaribRequete>? Lignes = null);
@@ -115,8 +115,8 @@ public sealed record DeciderActivationQaribRequete(string ActivationId, bool Acc
 /// <summary>Code saisi ou lu dans le QR de retrait (le code de 8 caractères, rien d'autre). Jamais journalisé, jamais gardé.</summary>
 public sealed record RetraitOuvrirQaribLocalRequete(string? Code);
 
-/// <summary>Ligne mise de côté : produit du catalogue de l'officine, quantité, prix annoncé au patient (par boîte).</summary>
-public sealed record LigneRetraitQaribDto(int Ligne, long ProduitId, string Nom, int Quantite, decimal Prix);
+/// <summary>Ligne mise de côté : produit du catalogue de l'officine, quantité. Aucun prix : le prix est celui de la caisse, décidé au comptoir (2026-12-13).</summary>
+public sealed record LigneRetraitQaribDto(int Ligne, long ProduitId, string Nom, int Quantite);
 
 /// <summary>Réservation ouverte : prénom du patient (jamais son nom ni son téléphone), fin de validité, lignes.</summary>
 public sealed record RetraitQaribDto(string ReservationId, string? Prenom, DateTimeOffset ExpireLe, List<LigneRetraitQaribDto> Lignes);
@@ -142,7 +142,7 @@ public static class FormeCodeRetraitQarib
 
 /// <summary>
 /// Réservation active de l'officine pour une ordonnance : prénom du patient (jamais son nom ni son téléphone), FIN du code de retrait (4 caractères : le code complet
-/// n'existe pas au poste), limite de retrait, lignes mises de côté avec leur prix annoncé. Role : « principale » (code 1) ou « complement » (code 2).
+/// n'existe pas au poste), limite de retrait, lignes mises de côté (sans prix : Qarib ne donne jamais de prix, script central 137). Role : « principale » (code 1) ou « complement » (code 2).
 /// </summary>
 public sealed record ReservationQaribDto(string ReservationId, string DossierId, string Role, string? Prenom, string? CodeFin, DateTimeOffset ExpireLe, List<LigneRetraitQaribDto> Lignes);
 

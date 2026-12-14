@@ -13,7 +13,7 @@ namespace Pharma.Application.Patients.Qarib;
 public sealed record FiltreStatistiquesQarib(DateOnly Du, DateOnly Au, long? UtilisateurId, string Grain);
 
 /// <summary>Événements du journal regroupés (type, motif, auteur, employé) sur la période.</summary>
-public sealed record EvenementAgrege(string Evenement, string? Motif, string? Auteur, long? UtilisateurId, int Nombre, decimal MontantAnnonce);
+public sealed record EvenementAgrege(string Evenement, string? Motif, string? Auteur, long? UtilisateurId, int Nombre);
 
 /// <summary>Ventes d'une famille sur la période : ventes validées (nombre, total brut), annulées, tiers payant, retours (nombre, montant rendu), perte (boîtes rendues détruites à la valeur d'achat du lot).</summary>
 public sealed record FamilleBrute(int Nombre, decimal VentesBrutes, int Annulees, int TiersPayant, int Retours, decimal MontantRendu, decimal Perte)
@@ -29,7 +29,8 @@ public sealed record LectureStatistiquesQarib(DateOnly? DonneesDepuis, IReadOnly
 public sealed record CompteMotif(string Code, string Libelle, int Nombre);
 public sealed record CompteEmploye(long UtilisateurId, string Nom, int Nombre);
 public sealed record EntonnoirQarib(int Recues, int Conformes, int NonConformes, int Signalees, int Declinees, int Reservees, int Retirees, int Annulees, int Echues);
-public sealed record ReservationsNonHonorees(int Annulees, int Echues, decimal MontantAnnonceNonVendu);
+/// <summary>Réservations annulées ou échues. Aucun montant : Qarib ne donne jamais de prix (décision du titulaire du 2026-12-13).</summary>
+public sealed record ReservationsNonHonorees(int Annulees, int Echues);
 public sealed record VentesComparees(int Nombre, decimal ChiffreAffaires, decimal PanierMoyen, decimal PartCaPct, int Annulees, decimal TauxAnnulationPct,
     decimal PartTiersPayantPct, int Retours, decimal MontantRendu, decimal PerteDetruite);
 public sealed record PointEvolution(DateOnly Debut, int Qarib, int AutresOrdonnances, decimal CaQarib, decimal CaAutres);
@@ -125,8 +126,7 @@ public sealed class ObtenirStatistiquesQarib(IStatistiquesQaribDepot depot, IPer
 
         int N(string evenement) => l.Evenements.Where(e => e.Evenement == evenement).Sum(e => e.Nombre);
         var entonnoir = new EntonnoirQarib(N("recue"), N("conforme"), N("non_conforme"), N("signalee"), N("declinee"), N("reservee"), N("retiree"), N("annulee"), N("echue"));
-        var nonHonorees = new ReservationsNonHonorees(entonnoir.Annulees, entonnoir.Echues,
-            l.Evenements.Where(e => e.Evenement is "annulee" or "echue").Sum(e => e.MontantAnnonce));
+        var nonHonorees = new ReservationsNonHonorees(entonnoir.Annulees, entonnoir.Echues);
 
         var rejets = l.Evenements.Where(e => e.Evenement is "non_conforme" or "declinee")
             .GroupBy(e => (e.Evenement, e.Motif))

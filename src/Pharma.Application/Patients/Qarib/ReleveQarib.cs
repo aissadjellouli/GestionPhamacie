@@ -158,11 +158,20 @@ public sealed class LibererRefusInterrompusQarib(IQaribDepot depot, IHorloge hor
 /// Entretien (chaque heure) : efface les enveloppes échues (7 jours au plus), supprime les lignes effacées depuis plus de 30 jours, retire du
 /// serveur les clés privées de clés RETIRÉES dont plus aucune enveloppe n'est gardée. Renvoie le nombre d'enveloppes effacées.
 /// </summary>
-public sealed class EntretenirQarib(IQaribDepot depot, IMagasinCleQarib magasin, IHorloge horloge, ISignauxCaisse? signaux = null)
+public sealed class EntretenirQarib(IQaribDepot depot, IMagasinCleQarib magasin, IHorloge horloge, ISignauxCaisse? signaux = null,
+    IJournal? journal = null)
 {
     public async Task<int> ExecuterAsync(CancellationToken ct = default)
     {
-        var effacees = await depot.PurgerAsync(horloge.MaintenantUtc, ct);
+        var (effacees, lignes) = await depot.PurgerDetailAsync(horloge.MaintenantUtc, ct);
+        // Carnet des opérations (loi 25-11, E6) : effacement à l'échéance inscrit au journal (nombre seulement, sans patient ni employé) ;
+        // script 253 : la suppression des lignes effacées depuis plus de 30 jours aussi
+        if (effacees > 0 && journal is not null)
+            await journal.EcrireSansUtilisateurAsync(ActionsCarnet.PurgeConservation, "patient_ordonnance_locale", null, new Dictionary<string, object?>
+                { ["categorie"] = "ordonnances_qarib", ["nombre"] = effacees, ["echeance"] = "7 jours au plus" }, ct);
+        if (lignes > 0 && journal is not null)
+            await journal.EcrireSansUtilisateurAsync(ActionsCarnet.PurgeConservation, "patient_ordonnance_locale", null, new Dictionary<string, object?>
+                { ["categorie"] = "lignes_ordonnances_qarib", ["nombre"] = lignes, ["echeance"] = "30 jours après l’effacement" }, ct);
         foreach (var cle in await depot.ListerClesAsync(ct))
             if (cle.RetireeLeUtc is not null && magasin.Existe(cle.CleId) && await depot.CompterEnveloppesAsync(cle.CleId, ct) == 0)
                 magasin.Supprimer(cle.CleId);

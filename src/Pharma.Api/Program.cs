@@ -14,6 +14,11 @@ using Pharma.Shared;
 if (Pharma.Outils.ProgrammeOutil.Concerne(args))
     return await OutilsLivraison.ExecuterAsync(args);
 
+// Sauvegarde chiffrée à déchiffrer avant une restauration sans l'application (aucune base touchée ; script 251) :
+// Tracodex.Api.exe --dechiffrer-sauvegarde <fichier ou dossier GED> --cle <fichier .porest> --sortie <dossier>
+if (Pharma.Api.Securite.ConsoleDechiffrerSauvegarde.Concerne(args))
+    return Pharma.Api.Securite.ConsoleDechiffrerSauvegarde.Executer(args);
+
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 var builder = WebApplication.CreateBuilder(args);
 
@@ -168,6 +173,10 @@ builder.Services.AddInfrastructure(new InfrastructureOptions(
     demo.Actif,
     // Lot B Chifa : copie de STOCK.mdb (CHIFA-Officine) lue en lecture seule sur demande (vide : non réglée)
     Chemin(builder.Configuration["Chifa:CopieStock"]) is { Length: > 0 } cs ? cs : null));
+// Vente ouverte avant la lecture seule (Q5, 2026-12-13) : jeton signé remis au premier calcul du panier, accepté 4 heures en lecture seule
+builder.Services.AddSingleton<Pharma.Application.Offre.IProtectionJetons>(new Pharma.Api.Securite.ProtectionJetonsServeur(protectionDonnees));
+builder.Services.AddScoped<Pharma.Application.Offre.JetonsVenteOuverte>();
+builder.Services.AddSingleton<Pharma.Application.Offre.SuiviLectureSeule>();
 builder.Services.Configure<Pharma.Api.Securite.ReglagesJwt>(builder.Configuration.GetSection("Jwt"));
 builder.Services.AddSingleton<JetonService>();
 builder.Services.AddSingleton<RevocationJetons>();
@@ -179,6 +188,8 @@ builder.Services.AddScoped<Pharma.Api.Securite.EnrolerPoste>();
 builder.Services.AddHttpContextAccessor();
 // Revue n° 52 : adresse du client pour compter la ressaisie du mot de passe comme la connexion
 builder.Services.AddScoped<Pharma.Application.Securite.IAdresseClient, Pharma.Api.Securite.AdresseClientHttp>();
+// Carnet des opérations (loi 25-11, script 252) : poste de l'employé inscrit au journal des actions
+builder.Services.AddScoped<Pharma.Application.Commun.IPosteCourant, Pharma.Api.Securite.PosteCourantHttp>();
 builder.Services.AddScoped<Pharma.Infrastructure.Securite.PermissionService>();
 builder.Services.AddScoped<Pharma.Api.Securite.AutorisationParCode>();
 builder.Services.AddScoped<IPermissionService, PermissionsComptoir>();
@@ -189,10 +200,13 @@ builder.Services.AddSingleton<Pharma.Application.Synchronisation.IFormatLotSync,
 // Synchronisation, lot S2 : envoi au serveur central (adresse réglée en base ; rien ne part tant que désactivée ou non activée)
 builder.Services.AddSingleton<Pharma.Api.Synchronisation.ClientServeurCentralHttp>();
 builder.Services.AddSingleton<Pharma.Application.Synchronisation.IClientServeurCentral>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
+// Copie de la clé de restauration des sauvegardes au serveur central (script central 138), par le certificat de l'officine
+builder.Services.AddScoped<Pharma.Application.Sauvegardes.ICopieCleCentral, Pharma.Application.Sauvegardes.CopieCleCentralSync>();
 builder.Services.AddSingleton<Pharma.Application.Synchronisation.IClientChargementCentral>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 // Réseau d'officines (lot RS2) : même client, même certificat que la synchronisation
 builder.Services.AddSingleton<Pharma.Application.Reseau.IClientReseau>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 builder.Services.AddSingleton<Pharma.Application.Reseau.IClientReseauZone>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
+builder.Services.AddSingleton<Pharma.Application.Reseau.IClientReseauStockGroupe>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 builder.Services.AddSingleton<Pharma.Application.Reseau.IClientReseauCascade>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 builder.Services.AddSingleton<Pharma.Application.Reseau.IClientReseauPoste>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 builder.Services.AddSingleton<Pharma.Application.Synchronisation.IClientReferentiels>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
@@ -228,6 +242,8 @@ else if (!demo.Actif)
     builder.Services.AddHostedService<Pharma.Api.Taches.PurgeSynchronisation>();
     // Tracodex Qarib, statistiques : purge quotidienne du journal des événements (6 années civiles), indépendante de la tâche Qarib
     builder.Services.AddHostedService<Pharma.Api.Taches.PurgeStatistiquesQaribTache>();
+    // Patients inactifs (script 248) : anonymisation quotidienne, sans effet tant que le titulaire ne l'a pas activée (désactivée par défaut)
+    builder.Services.AddHostedService<Pharma.Api.Taches.AnonymisationPatientsTache>();
     // Lot RS3d : empreintes des référentiels géographiques envoyées au central une fois par jour (données publiques seulement)
     builder.Services.AddHostedService<Pharma.Api.Taches.EmpreintesReferentiels>();
     // Lot RSG : gardes du jour et gardes de l'officine relues au central (mémoire du poste), rappel de la veille par e-mail
@@ -243,6 +259,8 @@ else if (!demo.Actif)
     builder.Services.AddHostedService<Pharma.Api.Taches.RetourReseauTache>();
     builder.Services.AddHostedService<Pharma.Api.Taches.RappelsSaisonsQuotidiens>();
     builder.Services.AddHostedService<EnvoiNotifications>();
+    // Lot « export » (2026-12-13) : sonde des connexions à la base qui ne viennent pas de l'API (toutes les 5 secondes), alerte urgente au titulaire
+    builder.Services.AddHostedService<Pharma.Api.Taches.SondeConnexionsBase>();
     // Revue n° 8 : alertes du sujet « second_serveur » envoyées même sur un serveur écarté (source sans verrou ; jamais suspendue)
     builder.Services.AddHostedService<Pharma.Api.Taches.EnvoiAlertesServeurEcarte>();
     builder.Services.AddHostedService<SauvegardesAutomatiques>();
@@ -263,6 +281,8 @@ if (!veille)
     builder.Services.AddHostedService<AlertesQuotidiennes>();
     builder.Services.AddHostedService<SurveillancePeriodique>();
     builder.Services.AddHostedService<VerificationIntegriteNocturne>();
+    // Carnet des opérations (loi 25-11, script 252) : chaînage différé du journal des actions chaque minute, vérification chaque nuit
+    builder.Services.AddHostedService<Pharma.Api.Taches.ChainageCarnetTache>();
     builder.Services.AddHostedService<ScellementMensuelRegistre>();
     builder.Services.AddHostedService<ClotureFiscaleMensuelle>();
     builder.Services.AddHostedService<SerialisationHorsLigne>();
@@ -272,10 +292,10 @@ if (!veille)
 // Serveur écarté (lecture seule) : les tâches de fond qui écrivent sont arrêtées, relancées à la levée ; sauvegardes et surveillance du 2e serveur restent en marche
 TacheSuspendueSiEcarte.Envelopper(builder.Services, typeof(Pharma.Api.Taches.EnvoiSynchronisation), typeof(Pharma.Api.Taches.SurveillanceSynchronisation),
     typeof(Pharma.Api.Taches.PurgeSynchronisation), typeof(EnvoiNotifications), typeof(AlertesQuotidiennes), typeof(SurveillancePeriodique),
-    typeof(VerificationIntegriteNocturne), typeof(ScellementMensuelRegistre), typeof(ClotureFiscaleMensuelle), typeof(SerialisationHorsLigne),
+    typeof(VerificationIntegriteNocturne), typeof(Pharma.Api.Taches.ChainageCarnetTache), typeof(ScellementMensuelRegistre), typeof(ClotureFiscaleMensuelle), typeof(SerialisationHorsLigne),
     // Revue : tâches qui appellent le central ou écrivent, suspendues elles aussi sur un serveur écarté (regles-metier « tâches de fond »)
     typeof(Pharma.Api.Taches.EmpreintesReferentiels), typeof(Pharma.Api.Taches.ActualisationGardes), typeof(Pharma.Api.Taches.RappelsSaisonsQuotidiens),
-    typeof(Pharma.Api.Taches.PurgeStatistiquesQaribTache),
+    typeof(Pharma.Api.Taches.PurgeStatistiquesQaribTache), typeof(Pharma.Api.Taches.SondeConnexionsBase), typeof(Pharma.Api.Taches.AnonymisationPatientsTache),
     // Relève Qarib : elle écrit (demandes reçues, filet des refus interrompus, stock mis de côté) et appelle le central
     typeof(Pharma.Api.Taches.ReleveQaribTache));
 builder.Services.AddProblemDetails();
@@ -567,6 +587,8 @@ app.UseAuthentication();
 app.UseMiddleware<Pharma.Api.Securite.PresencePostesMiddleware>();
 // Le poste est lié au jeton à la connexion : le claim « poste_id » doit être le poste prouvé par la signature de la requête (ControlePosteJeton, contrat des postes autorisés § 3)
 app.Use((ctx, suite) => Pharma.Api.Securite.ControlePosteJeton.FiltrerAsync(ctx, suite));
+// Code d'activation obligatoire (2026-12-12) : essai de 30 jours terminé sans code lié à ce serveur, écritures refusées hors liste fermée
+app.Use(Pharma.Api.Securite.LectureSeuleOffre.FiltrerAsync);
 app.UseAuthorization();
 app.MapPharmaEndpoints();
 

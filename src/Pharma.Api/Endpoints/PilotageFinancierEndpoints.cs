@@ -59,10 +59,13 @@ internal static class PilotageFinancierEndpoints
                     default:
                         return Results.BadRequest(new ErreurDto($"Format d’export inconnu : {format} (pdf ou excel).", "format"));
                 }
-                var (contenu, nom) = await exporter.ExecuterAsync(Periode(periode, date, du, au, horloge), dormant, f, user.UtilisateurId(), ct);
+                var choisie = Periode(periode, date, du, au, horloge);
+                Pharma.Application.SecuriteBase.LimitesExport.ExigerPeriode(choisie.Du, choisie.Au, Pharma.Application.SecuriteBase.LimitesExport.JoursMaxRapport, "du tableau financier");
+                var (contenu, nom) = await exporter.ExecuterAsync(choisie, dormant, f, user.UtilisateurId(), ct);
                 return Results.File(contenu, f == FormatExport.Pdf ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", nom);
             })
-           .ExigerConnexion();
+           .ExigerConnexion()
+           .ExigerJetonExport(Pharma.Application.SecuriteBase.ObjetsExport.PilotageFinancier);
     }
 
     private static PeriodeRapport Periode(string? periode, DateOnly? date, DateOnly? du, DateOnly? au, IHorloge horloge)

@@ -20,7 +20,7 @@ public static class DelaisRelais
     public static readonly TimeSpan Lourd = TimeSpan.FromMinutes(10);
 
     public static readonly IReadOnlyList<string> Lourds =
-        ["/api/admin/sauvegardes/lancer", "/api/admin/sauvegardes/secours/tester", "/api/admin/reprise/", "/api/super-admin/restauration", "/api/admin/nomenclature", "/api/ged/",
+        ["/api/admin/sauvegardes/lancer", "/api/admin/sauvegardes/secours/tester", "/api/admin/sauvegardes/chiffrement/essai", "/api/admin/sauvegardes/chiffrement/cle", "/api/admin/reprise/", "/api/super-admin/restauration", "/api/admin/nomenclature", "/api/ged/",
          "/api/mobile/reception/scans/importer", "/api/chifa/officine/lecture"];
 
     public static readonly IReadOnlyList<string> Documents = ["/pdf", "/export", "/etiquettes", "/rapport"];

@@ -9,8 +9,11 @@ namespace Pharma.Application.Reseau;
 // ---- Réseau d'officines, lot RS4 : recherche dans les réseaux par défaut et d'entraide, orientation des patients (script central 062) ----
 // DÉSACTIVÉ par l'interrupteur « RS4 activé » de l'éditeur (central), faux par défaut, jusqu'à la levée des conditions R1 à R5.
 
-/// <summary>Officine qui PEUT fournir la quantité (oui/non : jamais une quantité réelle). Zone : niveau commun (commune, daira, wilaya, region, national).</summary>
-public sealed record OfficineZone(string Nom, string? Telephone, string? Adresse, string? WilayaCode, string? Commune, string Zone, decimal? DistanceKm, DateTime? MajLeUtc);
+/// <summary>Officine qui PEUT fournir la quantité, ou au moins la moitié (jamais une quantité réelle). Zone : niveau commun (commune, daira, wilaya,
+/// region, national). Resultat (script central 130) : « disponible » (Oui : toute la quantité demandée, réserve déduite) ou « majorite » (au moins
+/// la moitié, sans le tout) ; moins de la moitié : l'officine n'est pas rendue.</summary>
+public sealed record OfficineZone(string Nom, string? Telephone, string? Adresse, string? WilayaCode, string? Commune, string Zone, decimal? DistanceKm, DateTime? MajLeUtc,
+    string Resultat = "disponible");
 
 /// <summary>Réponse du central à une recherche. Statut : ok (liste éventuellement vide), indisponible_rs4, reseau_inconnu, non_adherent, charte, suspendu,
 /// produit_sans_cle, quantite_invalide, limite, rafale, essais, produit_exclu.</summary>

@@ -58,4 +58,6 @@ public sealed class AlertesTitulaireSelonOffre(IAlertesTitulaire alertes, IPacks
         await packs.InclusAsync(PacksOffre.Achats, ct) ? await alertes.SaisonAsync(objet, detail, ct) : 0;
     // Départ d'un réseau d'officines : toujours
     public Task<int> ReseauQuitteAsync(string objet, string detail, CancellationToken ct = default) => alertes.ReseauQuitteAsync(objet, detail, ct);
+    // Sécurité : toujours (connexion à la base hors du logiciel)
+    public Task<int> ConnexionBaseExterneAsync(string detail, string sms, CancellationToken ct = default) => alertes.ConnexionBaseExterneAsync(detail, sms, ct);
 }

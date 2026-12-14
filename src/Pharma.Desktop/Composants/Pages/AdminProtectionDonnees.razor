@@ -1,0 +1,389 @@
+@page "/admin/protection-donnees"
+@inject ApiClient Api
+@inject HistoriqueNavigation Historique
+@inject DemandesExport Export
+
+@* Protection des données (loi 18-07 modifiée par la loi 25-11 ; script 253) : carnet des opérations (journal des actions et transmissions au
+   serveur central, sous-traitant) avec son extrait pour l'ANPDP (PDF ou CSV, empreinte SHA-256 affichée, extrait inscrit au carnet), et
+   inventaire des violations de données (ajout seul, notification à l'ANPDP sous 5 jours). Droit « protection.donnees » (titulaire par défaut).
+   Écran fixe : une rubrique à la fois, seul le tableau défile, paginé et filtré par le serveur. *@
+<div class="page admin">
+    <NavAdmin Actif="admin/protection-donnees" Rubrique="@Rubrique" />
+
+    <div class="admin-contenu page-protection-donnees">
+        <OngletsAdmin Lien="admin/protection-donnees" Rubrique="@Rubrique" />
+        <div class="titre-page">
+            <div>
+                <h1>Protection des données · @NavAdmin.Libelle("admin/protection-donnees", Rubrique)<AideEcran Cle="admin/protection-donnees" /></h1>
+                <p class="sous-titre texte-onglet">@(rubrique == "violations"
+                    ? "Fuite, perte, modification ou indisponibilité de données personnelles : à inscrire dès la découverte, à notifier à l’ANPDP sous 5 jours."
+                    : "Qui a fait quoi, quand, pour quel motif et vers quel destinataire ; extrait à remettre à l’ANPDP.")</p>
+            </div>
+            <div class="actions">
+                @if (rubrique == "violations")
+                {
+                    <button type="button" class="btn btn-principal" data-champ="inscrire_violation" @onclick="OuvrirInscription">Inscrire une violation</button>
+                }
+                else
+                {
+                    <button type="button" class="btn" data-champ="extrait_csv" disabled="@enCours" @onclick="@(() => DemanderExtrait("csv"))">Extrait CSV</button>
+                    <button type="button" class="btn btn-principal" data-champ="extrait_pdf" disabled="@enCours" @onclick="@(() => DemanderExtrait("pdf"))">Extrait PDF</button>
+                }
+            </div>
+        </div>
+
+        @if (erreur is not null && fenetre is null) { <div class="erreur" role="alert">@erreur</div> }
+        @if (message is not null) { <div class="succes empreinte-extrait" role="status">@message</div> }
+
+        @if (rubrique == "carnet")
+        {
+            <div class="filtres-liste" role="search" aria-label="Filtrer le carnet">
+                <div class="champ filtre-date"><label for="pd-du">Du</label><input id="pd-du" type="date" data-champ="du" @bind="du" @bind:after="FiltrerAsync" /></div>
+                <div class="champ filtre-date"><label for="pd-au">Au</label><input id="pd-au" type="date" data-champ="au" @bind="au" @bind:after="FiltrerAsync" /></div>
+                <div class="champ filtre-moyen"><label for="pd-motif">Motif</label>
+                    <select id="pd-motif" data-champ="motif" @bind="motif" @bind:after="FiltrerAsync">
+                        <option value="">Tous</option>
+                        @foreach (var m in referentiel?.Motifs ?? []) { <option value="@m.Code">@m.Libelle</option> }
+                    </select></div>
+                <div class="champ filtre-moyen"><label for="pd-dest">Destinataire</label>
+                    <select id="pd-dest" data-champ="destinataire" @bind="destinataire" @bind:after="FiltrerAsync">
+                        <option value="">Tous</option>
+                        @foreach (var d in referentiel?.Destinataires ?? []) { <option value="@d.Code">@d.Libelle</option> }
+                    </select></div>
+                <div class="champ filtre-moyen"><label for="pd-employe">Employé</label>
+                    <select id="pd-employe" data-champ="employe" @bind="employe" @bind:after="FiltrerAsync">
+                        <option value="">Tous</option>
+                        @foreach (var e in referentiel?.Employes ?? []) { <option value="@e.Id">@e.Nom</option> }
+                    </select></div>
+                <div class="champ filtre-moyen"><label for="pd-source">Source</label>
+                    <select id="pd-source" data-champ="source" @bind="source" @bind:after="FiltrerAsync">
+                        <option value="">Tout</option><option value="journal">Journal des actions</option><option value="transmission">Transmissions au central</option>
+                    </select></div>
+            </div>
+            <section class="tableau-cadre" aria-label="Carnet des opérations">
+                <table class="tableau">
+                    <thead><tr><th scope="col">Date et heure</th><th scope="col">Employé</th><th scope="col">Opération</th><th scope="col">Objet</th>
+                        <th scope="col">Motif</th><th scope="col">Destinataire</th></tr></thead>
+                    <tbody>
+                        @if (carnet is null && erreur is null) { <tr><td colspan="6"><Chargement /></td></tr> }
+                        @foreach (var l in carnet?.Lignes ?? [])
+                        {
+                            <tr>
+                                <td>@Libelles.DateHeureLocale(l.Le)</td>
+                                <td>@(l.Employe ?? (l.Source == "transmission" ? "automatique" : "—"))@if (l.Poste is { } p) { <br /><span class="detail">@p</span> }</td>
+                                <td>@Libelles.ActionJournal(l.Action)@if (Detail(l) is { Length: > 0 } dt) { <br /><span class="detail">@dt</span> }</td>
+                                <td class="detail">@l.Objet</td>
+                                <td>@l.Motif@if (l.MotifTexte is { } mt) { <br /><span class="detail">@mt</span> }</td>
+                                <td><span class="pastille @(l.DestinataireCode == "interne" ? null : "attention")">@l.Destinataire</span></td>
+                            </tr>
+                        }
+                        @if (carnet is { Lignes.Count: 0 }) { <tr><td colspan="6" class="vide">Aucune opération pour ces filtres.</td></tr> }
+                    </tbody>
+                </table>
+            </section>
+            <Pagination Total="@(carnet?.Total ?? 0)" Numero="@(carnet?.Numero ?? 1)" Taille="taille" Occupe="enCours"
+                        Libelle="Pages du carnet" OnChange="p => ChargerCarnetAsync(p.Numero, p.Taille)" />
+        }
+
+        @if (rubrique == "violations")
+        {
+            @if (violations?.Lignes.Any(v => v.Etat == "en_retard") == true)
+            {
+                <div class="bandeau-attention" role="alert">Au moins une violation n’a pas été notifiée à l’ANPDP dans les 5 jours : notifiez-la sans attendre et inscrivez la notification.</div>
+            }
+            <div class="filtres-liste" role="search" aria-label="Filtrer les violations">
+                <div class="champ filtre-moyen"><label for="pv-etat">État</label>
+                    <select id="pv-etat" data-champ="etat" @bind="etat" @bind:after="() => ChargerViolationsAsync(1, tailleViolations)">
+                        <option value="">Toutes</option><option value="a_notifier">À notifier</option><option value="en_retard">Notification en retard</option>
+                        <option value="notifiee">Notifiées</option><option value="ouverte">Ouvertes</option><option value="cloturee">Closes</option>
+                    </select></div>
+                <div class="champ filtre-date"><label for="pv-du">Découverte du</label><input id="pv-du" type="date" @bind="vdu" @bind:after="() => ChargerViolationsAsync(1, tailleViolations)" /></div>
+                <div class="champ filtre-date"><label for="pv-au">au</label><input id="pv-au" type="date" @bind="vau" @bind:after="() => ChargerViolationsAsync(1, tailleViolations)" /></div>
+            </div>
+            <section class="tableau-cadre" aria-label="Violations de données">
+                <table class="tableau">
+                    <thead><tr><th scope="col">Découverte</th><th scope="col">Nature</th><th scope="col">Données et personnes touchées</th>
+                        <th scope="col">Notification ANPDP</th><th scope="col">Suite</th><th scope="col"><span class="visuellement-cache">Actions</span></th></tr></thead>
+                    <tbody>
+                        @if (violations is null && erreur is null) { <tr><td colspan="6"><Chargement /></td></tr> }
+                        @foreach (var v in violations?.Lignes ?? [])
+                        {
+                            <tr>
+                                <td>@Libelles.DateHeureLocale(v.DecouverteLe)<br /><span class="detail">@Origine(v.Origine) · inscrite par @v.CreePar</span></td>
+                                <td>@Nature(v.Nature)</td>
+                                <td>@Court(v.DonneesTouchees)<br /><span class="detail">@Court(v.PersonnesTouchees)@(v.NombrePersonnes is { } n ? $" · {n} personne(s)" : "")</span></td>
+                                <td>@Echeance(v)</td>
+                                <td class="detail">@(v.ClotureeLe is { } c ? $"Close le {Libelles.Date(c)}" : v.Suivis == 0 ? "Aucune suite inscrite" : $"{v.Suivis} suite(s) inscrite(s)")</td>
+                                <td class="actions-ligne"><button type="button" class="lien-bouton" data-champ="ouvrir_violation" @onclick="() => OuvrirDetailAsync(v.Id)">Détail et suites</button></td>
+                            </tr>
+                        }
+                        @if (violations is { Lignes.Count: 0 }) { <tr><td colspan="6" class="vide">@(etat == "" && vdu is null && vau is null ? "Aucune violation de données inscrite." : "Aucune violation pour ces filtres.")</td></tr> }
+                    </tbody>
+                </table>
+            </section>
+            <Pagination Total="@(violations?.Total ?? 0)" Numero="@(violations?.Numero ?? 1)" Taille="tailleViolations" Occupe="enCours"
+                        Libelle="Pages des violations" OnChange="p => ChargerViolationsAsync(p.Numero, p.Taille)" />
+        }
+    </div>
+</div>
+
+@if (fenetre is not null)
+{
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-violation">
+        <section class="panneau fenetre-annulation fenetre-violation">
+            @if (fenetre == FenetreInscrire)
+            {
+                <h2 id="t-violation">Inscrire une violation de données</h2>
+                @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+                <p class="detail">Rien ne pourra être modifié ni effacé ensuite : les suites (notification, information des personnes, mesures, clôture) s’ajoutent.</p>
+                <div class="grille-violation">
+                    <div class="champ"><label for="vi-decouverte" class="requis">Découverte le</label>
+                        <input id="vi-decouverte" type="datetime-local" data-champ="decouverte_le" @bind="decouverteLe" /></div>
+                    <div class="champ"><label for="vi-survenue">Survenue le (si connue)</label>
+                        <input id="vi-survenue" type="date" data-champ="survenue_le" @bind="survenueLe" /></div>
+                    <div class="champ"><label for="vi-origine" class="requis">Découverte par</label>
+                        <select id="vi-origine" data-champ="origine" @bind="origine">
+                            <option value="">Choisir…</option><option value="officine">L’officine</option><option value="editeur">L’éditeur du logiciel (sous-traitant)</option><option value="tiers">Un tiers</option>
+                        </select></div>
+                    <div class="champ"><label for="vi-nature" class="requis">Nature</label>
+                        <select id="vi-nature" data-champ="nature" @bind="nature">
+                            <option value="">Choisir…</option><option value="confidentialite">Confidentialité : données vues ou divulguées</option>
+                            <option value="integrite">Intégrité : données modifiées</option><option value="disponibilite">Disponibilité : données perdues ou inaccessibles</option>
+                        </select></div>
+                </div>
+                <div class="champ"><label for="vi-description" class="requis">Ce qui s’est passé</label>
+                    <textarea id="vi-description" data-champ="description" rows="2" maxlength="2000" @bind="description"></textarea></div>
+                <div class="grille-violation">
+                    <div class="champ"><label for="vi-donnees" class="requis">Données touchées</label>
+                        <input id="vi-donnees" type="text" maxlength="1000" data-champ="donnees_touchees" @bind="donnees" placeholder="ex. noms et téléphones des patients" /></div>
+                    <div class="champ"><label for="vi-personnes" class="requis">Personnes touchées</label>
+                        <input id="vi-personnes" type="text" maxlength="1000" data-champ="personnes_touchees" @bind="personnes" placeholder="ex. patients en crédit" /></div>
+                    <div class="champ"><label for="vi-nombre">Nombre de personnes (estimé)</label>
+                        <input id="vi-nombre" type="number" min="0" max="10000000" data-champ="nombre_personnes" @bind="nombre" /></div>
+                    <div class="champ"><label for="vi-consequences">Conséquences probables</label>
+                        <input id="vi-consequences" type="text" maxlength="2000" data-champ="consequences" @bind="consequences" /></div>
+                </div>
+                <div class="champ"><label for="vi-mesures" class="requis">Mesures prises</label>
+                    <textarea id="vi-mesures" data-champ="mesures" rows="2" maxlength="2000" @bind="mesures"></textarea></div>
+                <p class="detail">Notification à l’ANPDP due dans les 5 jours qui suivent la découverte [délai à confirmer par votre juriste].</p>
+            }
+            else if (detail is { } d)
+            {
+                var v = d.Violation;
+                <h2 id="t-violation">Violation n° @v.Id · @Nature(v.Nature)</h2>
+                @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+                <p class="detail">Découverte le @Libelles.DateHeureLocale(v.DecouverteLe) par @Origine(v.Origine).ToLowerInvariant()@(v.SurvenueLe is { } survenue ? $" · survenue le {Libelles.Date(survenue)}" : "") · inscrite par @v.CreePar · @Echeance(v)</p>
+                <div class="texte-violation" tabindex="0">
+                    <p><strong>Ce qui s’est passé :</strong> @v.Description</p>
+                    <p><strong>Données touchées :</strong> @v.DonneesTouchees · <strong>Personnes :</strong> @v.PersonnesTouchees@(v.NombrePersonnes is { } n ? $" ({n})" : "")</p>
+                    @if (v.Consequences is { } c) { <p><strong>Conséquences :</strong> @c</p> }
+                    <p><strong>Mesures :</strong> @v.Mesures</p>
+                    @foreach (var su in d.Suivis)
+                    {
+                        <p><strong>@Suivi(su.Type) le @Libelles.Date(su.Le)</strong>@(su.Reference is { } r ? $" (réf. {r})" : "")@(su.Texte is { } t ? $" : {t}" : "") <span class="detail">· @su.CreePar</span></p>
+                    }
+                </div>
+                @if (v.ClotureeLe is null)
+                {
+                    <div class="grille-violation">
+                        <div class="champ"><label for="vs-type" class="requis">Suite à inscrire</label>
+                            <select id="vs-type" data-champ="type" @bind="suiviType">
+                                <option value="">Choisir…</option><option value="notification_anpdp">Notification à l’ANPDP</option>
+                                <option value="information_personnes">Information des personnes</option><option value="mesure">Mesure prise</option>
+                                @if (v.NotifieeLe is not null) { <option value="cloture">Clôture</option> }
+                            </select></div>
+                        <div class="champ"><label for="vs-le" class="requis">Le</label><input id="vs-le" type="date" data-champ="le" @bind="suiviLe" /></div>
+                        <div class="champ"><label for="vs-ref">Référence (n° de récépissé…)</label><input id="vs-ref" type="text" maxlength="200" data-champ="reference" @bind="suiviReference" /></div>
+                    </div>
+                    <div class="champ"><label for="vs-texte" class="@(suiviType == "mesure" ? "requis" : null)">Texte</label>
+                        <input id="vs-texte" type="text" maxlength="2000" data-champ="texte" @bind="suiviTexte" /></div>
+                }
+            }
+            <div class="actions">
+                @if (fenetre == FenetreInscrire || detail?.Violation.ClotureeLe is null)
+                {
+                    <button type="button" class="btn btn-principal" disabled="@enCours" data-champ="valider_violation" @onclick="ValiderAsync">@(fenetre == FenetreInscrire ? "Inscrire" : "Ajouter la suite")</button>
+                }
+                <button type="button" class="btn" @onclick="Fermer">Fermer</button>
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "rubrique")] public string? Rubrique { get; set; }
+    [SupplyParameterFromQuery(Name = "etat")] public string? EtatDemande { get; set; }
+    private string rubrique => NavAdmin.RubriqueCourante("admin/protection-donnees", Rubrique);
+    private const string FenetreInscrire = "inscrire", FenetreDetail = "detail";
+
+    private string? erreur, message, fenetre;
+    private bool enCours;
+
+    // Carnet : 30 derniers jours par défaut
+    private ReferentielCarnetDto? referentiel;
+    private PageDto<LigneCarnetDto>? carnet;
+    private DateOnly? du = DateOnly.FromDateTime(DateTime.Today).AddDays(-29), au = DateOnly.FromDateTime(DateTime.Today);
+    private string motif = "", destinataire = "", employe = "", source = "";
+    private int taille = Pagination.TailleParDefaut;
+
+    // Violations
+    private PageDto<ViolationDonneesDto>? violations;
+    private string etat = "";
+    private DateOnly? vdu, vau;
+    private int tailleViolations = Pagination.TailleParDefaut;
+    private ViolationDetailDto? detail;
+    // Saisie gardée après un refus du serveur
+    private DateTime? decouverteLe = DateTime.Now;
+    private DateOnly? survenueLe;
+    private string origine = "", nature = "";
+    private string? description, donnees, personnes, consequences, mesures;
+    private int? nombre;
+    private string suiviType = "";
+    private DateOnly? suiviLe = DateOnly.FromDateTime(DateTime.Today);
+    private string? suiviTexte, suiviReference;
+    private string? rubriqueChargee;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Historique.Suivre("admin/protection-donnees", e =>
+        {
+            e.Mettre("du", du); e.Mettre("au", au); e.Mettre("motif", motif); e.Mettre("destinataire", destinataire); e.Mettre("employe", employe);
+            e.Mettre("source", source); e.Mettre("page", carnet?.Numero ?? 1); e.Mettre("taille", taille); e.Mettre("etat", etat);
+        });
+        if (Historique.Restaurer("admin/protection-donnees") is { } h)
+        {
+            (du, au) = (h.Date("du") ?? du, h.Date("au") ?? au);
+            (motif, destinataire, employe, source, etat) = (h.Texte("motif") ?? "", h.Texte("destinataire") ?? "", h.Texte("employe") ?? "", h.Texte("source") ?? "", h.Texte("etat") ?? "");
+            taille = h.Entier("taille") ?? taille;
+        }
+        // Pastilles de la barre d'état : ?rubrique=violations&etat=en_retard / a_notifier
+        if (EtatDemande is "en_retard" or "a_notifier") etat = EtatDemande;
+        (referentiel, erreur) = await Api.ReferentielCarnetAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (rubriqueChargee == rubrique) return;
+        rubriqueChargee = rubrique;
+        message = null;
+        if (rubrique == "violations") await ChargerViolationsAsync(1, tailleViolations);
+        else await ChargerCarnetAsync(1, taille);
+    }
+
+    private long? EmployeId => long.TryParse(employe, out var id) ? id : null;
+    private static string? Vide(string? t) => string.IsNullOrWhiteSpace(t) ? null : t.Trim();
+
+    private Task FiltrerAsync() => ChargerCarnetAsync(1, taille);
+
+    private async Task ChargerCarnetAsync(int numero, int t)
+    {
+        enCours = true;
+        taille = t;
+        (carnet, erreur) = await Api.CarnetOperationsAsync(du, au, Vide(motif), Vide(destinataire), EmployeId, Vide(source), numero, t);
+        enCours = false;
+    }
+
+    // Export protégé : mot de passe ressaisi dans la fenêtre commune ; une erreur du serveur reste dans la fenêtre
+    private Task DemanderExtrait(string format) =>
+        Export.Demander(FamillesExport.Carnet, $"Extrait {format.ToUpperInvariant()} du carnet des opérations", () => ExtraireAsync(format),
+            "L’extrait sort le carnet des opérations de la pharmacie (pour l’ANPDP) : confirmez votre identité en ressaisissant votre mot de passe. Il est inscrit au carnet avec son empreinte.");
+
+    private async Task<string?> ExtraireAsync(string format)
+    {
+        (enCours, erreur, message) = (true, null, null);
+        try
+        {
+            var (x, e) = await Api.ExtraitCarnetAsync(format, du, au, Vide(motif), Vide(destinataire), EmployeId, Vide(source));
+            if (e is not null || x is null) return e ?? "Extrait non reçu.";
+            try { Documents.OuvrirSurCePoste("Carnet", x.NomFichier, Convert.FromBase64String(x.ContenuBase64)); }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { erreur = $"Fichier non enregistré : {ex.Message}"; }
+            message = $"Extrait {format.ToUpperInvariant()} de {x.Lignes} opération(s) remis et inscrit au carnet. Empreinte SHA-256 : {x.Empreinte}";
+            await ChargerCarnetAsync(1, taille);
+            return null;
+        }
+        finally { enCours = false; StateHasChanged(); }
+    }
+
+    /// <summary>Détail court d'une transmission (lignes, accusé) ; pour une action du journal : détails fermés lisibles.</summary>
+    private static string Detail(LigneCarnetDto l) => l.Source == "transmission"
+        ? (l.Details is { } d && d.Contains("\"accuse_le\": null") ? "non encore accusée par le central" : "accusée par le central")
+        : Libelles.DetailJournal(l.Action, l.Details);
+
+    private async Task ChargerViolationsAsync(int numero, int t)
+    {
+        enCours = true;
+        tailleViolations = t;
+        (violations, erreur) = await Api.ViolationsDonneesAsync(Vide(etat), vdu, vau, numero, t);
+        enCours = false;
+    }
+
+    private static string Nature(string n) => n switch
+    {
+        "confidentialite" => "Confidentialité", "integrite" => "Intégrité", "disponibilite" => "Disponibilité", _ => n
+    };
+
+    private static string Origine(string o) => o switch { "officine" => "L’officine", "editeur" => "L’éditeur", "tiers" => "Un tiers", _ => o };
+
+    private static string Suivi(string t) => t switch
+    {
+        "notification_anpdp" => "Notifiée à l’ANPDP", "information_personnes" => "Personnes informées", "mesure" => "Mesure", "cloture" => "Close", _ => t
+    };
+
+    private static string Court(string t) => t.Length <= 80 ? t : t[..79] + "…";
+
+    private static RenderFragment Echeance(ViolationDonneesDto v) => b =>
+    {
+        var (classe, texte) = v.Etat switch
+        {
+            "notifiee" => ("pastille ok", $"notifiée le {Libelles.Date(v.NotifieeLe!.Value)}"),
+            "en_retard" => ("pastille urgent", $"en retard de {-v.JoursRestants} j (échéance {Libelles.Date(v.EcheanceNotification)})"),
+            "proche" when v.JoursRestants == 0 => ("pastille attention", $"dernier jour ({Libelles.Date(v.EcheanceNotification)})"),
+            "proche" => ("pastille attention", $"{v.JoursRestants} j restant(s) (échéance {Libelles.Date(v.EcheanceNotification)})"),
+            _ => ("pastille attention", $"à notifier avant le {Libelles.Date(v.EcheanceNotification)}")
+        };
+        b.OpenElement(0, "span");
+        b.AddAttribute(1, "class", classe);
+        b.AddContent(2, texte);
+        b.CloseElement();
+    };
+
+    private void OuvrirInscription() => (fenetre, detail, erreur, message) = (FenetreInscrire, null, null, null);
+
+    private async Task OuvrirDetailAsync(long id)
+    {
+        (erreur, message) = (null, null);
+        var (d, e) = await Api.ViolationDonneesAsync(id);
+        if (e is not null || d is null) { erreur = e ?? "Violation introuvable."; return; }
+        (detail, fenetre) = (d, FenetreDetail);
+        (suiviType, suiviTexte, suiviReference, suiviLe) = ("", null, null, DateOnly.FromDateTime(DateTime.Today));
+    }
+
+    private void Fermer() => (fenetre, detail, erreur) = (null, null, null);
+
+    private async Task ValiderAsync()
+    {
+        (enCours, erreur) = (true, null);
+        try
+        {
+            if (fenetre == FenetreInscrire)
+            {
+                var (id, e) = await Api.InscrireViolationAsync(new InscrireViolationRequete(decouverteLe, survenueLe, Vide(origine), Vide(nature), description,
+                    donnees, personnes, nombre, consequences, mesures));
+                if (e is not null) { erreur = e; return; }
+                message = $"Violation n° {id!.Id} inscrite : notifiez l’ANPDP avant le {Libelles.Date(DateOnly.FromDateTime(decouverteLe ?? DateTime.Now).AddDays(5))}.";
+                (decouverteLe, survenueLe, origine, nature, description, donnees, personnes, consequences, mesures, nombre) =
+                    (DateTime.Now, null, "", "", null, null, null, null, null, null);
+                (fenetre, detail) = (null, null);
+            }
+            else if (detail is { } d)
+            {
+                var (_, e) = await Api.AjouterSuiviViolationAsync(d.Violation.Id, new SuiviViolationRequete(Vide(suiviType), suiviLe, suiviTexte, suiviReference));
+                if (e is not null) { erreur = e; return; }
+                message = $"Suite inscrite pour la violation n° {d.Violation.Id}.";
+                (fenetre, detail) = (null, null);
+            }
+        }
+        finally { enCours = false; }
+        await ChargerViolationsAsync(violations?.Numero ?? 1, tailleViolations);
+    }
+}

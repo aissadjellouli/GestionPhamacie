@@ -12,7 +12,7 @@ public sealed class ParametresFiscalTracabiliteSql(NpgsqlDataSource db) : IParam
         await using var r = await cmd.ExecuteReaderAsync(ct);
         return await r.ReadAsync(ct)
             ? new ParametreFiscal(r.GetInt16(0), r.GetString(1), r.GetString(2), r.GetString(3))
-            : new ParametreFiscal(6, "csv-v1", ";", "Africa/Algiers");
+            : new ParametreFiscal(10, "csv-v1", ";", "Africa/Algiers");
     }
 
     public async Task EnregistrerFiscalAsync(ParametreFiscal p, CancellationToken ct = default)

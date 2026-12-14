@@ -24,7 +24,7 @@ public sealed record LigneFactureDto(long? VenteId, long? LigneVenteId, string P
 
 public sealed record FactureDetailDto(FactureResumeDto Resume, long? PatientId, long? ClientId, string? DestinataireInfos, DateOnly? Du, DateOnly? Au,
     decimal Ht, decimal Tva, string? Commentaire, string? Motif, string Employe, IReadOnlyList<LigneFactureDto> Lignes, IReadOnlyList<int> Versions,
-    long? EmployeId = null, decimal RegleParDette = 0);
+    long? EmployeId = null, decimal RegleParDette = 0, decimal DroitTimbre = 0);
 
 public sealed record MotifRequete(string? Motif);
 public sealed record AvoirClientRequete(decimal Montant, string? Motif);

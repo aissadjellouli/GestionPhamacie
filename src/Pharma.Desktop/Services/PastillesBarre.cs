@@ -16,7 +16,8 @@ public sealed record Pastille(string Cle, string Libelle, string? Niveau, string
 /// </summary>
 public sealed record EtatBarre(bool ServeurJoignable, DateTime Maintenant, Func<string, bool> Droit, EtatPosteDto? Poste = null,
     EtatLiaisonsPosteDto? Liaisons = null, CompteursBarreDto? Compteurs = null, int? SecondesAvantDeconnexion = null, string? ErreurImprimante = null,
-    MessageCentralDto? Message = null, RappelGardeDto? Garde = null, IReadOnlyList<SaisonSuivieDto>? Saisons = null, int? QaribAJuger = null);
+    MessageCentralDto? Message = null, RappelGardeDto? Garde = null, IReadOnlyList<SaisonSuivieDto>? Saisons = null, int? QaribAJuger = null,
+    PacksOffreDto? Offre = null, EtatSecuriteBaseDto? SecuriteBase = null);
 
 /// <summary>
 /// Pastilles à dessiner. Regroupe : au moins une pastille orange ou rouge est affichée, les pastilles grises passent dans « À traiter (N) »
@@ -103,6 +104,15 @@ public static class PastillesBarre
         // Anomalies connues du serveur. Pastilles techniques (central, 2e serveur, sauvegarde) : seulement pour le titulaire et pour qui a le
         // droit de les régler (décision du titulaire, revue d'ergonomie du 2026-11-27, n° 19) ; un vendeur n'en voit aucune
         var titulaire = e.Droit("role.titulaire");
+        // Code d'activation obligatoire (décision du titulaire du 2026-12-12) : lecture seule pour TOUS les employés (rouge : les ventes sont
+        // refusées) ; période d'essai pour le titulaire seul (orange), un clic ouvre Mon offre
+        if (e.Offre is { LectureSeule: true })
+            yield return new("offre-lecture-seule", "Lecture seule", Anormal, titulaire ? "admin/offre" : null,
+                "Période d’essai terminée sans code d’activation lié à ce serveur : consultation et export seulement. "
+                + (titulaire ? "Saisissez le code dans Administration › Mon offre." : "Prévenez le titulaire."));
+        else if (e.Offre is { EssaiJoursRestants: { } restants } && titulaire)
+            yield return new("offre-essai", $"Essai : {Pluriel(restants, "jour", "jours")}", Attention, "admin/offre",
+                $"Période d’essai : {Pluriel(restants, "jour restant", "jours restants")} avant la lecture seule. Saisissez le code d’activation lié à ce serveur (Administration › Mon offre).");
         if (e.Liaisons?.Central is { } central && (titulaire || e.Droit("admin.parametres")))
             yield return new("liaison-central", central.Libelle, NiveauLiaison(central), e.Droit("admin.parametres") ? "admin/synchronisation" : null, central.Detail);
         if (e.Liaisons?.Second is { } second && titulaire)
@@ -111,6 +121,21 @@ public static class PastillesBarre
         if (e.Compteurs is { JournauxEnAnomalie: true } && e.Droit("role.titulaire"))
             yield return new("journaux", "Journaux : à vérifier", Anormal, "admin/controle-interne?rubrique=integrite",
                 "Intégrité des journaux : une chaîne est rompue ou n’a pas pu être vérifiée.");
+
+        // Sécurité de la base (lot « export », 2026-12-13) : titulaire seul ; connexion à la base hors du logiciel non vue (rouge), séparation des rôles
+        // (111b) non faite (rouge), relevé qui ne voit pas les autres comptes faute du script 245b (orange) ; un clic ouvre Administration › Sécurité de la base
+        if (e.SecuriteBase is { } sb && titulaire)
+        {
+            if (sb.ConnexionsNonVues > 0)
+                yield return new("securite-connexion", $"Base : {Pluriel(sb.ConnexionsNonVues, "connexion", "connexions")} hors logiciel", Anormal, "admin/securite-base",
+                    "Une connexion à la base de données qui ne vient pas du logiciel a été relevée : à vérifier, puis « Marquer comme vue ».");
+            if (!sb.SeparationRolesFaite)
+                yield return new("securite-roles", "Base : rôles non séparés", Anormal, "admin/securite-base?rubrique=controles",
+                    "Le compte du logiciel possède les journaux inaltérables (script 111b non passé) : il pourrait désactiver leurs déclencheurs. Marche à suivre dans Sécurité de la base › Contrôles.");
+            else if (!sb.VisibiliteComplete)
+                yield return new("securite-sonde", "Base : relevé limité", Attention, "admin/securite-base?rubrique=controles",
+                    "Le script d’administrateur 245b n’est pas passé : les connexions des autres comptes à la base ne sont pas relevées.");
+        }
 
         // Reste du lot S7.3 : message du titulaire à distance, pour TOUS les employés connectés (pastille d'information grise) ; un clic
         // ouvre sa petite fenêtre (texte, fin d'affichage ; « Ne plus afficher » pour le titulaire). Échu : le serveur ne le rend plus.
@@ -122,7 +147,7 @@ public static class PastillesBarre
         // « De garde aujourd'hui » le jour même (et pendant la garde) ; un clic ouvre Patients › Pharmacies de garde
         if (e.Garde is { } garde && e.Droit("caisse.vendre") && garde.Fin.LocalDateTime > e.Maintenant)
             yield return new("garde", garde.Aujourdhui ? "De garde aujourd’hui" : "De garde demain", null, "patients/gardes",
-                $"Garde {(garde.Type switch { "nuit" => "de nuit", "week_end" => "de week-end", "ferie" => "d’un jour férié", _ => garde.Type })} de {garde.Debut.LocalDateTime:dd/MM HH:mm} à {garde.Fin.LocalDateTime:dd/MM HH:mm}"
+                $"Garde {(garde.Type switch { "nuit" => "de nuit", "week_end" => "du vendredi", "ferie" => "d’un jour férié", _ => garde.Type })} de {garde.Debut.LocalDateTime:dd/MM HH:mm} à {garde.Fin.LocalDateTime:dd/MM HH:mm}"
                 + (garde.Confirmee ? " (confirmée)" : " (à confirmer par le titulaire, écrans du central)"));
 
         // Alerte avant saison (script 191) : grise, pour qui peut commander ; « Ramadan dans 4 semaines : 12 à renforcer » ; un clic ouvre la liste des
@@ -169,6 +194,24 @@ public static class PastillesBarre
         if (c.InstancesEchues > 0 && e.Droit("role.titulaire"))
             yield return new("instances-echues", Pluriel(c.InstancesEchues, "instance d’ordonnance échue", "instances d’ordonnance échues"), Attention,
                 "patients/instances?etat=echues", "Délai dépassé : prolonger, vendre sans ordonnance (reste en dette) ou constater le médicament rendu");
+        // Script 243 : demandes d'accès ou de rectification des patients (réponse due sous 10 jours, loi 18-07 art. 35) : rouge en retard, orange à 3 jours ou moins
+        if (c.DroitsPersonnesEnRetard > 0 && e.Droit("patients.droits_personnes"))
+            yield return new("droits-personnes-retard", Pluriel(c.DroitsPersonnesEnRetard, "demande de patient en retard", "demandes de patients en retard"), Anormal,
+                "patients/droits-personnes?retard=1", "Accès ou rectification demandé par un patient : le délai légal de 10 jours est dépassé");
+        if (c.DroitsPersonnesProches > 0 && e.Droit("patients.droits_personnes"))
+            yield return new("droits-personnes-proches", Pluriel(c.DroitsPersonnesProches, "demande de patient à traiter", "demandes de patients à traiter"), Attention,
+                "patients/droits-personnes?statut=recue", "Accès ou rectification demandé par un patient : l'échéance de 10 jours approche");
+        // Script 253 : violations de données à notifier à l'ANPDP sous 5 jours (loi 18-07 modifiée) : rouge en retard, orange sinon
+        if (c.ViolationsEnRetard > 0 && e.Droit("protection.donnees"))
+            yield return new("violations-retard", Pluriel(c.ViolationsEnRetard, "violation de données non notifiée", "violations de données non notifiées"), Anormal,
+                "admin/protection-donnees?rubrique=violations&etat=en_retard", "Le délai de 5 jours pour notifier l’ANPDP est dépassé : notifiez sans attendre et inscrivez la notification");
+        if (c.ViolationsANotifier - c.ViolationsEnRetard > 0 && e.Droit("protection.donnees"))
+            yield return new("violations-a-notifier", Pluriel(c.ViolationsANotifier - c.ViolationsEnRetard, "violation de données à notifier", "violations de données à notifier"),
+                Attention, "admin/protection-donnees?rubrique=violations&etat=a_notifier", "Notifiez l’ANPDP dans les 5 jours qui suivent la découverte");
+        // Nomenclature nationale importée depuis plus de 2 mois : titulaire (qui seul l'importe), renvoi vers l'écran de l'import
+        if (c.NomenclatureJours > 0 && e.Droit("role.titulaire"))
+            yield return new("nomenclature-ancienne", "Nomenclature à mettre à jour", Attention, "admin/nomenclature",
+                $"La nomenclature nationale a été importée il y a {c.NomenclatureJours} jours (plus de 2 mois) : importer la dernière version du ministère");
         if (c.VoletsChifa > 0 && e.Droit("caisse.vendre"))
             yield return new("volets-chifa", Pluriel(c.VoletsChifa, "volet Chifa", "volets Chifa"), null, "chifa", "Ventes Chifa en attente de volet");
         if (c.ChifaADeposer > 0 && e.Droit("chifa.bordereaux"))

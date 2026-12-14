@@ -41,12 +41,15 @@ internal static class FacturesEndpoints
             Results.Ok((await c.HistoriqueAsync(id, user.UtilisateurId(), ct))
                 .Select(e => new EvenementFactureDto(e.Date, e.Libelle, e.Detail, e.Employe, e.EmployeId, e.Montant)).ToList()));
 
-        f.MapGet("/{id:long}/pdf", async (long id, int? version, ConsulterFactures c, IDocumentsFactures pdf, IPharmacie pharmacie, ClaimsPrincipal user,
-                CancellationToken ct) =>
+        // Carnet (script 253, E12) : la facture porte le nom du client ; chaque édition est inscrite, réimpression signalée
+        f.MapGet("/{id:long}/pdf", async (long id, int? version, ConsulterFactures c, IDocumentsFactures pdf, IPharmacie pharmacie,
+                Pharma.Application.Commun.TraceDocumentNominatif trace, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var d = await c.DetailAsync(id, version, user.UtilisateurId(), ct);
                 var nom = $"{d.Resume.Numero}{(version is { } v && v != d.Resume.Version ? $"_v{v}" : d.Resume.Version > 1 ? $"_v{d.Resume.Version}" : "")}.pdf";
-                return Results.File(pdf.Facture(d, await pharmacie.LireAsync(ct)), "application/pdf", nom);
+                var contenu = pdf.Facture(d, await pharmacie.LireAsync(ct));
+                await trace.NoterAsync(user.UtilisateurId(), "facture_client", "facture_client", id, contenu.Length, ct);
+                return Results.File(contenu, "application/pdf", nom);
             });
 
         f.MapPost("", async (DemandeFactureDto r, Facturation fa, ClaimsPrincipal user, CancellationToken ct) =>
@@ -131,5 +134,5 @@ internal static class FacturesEndpoints
     private static FactureDetailDto VersDto(FactureDetail d) => new(VersDto(d.Resume), d.PatientId, d.ClientId, d.DestinataireInfos, d.Du, d.Au, d.Ht, d.Tva,
         d.Commentaire, d.Motif, d.Employe,
         d.Lignes.Select(l => new LigneFactureDto(l.VenteId, l.LigneVenteId, l.Part, l.Designation, l.Quantite, l.PrixUnitaireTtc, l.TauxTva, l.MontantTtc)).ToList(),
-        d.Versions, d.EmployeId, d.RegleParDette);
+        d.Versions, d.EmployeId, d.RegleParDette, d.DroitTimbre);
 }

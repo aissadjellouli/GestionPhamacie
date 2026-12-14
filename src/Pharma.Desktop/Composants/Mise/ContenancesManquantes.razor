@@ -1,4 +1,5 @@
 @inject ApiClient Api
+@inject DemandesExport Export
 @inject HistoriqueNavigation Historique
 
 @* Contenances des produits (décisions du titulaire du 2026-11-26) : Stock › Contenances et Administration › Contenances des produits.
@@ -170,7 +171,10 @@ else if (message is not null) { <p class="detail texte-reussite" role="status" d
     }
 
     /// <summary>Produits sans contenance, les plus vendus d'abord : ouvert dans Excel, colonne Contenance à remplir puis à réimporter.</summary>
-    private async Task ExporterAsync()
+    private Task ExporterAsync() =>
+        Export.Demander(FamillesExport.Contenances, "Exporter les contenances manquantes", async () => { await ExporterListeAsync(); return null; });
+
+    private async Task ExporterListeAsync()
     {
         (enCours, erreur, message) = (true, null, null);
         try

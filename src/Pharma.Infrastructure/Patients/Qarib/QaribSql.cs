@@ -350,6 +350,15 @@ public sealed class QaribSql(NpgsqlDataSource db, ILogger<QaribSql>? log = null)
         return (int)(await cmd.ExecuteScalarAsync(ct))!;
     }
 
+    public async Task<(int Enveloppes, int Lignes)> PurgerDetailAsync(DateTime maintenantUtc, CancellationToken ct = default)
+    {
+        await using var cmd = db.CreateCommand("SELECT enveloppes, lignes FROM patient_ordonnance_purger_detail($1)");
+        cmd.Parameters.Add(new NpgsqlParameter { Value = Utc(maintenantUtc), NpgsqlDbType = NpgsqlDbType.TimestampTz });
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return (r.GetInt32(0), r.GetInt32(1));
+    }
+
     public async Task<IReadOnlyList<RefusInterrompuQarib>> LibererRefusEchusAsync(DateTime maintenantUtc, string actionJournal, CancellationToken ct = default)
     {
         // Une retenue de refus = état « a_juger » avec une prise (une vraie prise passe l'état à « prise »). FOR UPDATE + recontrôle : deux postes qui passent en
@@ -424,13 +433,13 @@ public sealed class ProduitsParCleQaribSql(NpgsqlDataSource db) : IProduitsParCl
     {
         if (cles.Count == 0) return [];
         await using var cmd = db.CreateCommand(
-            "SELECT DISTINCT ON (x.cle) x.cle, x.id, x.prix_public FROM (" +
-            " SELECT id, prix_public, coalesce('N:' || nullif(upper(regexp_replace(num_enregistrement, '[^0-9A-Za-z]', '', 'g')), ''), 'C:' || nullif(regexp_replace(code_barre, '[^0-9]', '', 'g'), '')) AS cle" +
+            "SELECT DISTINCT ON (x.cle) x.cle, x.id FROM (" +
+            " SELECT id, coalesce('N:' || nullif(upper(regexp_replace(num_enregistrement, '[^0-9A-Za-z]', '', 'g')), ''), 'C:' || nullif(regexp_replace(code_barre, '[^0-9]', '', 'g'), '')) AS cle" +
             " FROM produit) x WHERE x.cle = ANY($1) ORDER BY x.cle, x.id");
         cmd.Parameters.Add(new NpgsqlParameter { Value = cles.ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text });
         await using var r = await cmd.ExecuteReaderAsync(ct);
         var liste = new List<ProduitParCleQarib>();
-        while (await r.ReadAsync(ct)) liste.Add(new ProduitParCleQarib(r.GetString(0), r.GetInt64(1), r.IsDBNull(2) ? null : r.GetDecimal(2)));
+        while (await r.ReadAsync(ct)) liste.Add(new ProduitParCleQarib(r.GetString(0), r.GetInt64(1)));
         return liste;
     }
 }

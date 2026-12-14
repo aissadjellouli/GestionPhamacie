@@ -355,7 +355,8 @@ public sealed class ModifierLigneCommande(IAchats achats, IPermissionService dro
 /// la commande, dans la transaction qui l'émet : une ligne changée sur un autre poste entre-temps fait refuser l'émission (« rechargez ») ;
 /// le bon de commande est fait à partir des lignes relues, celles qui sont réellement émises.
 /// </summary>
-public sealed class EmettreCommande(IAchats achats, IPermissionService droits, IDocumentsAchats documents, Administration.IPharmacie pharmacie, IJournal journal)
+public sealed class EmettreCommande(IAchats achats, IPermissionService droits, IDocumentsAchats documents, Administration.IPharmacie pharmacie, IJournal journal,
+    Psychotropes.BonCommandeSepare? bonPsychotropes = null)
 {
     public async Task<DocumentGenere> ExecuterAsync(long commandeId, long utilisateurId, CancellationToken ct = default)
     {
@@ -372,7 +373,10 @@ public sealed class EmettreCommande(IAchats achats, IPermissionService droits, I
             new Dictionary<string, object?> { ["numero"] = emise.Entete.Numero, ["montant_ht"] = emise.Entete.MontantHt, ["lignes"] = emise.Lignes.Count },
             Permissions.AchatsCommander, ct);
         var nom = (await pharmacie.LireAsync(ct)).Nom;
-        return new DocumentGenere(documents.BonCommande(emise, f, nom, await droits.VoitPrixAchatAsync(utilisateurId, ct)), $"{emise.Entete.Numero}.pdf");
+        var avecPrix = await droits.VoitPrixAchatAsync(utilisateurId, ct);
+        // Script 250 (décret 21-196, art. 9) : psychotropes sur un bon séparé, dans le même fichier
+        var separe = bonPsychotropes is null ? null : await bonPsychotropes.ProduireAsync(emise, f, x => documents.BonCommande(x, f, nom, avecPrix), utilisateurId, ct);
+        return new DocumentGenere(separe ?? documents.BonCommande(emise, f, nom, avecPrix), $"{emise.Entete.Numero}.pdf");
     }
 }
 
@@ -380,14 +384,18 @@ public sealed class EmettreCommande(IAchats achats, IPermissionService droits, I
 /// Bon de commande PDF (réimpression), quel que soit le statut. Prix et montants imprimés seulement pour qui voit les prix d'achat
 /// (rapports.marges, titulaire) : sinon le bon sort sans prix (décision du 2026-11-15).
 /// </summary>
-public sealed class ImprimerCommande(IAchats achats, IDocumentsAchats documents, Administration.IPharmacie pharmacie, IPermissionService droits)
+public sealed class ImprimerCommande(IAchats achats, IDocumentsAchats documents, Administration.IPharmacie pharmacie, IPermissionService droits,
+    Psychotropes.BonCommandeSepare? bonPsychotropes = null)
 {
     public async Task<DocumentGenere?> ExecuterAsync(long commandeId, long utilisateurId, CancellationToken ct = default)
     {
         if (await achats.CommandeAsync(commandeId, ct) is not { } c) return null;
         var f = await achats.FournisseurAsync(c.Entete.FournisseurId, ct) ?? throw new RegleMetierException("Grossiste introuvable.");
         var nom = (await pharmacie.LireAsync(ct)).Nom;
-        return new DocumentGenere(documents.BonCommande(c, f, nom, await droits.VoitPrixAchatAsync(utilisateurId, ct)), $"{c.Entete.Numero}.pdf");
+        var avecPrix = await droits.VoitPrixAchatAsync(utilisateurId, ct);
+        // Script 250 (décret 21-196, art. 9) : psychotropes sur un bon séparé, dans le même fichier
+        var separe = bonPsychotropes is null ? null : await bonPsychotropes.ProduireAsync(c, f, x => documents.BonCommande(x, f, nom, avecPrix), utilisateurId, ct);
+        return new DocumentGenere(separe ?? documents.BonCommande(c, f, nom, avecPrix), $"{c.Entete.Numero}.pdf");
     }
 }
 
@@ -810,7 +818,9 @@ public sealed class ImprimerEtiquettes(IAchats achats, IPermissionService droits
 
 // ---- Cas d'usage : lecture d'un Data Matrix à la réception ------------------
 
-public sealed record BoiteLue(string Gtin, string? NumeroLot, DateOnly? Peremption, string? NumeroSerie, long? ProduitId, string? Produit);
+/// <summary>DonneesNonLues : une partie du code n'a pas pu être lue avec certitude (données en plus, 2026-12-13) : vérifier lot et série sur la boîte.</summary>
+public sealed record BoiteLue(string Gtin, string? NumeroLot, DateOnly? Peremption, string? NumeroSerie, long? ProduitId, string? Produit,
+    bool DonneesNonLues = false);
 
 /// <summary>Décode le Data Matrix GS1 d'une boîte (GTIN, lot, péremption, série) et retrouve le produit.</summary>
 public sealed class LireDataMatrix(IAchats achats)
@@ -820,7 +830,7 @@ public sealed class LireDataMatrix(IAchats achats)
         if (string.IsNullOrWhiteSpace(brut) || !Gs1DataMatrix.TryParse(brut.Trim(), out var dm) || dm is null)
             throw new RegleMetierException("Ce code n’est pas un Data Matrix de médicament (GTIN introuvable).");
         var produit = await achats.ProduitParGtinAsync(dm.Gtin, ct);
-        return new BoiteLue(dm.Gtin, dm.Lot, dm.Peremption, dm.NumeroSerie, produit?.Id, produit?.Nom);
+        return new BoiteLue(dm.Gtin, dm.Lot, dm.Peremption, dm.NumeroSerie, produit?.Id, produit?.Nom, dm.DonneesNonLues);
     }
 }
 

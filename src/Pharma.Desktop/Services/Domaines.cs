@@ -82,6 +82,8 @@ public static class Domaines
             new("Pharmacies de garde", "patients/gardes", ["patients/gardes"], ["caisse.vendre"]),
             // Ordonnances Qarib (étape « Ordonnance et réservation », lots E1 et E3) : file, jugement, compléments, activation ; droits propres « patients.* »
             new("Ordonnances Qarib", "patients/qarib", ["patients/qarib"], ["patients.consulter", "patients.completer", "patients.activer"]),
+            // Droits des patients (script 243, loi 18-07 art. 35) : demandes d'accès et de rectification, réponse sous 10 jours ; droit propre « patients.droits_personnes »
+            new("Droits des patients", "patients/droits-personnes", ["patients/droits-personnes"], ["patients.droits_personnes"]),
         ]),
         new("pilotage", "Pilotage", 'P',
         [

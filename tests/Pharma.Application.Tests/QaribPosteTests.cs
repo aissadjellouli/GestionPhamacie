@@ -111,8 +111,8 @@ public class QaribPosteTests
     }
 
     // ---- Désignation des lignes ----
-    private static RegleQaribPoste.LigneSaisie Ligne(long id = 1, string qte = "1", bool stock = true, string prix = "") =>
-        new() { ProduitId = id, Nom = "Produit " + id, QuantiteTexte = qte, EnStock = stock, PrixTexte = prix };
+    private static RegleQaribPoste.LigneSaisie Ligne(long id = 1, string qte = "1", bool stock = true) =>
+        new() { ProduitId = id, Nom = "Produit " + id, QuantiteTexte = qte, EnStock = stock };
 
     [Theory]
     [InlineData("1", 1)]
@@ -126,29 +126,12 @@ public class QaribPosteTests
     [InlineData(null, null)]
     public void La_quantite_est_un_entier_de_1_a_999(string? texte, int? attendu) => Assert.Equal(attendu, RegleQaribPoste.Quantite(texte));
 
-    [Theory]
-    [InlineData("", true, null)]
-    [InlineData("  ", true, null)]
-    [InlineData("450", true, 450.0)]
-    [InlineData("450,50", true, 450.5)]
-    [InlineData("450.5", true, 450.5)]
-    [InlineData("1 250", true, 1250.0)]
-    [InlineData("-1", false, null)]
-    [InlineData("abc", false, null)]
-    [InlineData("200000000", false, null)]
-    public void Le_prix_accepte_la_virgule_et_refuse_le_negatif(string texte, bool valide, double? attendu)
-    {
-        var (v, p) = RegleQaribPoste.Prix(texte);
-        Assert.Equal(valide, v);
-        Assert.Equal(attendu is { } a ? (decimal?)(decimal)a : null, p);
-    }
-
     [Fact]
-    public void Les_lignes_prepares_gardent_le_prix_seulement_pour_ce_que_l_officine_a()
+    public void Les_lignes_preparees_n_ont_jamais_de_prix()
     {
-        var (lignes, e) = RegleQaribPoste.Preparer([Ligne(1, "2", true, "450,5"), Ligne(2, "1", false, "300")]);
+        var (lignes, e) = RegleQaribPoste.Preparer([Ligne(1, "2", true), Ligne(2, "1", false)]);
         Assert.Null(e);
-        Assert.Equal([new LigneQaribRequete(1, 2, true, 450.5m), new LigneQaribRequete(2, 1, false, null)], lignes);
+        Assert.Equal([new LigneQaribRequete(1, 2, true), new LigneQaribRequete(2, 1, false)], lignes);
         Assert.Equal(1, RegleQaribPoste.Manquantes([Ligne(1), Ligne(2, stock: false)]));
     }
 
@@ -156,9 +139,8 @@ public class QaribPosteTests
     public void Les_lignes_invalides_disent_la_premiere_erreur_sans_rien_perdre()
     {
         Assert.Equal("Désignez au moins un produit.", RegleQaribPoste.Preparer([]).Erreur);
-        var saisies = new[] { Ligne(1, "0"), Ligne(2, prix: "x") };
+        var saisies = new[] { Ligne(1, "0"), Ligne(2) };
         Assert.Contains("quantité", RegleQaribPoste.Preparer(saisies).Erreur);
-        Assert.Contains("prix invalide", RegleQaribPoste.Preparer([Ligne(2, prix: "x")]).Erreur);
         // La préparation ne modifie pas la saisie : un refus ne vide rien
         Assert.Equal("0", saisies[0].QuantiteTexte);
         Assert.Contains("Au plus", RegleQaribPoste.Preparer(Enumerable.Range(1, 61).Select(i => Ligne(i)).ToList()).Erreur);

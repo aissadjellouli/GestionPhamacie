@@ -50,7 +50,7 @@
                         @if (saisieClientBoite)
                         {
                             @* Propositions pendant la frappe (composant commun, 2026-11-18) : plus de bouton « Rechercher » *@
-                            <ChoixPatient Id="an-client-boite" data-champ="client_boite" aria-label="Nom ou téléphone du client" Placeholder="Nom ou téléphone du client"
+                            <ChoixPatient Id="an-client-boite" Contexte="caisse" data-champ="client_boite" aria-label="Nom ou téléphone du client" Placeholder="Nom ou téléphone du client"
                                           ComplementAucun=" : cherchez parmi les ventes sans patient" OnChoisi="ChoisirClientBoite" />
                         }
                     }
@@ -58,6 +58,11 @@
             }
             @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
 
+            @if (resultatBoite is { DonneesNonLues: true } rbAlerte)
+            {
+                @* Data Matrix de la boîte rapportée lu en partie seulement (2026-12-14) : même alerte qu'à la réception, non bloquante *@
+                <div class="bandeau-attention" role="status" data-champ="donnees_non_lues">@LectureDataMatrix.Alerte(rbAlerte.Produit)</div>
+            }
             @if (choisie is null)
             {
                 @if (resultatBoite is { } rb)
@@ -534,7 +539,7 @@
                             else
                             {
                                 @* Propositions pendant la frappe (composant commun, 2026-11-18) : la dette de chaque patient proposé en seconde ligne *@
-                                <ChoixPatient Id="an-patient-dette" data-champ="recherche_patient" aria-label="Nom ou téléphone du patient" Placeholder="Nom ou téléphone du patient"
+                                <ChoixPatient Id="an-patient-dette" Contexte="credits" data-champ="recherche_patient" aria-label="Nom ou téléphone du patient" Placeholder="Nom ou téléphone du patient"
                                               Style="margin-top: 8px" DetailDe="DetteProposee" ComplementAucun=" dans le logiciel : aucune dette connue"
                                               OnChoisi="p => (patientDette, solderDette) = (p, null)" />
                             }

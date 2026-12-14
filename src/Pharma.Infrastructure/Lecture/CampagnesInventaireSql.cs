@@ -53,6 +53,11 @@ public sealed class CampagnesInventaireSql(NpgsqlDataSource db) : ICampagnesInve
     {
         await using var cx = await db.OpenConnectionAsync(ct);
         await using var tx = await cx.BeginTransactionAsync(ct);
+        // Point 4 de la relecture (« go point 4 » du 2026-12-12, script 238) : chaque écriture de stock relit la campagne FOR SHARE dans sa
+        // transaction (déclencheur trg_mouvement_pharmacie_fermee). Ce verrou attend les écritures de stock en cours et bloque les suivantes
+        // jusqu'à la fin du lancement : une écriture commencée avant se termine, une écriture suivante voit la campagne « pharmacie fermée ».
+        await using (var verrou = new NpgsqlCommand("LOCK TABLE campagne_inventaire IN EXCLUSIVE MODE", cx, tx))
+            await verrou.ExecuteNonQueryAsync(ct);
         await using (var cmd = new NpgsqlCommand("SELECT string_agg(rayon, ', ') FROM inventaire WHERE statut = 'en_cours'", cx, tx))
             if (await cmd.ExecuteScalarAsync(ct) is string rayons)
                 throw new RegleMetierException($"Inventaire tournant en cours ({rayons}) : terminez-le ou annulez-le avant l’inventaire complet.");

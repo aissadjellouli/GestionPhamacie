@@ -24,7 +24,7 @@ public sealed class ReleveServeursSql(string chaineConnexion, string? autreServe
         if (string.IsNullOrWhiteSpace(chaineConnexion)) return null;
         try
         {
-            var b = new NpgsqlConnectionStringBuilder(chaineConnexion) { Timeout = DelaiSecondes, Pooling = false };
+            var b = new NpgsqlConnectionStringBuilder(chaineConnexion) { Timeout = DelaiSecondes, Pooling = false, ApplicationName = Pharma.Application.SecuriteBase.NomsApplicationBase.ApiPonctuelle };
             if (hote is not null) b.Host = hote;
             await using var c = new NpgsqlConnection(b.ConnectionString);
             await c.OpenAsync(ct);

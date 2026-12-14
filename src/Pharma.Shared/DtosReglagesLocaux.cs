@@ -17,7 +17,13 @@ public sealed record ReglageMutualiseDto(string Table, string Libelle, string Mo
 /// <summary>Corps de « Adopter » : la version du modèle que l'écran a affichée (409 si le serveur central en a publié une autre).</summary>
 public sealed record AdopterReglageRequete(long VersionModele);
 
-/// <summary>Réglage fiscal (parametre_fiscal) : conservation 6 à 30 ans, format fixe, séparateur du CSV, fuseau.</summary>
+/// <summary>Droit de timbre (script 247) : valeur en vigueur, choix du titulaire (null = valeur de l'éditeur), valeur de l'éditeur.</summary>
+public sealed record DroitTimbreReglageDto(bool Factures, bool Tickets, bool? FacturesLocal, bool? TicketsLocal, bool FacturesEditeur, bool TicketsEditeur);
+
+/// <summary>Choix du titulaire pour le droit de timbre : true / false, null = valeur de l'éditeur.</summary>
+public sealed record DroitTimbreRequete(bool? Factures, bool? Tickets);
+
+/// <summary>Réglage fiscal (parametre_fiscal) : conservation 10 à 30 ans, format fixe, séparateur du CSV, fuseau.</summary>
 public sealed record ParametreFiscalDto(int ConservationAnnees, string FormatExportDgi, string SeparateurCsv, string Fuseau);
 
 /// <summary>Traçabilité (parametre_tracabilite) : boîte obligatoire ; patient obligatoire : jamais, psychotrope, ordonnance, toujours.</summary>

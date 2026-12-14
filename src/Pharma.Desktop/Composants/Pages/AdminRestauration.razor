@@ -1,4 +1,5 @@
 @page "/admin/restauration"
+@using System.IO
 @implements IDisposable
 @inject ApiClient Api
 @inject SessionPoste Session
@@ -54,7 +55,7 @@
                                     {
                                         <tr>
                                             <td>@Libelles.DateHeureLocale(s.Date)</td><td>@s.Emplacement</td>
-                                            <td class="detail">@System.IO.Path.GetFileName(s.Fichier)</td>
+                                            <td class="detail">@System.IO.Path.GetFileName(s.Fichier)@if (s.Chiffree) { <span class="pastille neutre">chiffrée</span> }</td>
                                             <td class="nombre">@((s.Taille / 1048576.0).ToString("N1")) Mo</td>
                                             <td><button type="button" class="btn btn-danger" disabled="@EnCours" @onclick="() => DemanderBase(s)">Restaurer</button></td>
                                         </tr>
@@ -77,6 +78,21 @@
                     </ol>
                     @if (e.Resultat is not null) { <div class="succes" role="status">@e.Resultat</div> }
                     @if (e.Erreur is not null) { <div class="erreur" role="alert">@e.Erreur</div> }
+                </section>
+                }
+                @if (choix is not null && (choix.Sauvegardes.Any(x => x.Chiffree) || choix.SourceGed is not null))
+                {
+                @* Sauvegardes chiffrées (script 251) : le TITULAIRE apporte sa clé USB et tape son mot de passe ou son code de secours ;
+                   la clé est ouverte par le serveur le temps de la restauration, jamais gardée *@
+                <section class="panneau" aria-labelledby="t-cle-rest">
+                    <h2 id="t-cle-rest">Clé de restauration (sauvegardes chiffrées)</h2>
+                    <div class="achats-ligne">
+                        <div class="champ chiffrement-champ-large"><label for="r-cle">Fichier de clé (.porest, clé USB du titulaire)</label>
+                            <input id="r-cle" data-champ="fichier_cle" type="text" placeholder="ex. E:\cle-restauration-sauvegardes-….porest" @bind="fichierCle" @bind:event="oninput" /></div>
+                        <div class="champ chiffrement-champ"><label for="r-secret">Mot de passe ou code de secours</label>
+                            <input id="r-secret" data-champ="secret" type="password" autocomplete="off" @bind="secret" @bind:event="oninput" /></div>
+                    </div>
+                    <p class="detail chiffrement-ligne">Exigés pour une sauvegarde marquée « chiffrée » ou une copie de la GED chiffrée. Le fichier est déchiffré et son intégrité vérifiée avant toute restauration.</p>
                 </section>
                 }
                 @if (choix is not null)
@@ -152,22 +168,56 @@
         finally { actualisation = false; }
     }
 
+    // Sauvegardes chiffrées : fichier de clé lu sur ce poste (clé USB), secret tapé par le titulaire (vidé après l'envoi, le chemin est gardé)
+    private string? fichierCle, secret;
+
+    /// <summary>Fichier de clé en base64, ou message d'erreur ; (null, null) si rien n'est indiqué.</summary>
+    private (string? Base64, string? Erreur) LireCle()
+    {
+        var chemin = fichierCle?.Trim().Trim('"');
+        if (string.IsNullOrEmpty(chemin)) return (null, null);
+        try
+        {
+            var info = new System.IO.FileInfo(chemin);
+            if (!info.Exists || info.Length is 0 or > 16384) return (null, "Fichier de clé introuvable ou invalide sur ce poste : vérifiez la clé USB et le chemin.");
+            return (Convert.ToBase64String(System.IO.File.ReadAllBytes(chemin)), null);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return (null, $"Fichier de clé illisible : {e.Message}");
+        }
+    }
+
     private void DemanderBase(SauvegardeDisponibleDto s)
     {
+        string? cle = null;
+        if (s.Chiffree)
+        {
+            var (b, e) = LireCle();
+            if (e is not null || b is null || string.IsNullOrEmpty(secret))
+            {
+                erreur = e ?? "Sauvegarde chiffrée : indiquez le fichier de clé de restauration et le mot de passe ou le code de secours du titulaire (panneau « Clé de restauration »).";
+                return;
+            }
+            (cle, erreur) = (b, null);
+        }
         var date = Libelles.DateHeureLocale(s.Date);
         validation = new("restauration.base", $"Restaurer la base depuis la sauvegarde du {date}",
             $"La base « {choix!.NomBase} » va être REMPLACÉE par la sauvegarde du {date} ({s.Emplacement}). Toutes les opérations faites après cette date " +
             "(ventes, réceptions, règlements…) seront absentes et à ressaisir. Pendant la restauration, les postes sont mis en attente. " +
             "La base actuelle n’est pas supprimée : elle est gardée sous un autre nom, et une copie de sécurité est faite avant.",
-            () => LancerAsync(() => Api.RestaurerBaseAsync(s.Fichier)));
+            () => LancerAsync(() => Api.RestaurerBaseAsync(s.Fichier, cle, s.Chiffree ? secret : null)));
     }
 
     private void DemanderGed()
     {
+        var (cle, e) = LireCle();
+        if (e is not null) { erreur = e; return; }
+        if (cle is not null && string.IsNullOrEmpty(secret)) { erreur = "Indiquez le mot de passe ou le code de secours de la clé de restauration."; return; }
         validation = new("restauration.ged", "Restaurer les documents de la GED",
             $"Les documents de « {choix!.SourceGed} » vont être recopiés dans la GED du serveur : ceux qui manquent ou y sont plus anciens. " +
             "Rien n’est supprimé ; un document plus récent au serveur est gardé.",
-            () => LancerAsync(Api.RestaurerGedAsync));
+            () => LancerAsync(() => Api.RestaurerGedAsync(cle, cle is null ? null : secret)));
     }
 
     /// <summary>Restauration lancée (validée par code) : le serveur la fait en tâche de fond, l'écran suit les étapes.</summary>
@@ -175,6 +225,7 @@
     {
         var (e, err) = await lancer();
         if (err is not null) return err;
+        secret = null;   // jamais gardé à l'écran après l'envoi
         etat = e;
         _ = SuivreAsync();
         return null;

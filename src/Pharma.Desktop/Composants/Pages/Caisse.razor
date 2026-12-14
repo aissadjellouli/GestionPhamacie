@@ -1144,9 +1144,14 @@
                                     <div class="champ"><label for="ic-com">Commentaire</label>
                                         <input id="ic-com" type="text" maxlength="300" data-champ="commentaire" @bind="commentaireInstance" placeholder="rendez-vous chez le médecin le…" /></div>
                                 }
+                                @* Lot plus ancien en stock : raison exigée comme à la vente (script 238), choisie sous la ligne du panier *@
+                                @if (LigneInstanceSansRaison is { } sr)
+                                {
+                                    <div class="erreur" role="alert" data-champ="raison_lot">@sr.Nom : un lot plus ancien est en stock. Fermez cette fenêtre et indiquez ou validez la raison sous la ligne du panier.</div>
+                                }
                                 @if (erreurInstance is not null) { <div class="erreur" role="alert">@erreurInstance</div> }
                                 <div class="actions">
-                                    <button type="button" class="btn btn-principal" disabled="@(enCours || patient is null)" @onclick="PrendreEnInstanceAsync">Prendre en instance</button>
+                                    <button type="button" class="btn btn-principal" disabled="@(enCours || patient is null || LigneInstanceSansRaison is not null)" @onclick="PrendreEnInstanceAsync">Prendre en instance</button>
                                     <button type="button" class="btn" @onclick="FermerInstance">Annuler</button>
                                 </div>
                             }
@@ -1297,13 +1302,20 @@
                 @if (ReservationQaribActive)
                 {
                     <div class="bandeau-attention" role="status" data-champ="retrait_qarib_panier reservation">
-                        <strong>Retrait de la réservation de @(prenomRetraitQarib ?? "un patient")</strong> : encaissement ordinaire.
-                        @if (PrixRetraitQarib() is { Count: > 0 } prixRetrait) { <span data-champ="retrait_qarib_ecarts">Prix : @string.Join(" ; ", prixRetrait).</span> }
+                        <strong>Retrait de la réservation de @(prenomRetraitQarib ?? "un patient")</strong> : encaissement ordinaire, au prix de la caisse ; la délivrance se décide ici, sur l’ordonnance originale.
                         <button type="button" class="lien-bouton" data-champ="retrait_qarib_detacher" title="La vente ne retirera pas la réservation (le patient ne prend pas ses produits)" @onclick="DetacherRetraitQarib">Ne pas lier à la réservation</button>
                     </div>
                 }
                 @if (erreurAttente is not null) { <div class="erreur" role="alert">@erreurAttente</div> }
                 @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+                @if (alertesLecture.Count > 0)
+                {
+                    @* Data Matrix lu en partie seulement (2026-12-14) : même alerte qu'à la réception, non bloquante ; jusqu'à ✕ ou la vente suivante *@
+                    <div class="bandeau-attention bandeau-fermable" role="status" data-champ="donnees_non_lues">
+                        <span>@LectureDataMatrix.Alerte(string.Join(", ", alertesLecture))</span>
+                        <button type="button" class="lien-bouton bandeau-fermer" title="Fermer" aria-label="Fermer l’alerte de lecture du Data Matrix" @onclick="() => alertesLecture.Clear()">✕</button>
+                    </div>
+                }
                 @if (volet is not null)
                 {
                     @* Prix Chifa différent du nôtre (prix du lot servi) : ligne orange ; sous le seuil, aligné d'office ; au-delà, choix d'un ayant
@@ -2338,6 +2350,14 @@
     /// au lieu d'en créer une seconde.
     /// </summary>
     private Guid cleEncaissement = Guid.NewGuid();
+    /// <summary>
+    /// Jeton de vente ouverte (Q5, 2026-12-13) remis par le serveur au calcul du panier ; valable pour la clé d'encaissement qui l'a reçu
+    /// (une autre vente, donc une autre clé, ne le réutilise jamais). Renvoyé à chaque calcul et à l'encaissement : en lecture seule
+    /// (code d'activation obligatoire), il permet de terminer cette vente, jamais d'en commencer une autre.
+    /// </summary>
+    private string? jetonVente;
+    private Guid? jetonPourCle;
+    private string? JetonDeLaVente => jetonPourCle == cleEncaissement ? jetonVente : null;
     private DotNetObjectReference<Caisse>? reference;
 
     // Ordonnance scannée
@@ -2848,10 +2868,11 @@
     /// <param name="Contenu">Tout le reste du panier, comme une mise en attente (tiers payant, ordonnance, volet Chifa, remises…) ; revue.</param>
     /// <param name="RepriseAttenteId">Vente en attente reprise dans ce panier : encaissée ensuite, elle est terminée par le serveur.</param>
     private sealed record PanierCapture(List<LignePanier> Lignes, Guid Cle, PatientDto? Patient, string Mode, decimal RemisePct, bool CleEnDoute = false,
-        PanierAttenteDto? Contenu = null, long? RepriseAttenteId = null);
+        PanierAttenteDto? Contenu = null, long? RepriseAttenteId = null,
+        string? JetonVente = null);   // jeton de vente ouverte (Q5) du panier : rendu avec lui, sinon la vente ouverte avant la lecture seule ne pourrait plus être terminée
 
     private PanierCapture Capturer(bool enDoute) =>
-        new([.. lignes], cleEncaissement, patient, mode, remisePct, enDoute, PanierActuel(), repriseAttenteId);
+        new([.. lignes], cleEncaissement, patient, mode, remisePct, enDoute, PanierActuel(), repriseAttenteId) { JetonVente = JetonDeLaVente };
 
     private Task MettreDeCoteBasculeAsync() => InvokeAsync(() =>
     {
@@ -2879,6 +2900,7 @@
         // Tiers payant, ordonnance, volet Chifa… rendus aussi : « encaissez-la de nouveau sans rien changer » doit renvoyer la même vente
         if (p.Contenu is { } contenu) await RestaurerEnteteAsync(contenu);
         (cleEncaissement, patient, mode, remisePct, cleEnDoute) = (p.Cle, p.Patient, p.Mode, p.RemisePct, p.CleEnDoute);
+        if (p.JetonVente is { Length: > 0 }) (jetonVente, jetonPourCle) = (p.JetonVente, p.Cle);
         repriseAttenteId = p.RepriseAttenteId;
         await RecalculerAsync();
         messageRetour = p.CleEnDoute ? MessagePanierEnDouteRendu
@@ -3418,9 +3440,11 @@
         // Étiquette interne ou Data Matrix : la boîte désigne son lot, servi tel quel (contrôle de péremption)
         if (code.Length >= 8 && !code.Contains(' '))
         {
-            var (boite, errBoite) = await Api.BoiteCaisseAsync(code);
+            var (scan, errBoite) = await Api.BoiteCaisseAsync(code);
             if (errBoite is not null) { (suggestions, erreur) = ([], errBoite); return; }
-            if (boite is not null)
+            // Data Matrix lu en partie seulement (2026-12-14) : alerte non bloquante, la vente continue (rien de non lu n'est déduit)
+            if (scan is { DonneesNonLues: true }) RetenirAlerteLecture(scan.Boite?.Produit ?? "boîte sans lot reconnu");
+            if (scan?.Boite is { } boite)
             {
                 await AjouterBoiteAsync(boite, viderSaisie: false);
                 // Une étiquette ou un Data Matrix désigne une seule boîte : la quantité tapée devant ne s'y applique pas, et c'est dit
@@ -3443,6 +3467,14 @@
         (suggestions, erreur) = (trouves, err);
         // Rien d'ajouté : la saisie revient pour être corrigée (sauf si un autre code est déjà en cours de saisie)
         if (texte.Length == 0) texte = saisie ?? code;
+    }
+
+    /// <summary>Produits scannés dont le Data Matrix n'a été lu qu'en partie (2026-12-14), affichés dans une seule alerte.</summary>
+    private readonly List<string> alertesLecture = [];
+
+    private void RetenirAlerteLecture(string produit)
+    {
+        if (!alertesLecture.Contains(produit)) alertesLecture.Add(produit);
     }
 
     /// <param name="viderSaisie">Faux pour un code scanné : la saisie a déjà été vidée à l'Entrée et contient peut-être le scan suivant.</param>
@@ -3486,8 +3518,9 @@
         chargementRetrait = true;
         try
         {
+            // Aucun prix Qarib (2026-12-13) : la ligne part sans prix ; le serveur calcule le prix de la caisse (lot servi) au recalcul qui suit l'ajout
             foreach (var l in r.Lignes.OrderBy(x => x.Ligne))
-                await AjouterAsync(l.ProduitId, l.Nom, l.Prix, l.Quantite, viderSaisie: false);
+                await AjouterAsync(l.ProduitId, l.Nom, 0m, l.Quantite, viderSaisie: false);
             (reservationQarib, prenomRetraitQarib, lignesRetraitQarib, retraitPropose) = (r.ReservationId, r.Prenom, r.Lignes, null);
             focaliserScan = true;
         }
@@ -3499,20 +3532,6 @@
 
     private void OublierRetraitQarib() => (retraitPropose, reservationQarib, prenomRetraitQarib, lignesRetraitQarib) = (null, null, null, []);
 
-    /// <summary>
-    /// Ce que la caisse applique à chaque produit du retrait (calculé et relu par le serveur) : prix annoncé au patient appliqué s'il est plus bas que celui de la caisse,
-    /// sinon prix de la caisse avec la raison (tiers payant, produit remboursable : prix réglementé). Avant le premier calcul : écart annoncé → caisse.
-    /// </summary>
-    private List<string> PrixRetraitQarib()
-    {
-        if (apercu?.PrixQarib is { Count: > 0 } pq)
-            return pq.Select(q => $"{q.Produit} : {q.Message}").Distinct().ToList();
-        return lignesRetraitQarib
-            .Select(a => (Annonce: a, Caisse: lignes.Where(l => l.ProduitId == a.ProduitId && l.Envoyee).Select(l => l.Prix).Distinct().ToList()))
-            .Where(x => x.Caisse.Any(p => p != x.Annonce.Prix))
-            .Select(x => $"{x.Annonce.Nom} : annoncé {Libelles.Dinars(x.Annonce.Prix, 2)}, caisse {string.Join(" / ", x.Caisse.Select(p => Libelles.Dinars(p, 2)))} (calcul en cours)")
-            .ToList();
-    }
 
     private async Task AjouterAsync(long produitId, string nom, decimal prix, int quantite = 1, bool viderSaisie = true)
     {
@@ -4258,7 +4277,7 @@
     /// </summary>
     private async Task ChoisirPatientVoletAsync(PatientDto p)
     {
-        if (p.DateFinDroit is null && await Api.FichePatientAsync(p.Id) is ({ } fiche, null))
+        if (p.DateFinDroit is null && await Api.FichePatientAsync(p.Id, "caisse") is ({ } fiche, null))
             p = p with { DateFinDroit = fiche.DateFinDroit };
         await ChoisirPatientAsync(p);
     }
@@ -4306,6 +4325,7 @@
     private async Task ChoisirPatientAsync(PatientDto p)
     {
         (patient, patients, patientTexte, clientEdition) = (p, [], "", true);
+        _ = Api.NoterChoixPatientAsync(p.Id, "caisse");   // carnet des opérations (loi 25-11) : sans attendre, jamais le texte tapé
         if (tiersPayant && p.OrganismeId is { } org && OrganismeAdmis(org)) organismeId = org;
         await ChargerAvoirPatientAsync(p.Id);
         await ChargerInstancesPatientAsync(p.Id);
@@ -4607,6 +4627,7 @@
         RepriseInstanceId: repriseInstanceId,   // lot 3b : reprise d'une instance d'ordonnance
         Prescrits: PrescritsEnvoyes, RestesDelivres: RestesEnvoyes,   // script 231 : reste d'ordonnance
         AncienneOrdonnanceId: AncienneEnvoyee,   // script 233 : délivrance sur une ancienne ordonnance (vente libre)
+        JetonVente: JetonDeLaVente,   // Q5 : vente ouverte avant le passage en lecture seule
         SaisieChifaParId: SaisieChifaVisible ? saisieChifaParId : null, RepriseAttenteId: repriseAttenteId);
 
     // ---- « Saisie dans Chifa par » (lot A, 2026-12-01) : vide = le vendeur ; liste des employés actifs chargée une fois ----
@@ -4710,6 +4731,7 @@
         var (resultat, err) = await Api.CalculerVenteAsync(Commande("especes"));
         if (numero != requeteCalcul) return;
         (apercu, erreurCalcul) = (resultat, err);
+        if (resultat?.JetonVente is { Length: > 0 } nouveauJeton) (jetonVente, jetonPourCle) = (nouveauJeton, cleEncaissement);
         // Prix de chaque boîte calculé par le serveur : PPA du lot (ou prix du catalogue) plus le SHP
         // Lot plus ancien en stock : raison à choisir, ou péremption plus proche vérifiée par le serveur (à valider)
         if (resultat?.Situations is { } situations)
@@ -4869,7 +4891,8 @@
                 c.Lignes.Where(l => l.ProduitId is not null).Select(l => new LignePsychotropeDto(l.ProduitId!.Value, l.Quantite)).ToList(),
                 c.Ordonnance?.DureeTraitementJours);
             var (controle, _) = await Api.ControlerDelivrancePsychotropeAsync(d);   // erreur : l'encaissement contrôle de nouveau
-            if (controle is { Alertes.Count: > 0 })
+            // Script 250 : produit « à risque avéré » : fenêtre ouverte même sans alerte (exemplaires blanc et jaune, art. 26)
+            if (controle is { Alertes.Count: > 0 } or { RisqueAvere.Count: > 0 })
             {
                 (controlePsy, delivrancePsy, modePsy, enCours) = (controle, d, modePaiement, false);
                 return;
@@ -5492,7 +5515,7 @@
             var (prise, err) = await Api.PrendreEnInstanceAsync(new PriseInstanceRequete(p.Id,
                 // Boîtes identifiées scannées : gardées avec l'instance (script 234), rattachées à la vente à la reprise
                 lignes.Where(l => l.Lot is not null && !l.EstPrestation).Select(l => new LignePriseInstanceRequete(l.ProduitId, l.Lot!.LotId, l.Quantite,
-                    l.Boites.Count > 0 ? l.Boites.Take(l.Quantite).ToList() : null)).ToList(),
+                    l.Boites.Count > 0 ? l.Boites.Take(l.Quantite).ToList() : null, l.RaisonLot)).ToList(),
                 delaiInstance, instanceCible > 0 ? instanceCible : null, nouvelle, commentaireInstance,
                 // Vente reprise de l'attente (correction du 2026-12-11) : le serveur la supprime dans la transaction de la prise, sinon
                 // elle réapparaissait dans la liste et ses boîtes pouvaient être encaissées une 2e fois par un collègue
@@ -5515,6 +5538,10 @@
     }
 
     private void FermerInstance() => (instanceOuverte, instancePrise, erreurInstance) = (false, null, null);
+
+    /// <summary>Ligne prise en instance dont le lot est plus récent qu'un lot en stock, sans raison choisie (script 238) ; sinon null.</summary>
+    private LignePanier? LigneInstanceSansRaison =>
+        lignes.FirstOrDefault(l => l.Lot is not null && !l.EstPrestation && l.Situation is { Situation: not "aucune" } && l.RaisonLot is null);
 
     /// <summary>Instances ouvertes du patient qui acceptent encore des boîtes (date limite pas dépassée) ; les échues à part.</summary>
     private IReadOnlyList<InstanceDto> InstancesAcceptantes => instancesPatient?.Instances.Where(i => i.JoursRestants >= 0).ToList() ?? [];
@@ -5663,6 +5690,7 @@
     private void ViderPanier()
     {
         lignes.Clear();
+        alertesLecture.Clear();   // 2026-12-14 : l'alerte de lecture du Data Matrix concerne la vente terminée
         OublierRetraitQarib();   // lot E3 : le retrait lié à ce panier est terminé (encaissé, vidé ou mis en attente)
         (panneauCaisse, infosOuvertes) = (null, false);   // revue : nouvelle vente, aucun panneau ni détail resté ouvert
         repriseAttenteId = null;   // panier vidé après un encaissement ou une mise en attente : plus de vente reprise ouverte

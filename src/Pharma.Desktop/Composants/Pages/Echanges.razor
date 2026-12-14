@@ -77,7 +77,13 @@
                                     <td class="nombre">@Libelles.Dinars(e.Valeur, 2)<br /><span class="detail">@Valorisation(e.Valorisation)</span></td>
                                     <td>@e.Employe</td>
                                     <td style="white-space: nowrap"><span style="display: inline-flex; gap: 16px">
-                                        <button type="button" class="lien-bouton" disabled="@enCours" aria-label="@($"Imprimer la décharge de l’échange {e.Numero}")" @onclick="() => BonAsync(e)">Imprimer la décharge</button>
+                                        <button type="button" class="lien-bouton" disabled="@enCours" aria-label="@($"Imprimer le bon de l’échange {e.Numero}")" @onclick="() => BonAsync(e)">@(e.SousRegistre ? "Bon" : "Imprimer le bon")</button>
+                                        @if (e.SousRegistre)
+                                        {
+                                            @* Script 250 : décharge numérotée (art. 29, deux exemplaires) et notification à la commission de wilaya *@
+                                            <button type="button" class="lien-bouton" disabled="@enCours" aria-label="@($"Décharge de l’échange {e.Numero}")" @onclick="() => PdfPsychotropeAsync(e, false)">Décharge</button>
+                                            <button type="button" class="lien-bouton" disabled="@enCours" aria-label="@($"Notification de l’échange {e.Numero}")" @onclick="() => PdfPsychotropeAsync(e, true)">Notification</button>
+                                        }
                                         @if (e.SousRegistre && e.NotifieLe is null)
                                         {
                                             <button type="button" class="lien-bouton" @onclick="() => OuvrirNotification(e)">Notifié</button>
@@ -421,7 +427,7 @@
                                     <td>@(c.Pharmacien ?? "—")</td>
                                     <td>@(c.WilayaCode is { } w ? (c.Wilaya is { } nw ? $"{w} · {nw}" : w) : "—")</td>
                                     <td>@(c.Telephone ?? "—")</td>
-                                    <td>@if (c.OfficineLegere) { <span class="pastille info" title="Officine légère reliée : demandes par le serveur central, sans psychotropes">Légère</span> } else if (c.RelationEtat == "demandee") { <span class="pastille attention" title="Mise en relation avec une officine légère en attente de sa réponse">Légère en attente</span> } else if (c.OfficineReseau is not null) { <span class="pastille info" title="Demandes envoyées par le serveur central">Groupe</span> } else { @(c.EquipeTracodex ? "Oui" : "Non") }</td>
+                                    <td>@if (c.OfficineLegere) { <span class="pastille info" title="Officine légère reliée : demandes par le serveur central, sans psychotropes">Légère</span> } else if (c.RelationEtat == "acceptee") { <span class="pastille info" title="Ancienne officine légère passée au logiciel complet : relation acceptée gardée, demandes par le serveur central">Reliée</span> } else if (c.RelationEtat == "demandee") { <span class="pastille attention" title="Mise en relation avec une officine légère en attente de sa réponse">Légère en attente</span> } else if (c.OfficineReseau is not null) { <span class="pastille info" title="Demandes envoyées par le serveur central">Groupe</span> } else { @(c.EquipeTracodex ? "Oui" : "Non") }</td>
                                     <td class="nombre"><strong class="@ClasseSolde(c.Solde)" title="@Solde(c.Solde)">@Signe(c.Solde)</strong></td>
                                     <td style="white-space: nowrap"><span style="display: inline-flex; gap: 16px">
                                         <button type="button" class="lien-bouton" @onclick="() => OuvrirConfrere(c)">Modifier</button>
@@ -475,7 +481,9 @@
                                     <td>@(r.Reference ?? "—")@if (r.AnnuleId is not null) { <br /><span class="pastille attention">annulation : @r.MotifAnnulation</span> }
                                         @if (r.Annule) { <br /><span class="pastille info">annulé</span> }</td>
                                     <td>@r.Employe</td>
-                                    <td>@if (!r.Annule && r.AnnuleId is null && r.Mode != "reprise" && (r.Source != "coffre" || Session.A("tresorerie.gerer")))
+                                    <td>@if (r.FigeLegere)
+                                        { <span class="detail" title="Encore « à confirmer » par une ancienne officine légère passée au logiciel complet : réglez-le directement avec le confrère.">gelé</span> }
+                                        else if (!r.Annule && r.AnnuleId is null && r.Mode != "reprise" && (r.Source != "coffre" || Session.A("tresorerie.gerer")))
                                         { <button type="button" class="lien-bouton" @onclick="() => OuvrirAnnulationReglement(r)">Annuler</button> }</td>
                                 </tr>
                             }
@@ -602,6 +610,11 @@
                             <div class="champ" style="flex: 1 1 220px"><label for="cf-email">E-mail</label><input id="cf-email" data-champ="email" type="email" maxlength="200" @bind="fiche.Email" /></div>
                             <label class="case" style="align-self: flex-end"><input type="checkbox" @bind="fiche.EquipeTracodex" /> Équipée de Tracodex</label>
                         </div>
+                        @* Script 250 : décharge d'un échange de psychotropes (décret 19-379, art. 29) ; vide : « à compléter » sur la décharge *@
+                        <div class="ligne-champs">
+                            <div class="champ"><label for="cf-agrement">N° d’agrément de l’officine</label><input id="cf-agrement" type="text" data-champ="numero_agrement" maxlength="60" @bind="fiche.NumeroAgrement" /></div>
+                            <div class="champ"><label for="cf-ordre">N° d’inscription à l’Ordre du pharmacien</label><input id="cf-ordre" type="text" data-champ="numero_ordre" maxlength="40" @bind="fiche.NumeroOrdre" /></div>
+                        </div>
                         <div class="champ"><label for="cf-note">Note</label><input id="cf-note" type="text" data-champ="note" maxlength="500" @bind="fiche.Note" /></div>
                         @* Lot 2c : fiche reliée à une officine du groupe Tracodex : la demande d'un produit part par le serveur central. Vide : pharmacie
                            hors Tracodex ou hors groupe, circuit local (appel, échange saisi à la main). *@
@@ -622,9 +635,16 @@
                             @if (RelationLegereOuverte(ce))
                             {
                                 <div class="achats-ligne relation-legere">
-                                    <div class="champ champ-relation-legere"><span class="libelle-relation">Officine légère (sur le portail Tracodex)</span>
-                                        <span><span class="pastille @(ce.OfficineLegere ? "ok" : "info")">@(ce.OfficineLegere ? "Reliée" : "En attente")</span>
-                                            @(ce.OfficineLegere ? " Demandes par le serveur central ; psychotropes et stupéfiants jamais échangés." : " L’officine légère doit accepter sur le portail.")</span></div>
+                                    <div class="champ champ-relation-legere"><span class="libelle-relation">@(ce.RelationEtat == "acceptee" && !ce.OfficineLegere ? "Ancienne officine légère (relation gardée)" : "Officine légère (sur le portail Tracodex)")</span>
+                                        <span><span class="pastille @(ce.RelationEtat == "acceptee" ? "ok" : "info")">@(ce.RelationEtat == "acceptee" ? "Reliée" : "En attente")</span>
+                                            @(ce.OfficineLegere ? " Demandes par le serveur central ; psychotropes et stupéfiants jamais échangés."
+                                              : ce.RelationEtat == "acceptee" ? " Officine passée au logiciel complet : relation gardée, demandes par le serveur central."
+                                              : " L’officine légère doit accepter sur le portail.")</span>
+                                        @* Recommandation 7 de H2-1 (décision du titulaire du 2026-12-12) : acceptation non appliquée, fiche déjà reliée nommée *@
+                                        @if (ce.RelationConflit is { } autreFiche)
+                                        {
+                                            <span class="erreur" role="alert" data-champ="relation_conflit">Acceptée par l’officine légère mais non appliquée : la fiche « @autreFiche » est déjà reliée à cette officine. Retirez la mise en relation de l’une des deux fiches.</span>
+                                        }</div>
                                     <div class="champ champ-bouton">
                                         @if (confirmerRetraitRelation)
                                         {
@@ -633,6 +653,25 @@
                                         else
                                         {
                                             <button type="button" class="btn" disabled="@enCours" @onclick="() => confirmerRetraitRelation = true">Retirer la mise en relation</button>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                            else if (RelationPassee(ce) is { } rp)
+                            {
+                                @* Script central 131 (décision du titulaire du 2026-12-12) : relation reprise de la version légère, retirée par cette
+                                   officine (ancienne légère passée au logiciel complet) ; même effet qu'un retrait ordinaire, journalisé *@
+                                <div class="achats-ligne relation-legere" data-zone="relation-passee">
+                                    <div class="champ champ-relation-legere"><span class="libelle-relation">Relation reprise de votre version légère</span>
+                                        <span><span class="pastille ok">Reliée</span> @rp.Nom@(Libelles.Wilaya(rp.Wilaya, wilayas) is { } rw ? $" · {rw}" : "") : demandes par le serveur central.</span></div>
+                                    <div class="champ champ-bouton">
+                                        @if (confirmerRetraitRelation)
+                                        {
+                                            <button type="button" class="btn btn-danger" disabled="@enCours" @onclick="RetirerRelationPasseeAsync">Confirmer le retrait</button>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="btn" disabled="@enCours" @onclick="() => confirmerRetraitRelation = true">Retirer la relation</button>
                                         }
                                     </div>
                                 </div>
@@ -763,9 +802,16 @@
                         @if (rl.Etat == "disponible")
                         {
                             <p class="detail" style="margin: 0">Votre officine utilisait la version légère avant de passer au logiciel complet. La reprise crée la fiche de chaque
-                                confrère relié (ou reprend la fiche du même nom dans la même wilaya), pose son solde d’ouverture (mouvements confirmés seulement) et garde
+                                confrère relié (ou reprend la fiche du même nom dans la même wilaya), la relie au serveur central si la mise en relation est
+                                toujours acceptée (demandes en ligne), pose son solde d’ouverture (mouvements confirmés seulement) et garde
                                 l’historique en lecture. Aucun mouvement de stock. Elle se fait une seule fois.</p>
                             <p style="margin: 0">À reprendre : <strong>@(rl.Confreres ?? 0)</strong> confrère(s), <strong>@(rl.Lignes ?? 0)</strong> ligne(s) d’historique.</p>
+                            @* Recommandation 5 de H2-6 (décision du titulaire du 2026-12-12) : mouvements gelés hors du solde d'ouverture *@
+                            @if (rl.Geles is > 0 and var g)
+                            {
+                                <p class="avertissement sans-marge" role="status" data-champ="mouvements_geles"><strong>@g</strong> mouvement(s) « à confirmer » ou « contestés » :
+                                    hors du solde d’ouverture, gardés dans l’historique en lecture. Réglez-les directement avec le confrère.</p>
+                            }
                         }
                         else
                         {
@@ -1039,6 +1085,7 @@
     private sealed class FicheConfrere
     {
         public string? Nom, Pharmacien, Adresse, WilayaCode, Telephone, Email, Note;
+        public string? NumeroAgrement, NumeroOrdre;   // script 250 : imprimés sur la décharge d'un échange de psychotropes
         public bool EquipeTracodex;
         public string? Officine;   // lot 2c : officine du groupe (Guid « D »), vide : circuit local
     }
@@ -1704,9 +1751,38 @@
         fiche = c is null ? new FicheConfrere() : new FicheConfrere
         {
             Nom = c.Nom, Pharmacien = c.Pharmacien, Adresse = c.Adresse, WilayaCode = c.WilayaCode, Telephone = c.Telephone, Email = c.Email,
-            Note = c.Note, EquipeTracodex = c.EquipeTracodex, Officine = c.OfficineReseau?.ToString("D")
+            Note = c.Note, EquipeTracodex = c.EquipeTracodex, Officine = c.OfficineReseau?.ToString("D"),
+            NumeroAgrement = c.NumeroAgrement, NumeroOrdre = c.NumeroOrdre
         };
         _ = ChargerGroupeAsync();
+        _ = ChargerRelationsPasseesAsync(c);
+    }
+
+    // Script central 131 : relations reprises de la version légère, lues au central seulement pour une fiche reliée sans mise en relation
+    // (ancienne officine légère passée au logiciel complet) ; injoignable : rien n'est proposé
+    private List<OfficineGroupePosteDto>? relationsPassees;
+    private async Task ChargerRelationsPasseesAsync(ConfrereDto? c)
+    {
+        relationsPassees = null;
+        if (c is not { OfficineReseau: not null } || RelationLegereOuverte(c)) return;
+        var (r, e) = await Api.RelationsPasseesAsync();
+        relationsPassees = e is null ? r : null;
+        StateHasChanged();
+    }
+    private OfficineGroupePosteDto? RelationPassee(ConfrereDto c) =>
+        c.OfficineReseau is { } o && fiche.Officine == o.ToString("D") ? relationsPassees?.FirstOrDefault(r => r.Id == o) : null;
+
+    private async Task RetirerRelationPasseeAsync()
+    {
+        if (confrereEdite is not { } c) return;
+        enCours = true;
+        var e = await Api.RetirerRelationPasseeAsync(c.Id);
+        enCours = false;
+        confirmerRetraitRelation = false;
+        if (e is not null) { erreur = e; return; }
+        (fenetre, erreur, message) = (null, null, $"Relation avec {c.Nom} retirée ; les demandes en cours sont annulées et la fiche est déliée.");
+        await ChargerListeConfreresAsync();
+        await ChargerConfreresAsync(page, taille);
     }
 
     // Lot 2c : officines du groupe relues au serveur central à l'ouverture de la fiche ; injoignable : liste inactive, lien gardé
@@ -1771,7 +1847,8 @@
         if (string.IsNullOrWhiteSpace(fiche.Nom)) { erreur = Api.SignalerChamp("nom", "Indiquez le nom de la pharmacie."); return; }
         enCours = true;
         var (id, e) = await Api.EnregistrerConfrereAsync(confrereEdite?.Id, new ConfrereRequete(fiche.Nom, fiche.Pharmacien, fiche.Adresse,
-            string.IsNullOrEmpty(fiche.WilayaCode) ? null : fiche.WilayaCode, confrereEdite?.CommuneId, fiche.Telephone, fiche.Email, fiche.EquipeTracodex, fiche.Note));
+            string.IsNullOrEmpty(fiche.WilayaCode) ? null : fiche.WilayaCode, confrereEdite?.CommuneId, fiche.Telephone, fiche.Email, fiche.EquipeTracodex, fiche.Note,
+            fiche.NumeroAgrement, fiche.NumeroOrdre));
         // Lot 2c : lien à une officine du groupe changé (seulement si la liste du groupe a pu être lue)
         var avant = confrereEdite?.OfficineReseau?.ToString("D");
         var apres = string.IsNullOrEmpty(fiche.Officine) ? null : fiche.Officine;
@@ -1819,6 +1896,17 @@
     {
         enCours = true;
         var (contenu, nom, err) = await Api.BonEchangeAsync(e.Id);
+        enCours = false;
+        if (err is not null) { (erreur, message) = (err, null); return; }
+        try { Documents.OuvrirSurCePoste("Echanges", nom!, contenu!); (erreur, message) = (null, null); }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { (erreur, message) = ($"PDF non enregistré : {ex.Message}", null); }
+    }
+
+    /// <summary>Script 250 : décharge (art. 29, deux exemplaires) ou notification à la commission de wilaya, ouvertes sur ce poste.</summary>
+    private async Task PdfPsychotropeAsync(EchangeDto e, bool notification)
+    {
+        enCours = true;
+        var (contenu, nom, err) = notification ? await Api.NotificationCommissionPdfAsync(e.Id) : await Api.DechargePdfAsync(e.Id);
         enCours = false;
         if (err is not null) { (erreur, message) = (err, null); return; }
         try { Documents.OuvrirSurCePoste("Echanges", nom!, contenu!); (erreur, message) = (null, null); }

@@ -46,6 +46,8 @@ public sealed class CreerBaseOfficine : CommandeOutil
         if (!File.Exists(script163b)) throw new ExceptionOutil($"Script introuvable : {script163b}");
         var script166b = Path.Combine(dossierInit, "06_166b_droit_promotion_base.sql");
         if (!File.Exists(script166b)) throw new ExceptionOutil($"Script introuvable : {script166b}");
+        var script245b = Path.Combine(dossierInit, "07_245b_connexions_visibles_sonde.sql");
+        if (!File.Exists(script245b)) throw new ExceptionOutil($"Script introuvable : {script245b}");
         if (!scriptFuseau.Exists) throw new ExceptionOutil($"Script 083 (fuseau horaire) introuvable dans {dossierMigration}");
         if (!sansSeparation && !File.Exists(script111b)) throw new ExceptionOutil($"Script introuvable : {script111b}");
         var scriptsOfficine = OutilsPostgres.ScriptsNumerotes(dossierMigration);
@@ -168,6 +170,9 @@ public sealed class CreerBaseOfficine : CommandeOutil
             // 6 ter. droit de promouvoir la base (166b, superutilisateur) : promotion automatique du 2e serveur
             await Afficher(c, await pg.PsqlAsync(compteAdmin, baseNom, ["-f", script166b], ct));
             c.Ok($"Droit de promouvoir la base accordé à {RoleApp} (166b).");
+            // 6 quater. visibilité des connexions pour la sonde de l'API (245b, superutilisateur)
+            await Afficher(c, await pg.PsqlAsync(compteAdmin, baseNom, ["-f", script245b], ct));
+            c.Ok($"Fonction de visibilité des connexions créée pour {RoleApp} (245b).");
 
             // 7. vérifications finales
             c.Etape("Vérifications finales");
@@ -224,6 +229,7 @@ public sealed class CreerBaseOfficine : CommandeOutil
             if (!sansSeparation) c.Simul($"04_111b_roles_integrite.sql (compte {compteAdmin}, superutilisateur)");
             c.Simul($"05_163b_droit_identifiant_base.sql (compte {compteAdmin}, superutilisateur)");
             c.Simul($"06_166b_droit_promotion_base.sql (compte {compteAdmin}, superutilisateur)");
+            c.Simul($"07_245b_connexions_visibles_sonde.sql (compte {compteAdmin}, superutilisateur)");
             c.Simul("Vérifications finales : fuseau, comptages, lecture et écriture, objets_encore_a_pharma_app = 0");
         }
     }

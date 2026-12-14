@@ -58,16 +58,16 @@ else if (page is not null)
             {
                 <section class="panneau qarib-complement-detail" aria-labelledby="t-qc">
                     <h2 id="t-qc">Complément pour @c2.Prenom</h2>
-                    <p class="detail" style="margin: 0">Produits manquants à l’autre officine. La photo de l’ordonnance ne vous est jamais montrée.</p>
+                    <p class="detail sans-marge">Produits manquants à l’autre officine. La photo de l’ordonnance ne vous est jamais montrée. Mise de côté sans prix ni engagement : délivrance et prix se décident au comptoir.</p>
                     @if (erreurReponse is not null) { <div class="erreur" role="alert">@erreurReponse</div> }
                     <div class="tableau-cadre" data-hauteur-min="90">
                         <table class="tableau" style="min-width: 0">
                             <caption class="visuellement-cache">Produits manquants</caption>
-                            <thead><tr><th scope="col">Produit</th><th scope="col">Qté</th><th scope="col">Prix</th></tr></thead>
+                            <thead><tr><th scope="col">Produit</th><th scope="col">Qté</th></tr></thead>
                             <tbody>
                                 @foreach (var l in c2.Lignes)
                                 {
-                                    <tr><td>@l.Produit</td><td>@l.Quantite</td><td>@(l.Prix is { } p ? p.ToString("0.##", Fr) + " DA" : "à fixer au comptoir")</td></tr>
+                                    <tr><td>@l.Produit</td><td>@l.Quantite</td></tr>
                                 }
                             </tbody>
                         </table>
@@ -144,7 +144,7 @@ else if (page is not null)
         try
         {
             var e = await Api.RepondreComplementQaribAsync(c.ComplementId, new ReponseComplementQaribRequete(confirme, confirme ? null : motif,
-                confirme ? c.Lignes.Where(l => l.ProduitId is not null && l.Prix is not null).Select(l => new LigneReponseComplementQaribRequete(l.Ligne, l.ProduitId!.Value, l.Prix!.Value)).ToList() : null));
+                confirme ? c.Lignes.Where(l => l.ProduitId is not null).Select(l => new LigneReponseComplementQaribRequete(l.Ligne, l.ProduitId!.Value)).ToList() : null));
             if (e is not null) { erreurReponse = e; return; }   // refus : le complément, le motif et la décision restent à l'écran
             message = confirme ? $"Complément confirmé pour {c.Prenom} : le patient reçoit son code. Préparez l'ordonnance et imprimez son ticket." : $"Complément refusé pour {c.Prenom} : le serveur central passe à l’officine suivante.";
             sachet = confirme && c.DossierId is { Length: > 0 } dossier ? new Sachet(c.Prenom, dossier) : null;

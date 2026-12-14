@@ -29,10 +29,14 @@ internal static class RegistreEndpoints
 
         // Inscriptions paginées et filtrées par la base (règle des listes) : produit, période, opération ; numéros dans l'ordre du registre
         registre.MapGet("/inscriptions", async (long? produit, DateOnly? du, DateOnly? au, string? operation, int? page, int? taille,
-                ConsulterRegistre consulter, IRegistreRenforceDepot renforce, IHorloge horloge, ClaimsPrincipal user, CancellationToken ct) =>
+                ConsulterRegistre consulter, IRegistreRenforceDepot renforce, IHorloge horloge, TraceConsultation trace, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var r = await consulter.InscriptionsAsync(user.UtilisateurId(), produit, du, au, operation, DemandePage.Lire(page, taille),
                     horloge.Aujourdhui, ct);
+                // Carnet des opérations (loi 25-11, E3) : chaque page d'inscriptions lue (patients, médecins, porteurs) est tracée, une fois par minute au plus
+                await trace.NoterAsync(user.UtilisateurId(), ActionsCarnet.RegistreConsulte, "registre_psychotrope", null, new Dictionary<string, object?>
+                    { ["produit"] = produit, ["du"] = du, ["au"] = au, ["operation"] = operation, ["page"] = r.Page.Numero, ["lignes"] = r.Page.Lignes.Count,
+                      ["noms_masques"] = r.NomsMasques }, Permissions.PsychotropesRegistre, MotifsCarnet.Registre, ct);
                 var operations = r.Operations.Select(t => new CodeLibelleDto(t, RegistreCsv.Libelle(t)))
                     .OrderBy(o => o.Libelle, StringComparer.CurrentCulture).ToList();
                 // Écritures annulées (lot 8) : marquées, jamais modifiées
@@ -53,7 +57,8 @@ internal static class RegistreEndpoints
                 var (contenu, nom, type) = await exporter.ExecuterAsync(format ?? "pdf", user.UtilisateurId(), produit, du, au, horloge.Aujourdhui, ct,
                     patient, prescripteur, medecin);
                 return Results.File(contenu, type, nom);
-            });
+            })
+           .ExigerJetonExport(Pharma.Application.SecuriteBase.ObjetsExport.Registre);
 
         // Correction par écriture d'annulation (titulaire) : la ligne n'est jamais modifiée
         registre.MapPost("/inscriptions/{numero:long}/annulation", async (long numero, AnnulationEcritureRequete req, AnnulerEcritureRegistre annuler,
@@ -64,10 +69,13 @@ internal static class RegistreEndpoints
             });
 
         registre.MapGet("/forcages", async (DateOnly? du, DateOnly? au, string? code, int? page, int? taille, ListerForcagesPsychotropes lister,
-                IHorloge horloge, ClaimsPrincipal user, CancellationToken ct) =>
+                IHorloge horloge, TraceConsultation trace, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var fin = au ?? horloge.Aujourdhui;
                 var p = await lister.ExecuterAsync(user.UtilisateurId(), du ?? fin.AddMonths(-1), fin, code, DemandePage.Lire(page, taille), ct);
+                await trace.NoterAsync(user.UtilisateurId(), ActionsCarnet.ForcagesConsultes, "forcage_alerte_psychotrope", null, new Dictionary<string, object?>
+                    { ["du"] = du ?? fin.AddMonths(-1), ["au"] = fin, ["code"] = code, ["page"] = p.Numero, ["lignes"] = p.Lignes.Count },
+                    Permissions.PsychotropesRegistre, MotifsCarnet.Registre, ct);
                 return Results.Ok(new PageDto<ForcageAlerteDto>(p.Lignes.Select(f => new ForcageAlerteDto(f.Id, f.Date, f.Employe, f.Valideur, f.Codes,
                     f.Messages, f.Motif, f.Patient, f.Medecin, f.NumeroOrdonnance, f.Produits)).ToList(), p.Total, p.Numero, p.Taille));
             });
@@ -80,7 +88,7 @@ internal static class RegistreEndpoints
         {
             var r = await controler.ExecuterAsync(user.UtilisateurId(), Vers(d), ct);
             return Results.Ok(new ControleDelivranceDto(r.Alertes.Select(a => new AlertePsychotropeDto(a.Code, a.Libelle, a.Message, a.ExigeValideur)).ToList(),
-                r.Repertoire, r.Avis));
+                r.Repertoire, r.Avis, r.RisqueAvere, r.RappelExemplaires));
         });
         psy.MapPost("/forcer", async (ForcageRequete req, ForcerAlertesPsychotropes forcer, ClaimsPrincipal user, HttpRequest requete, CancellationToken ct) =>
         {
@@ -134,6 +142,9 @@ internal static class RegistreEndpoints
             {
                 var fin = au ?? horloge.Aujourdhui;
                 var debut = du ?? new DateOnly(fin.Year, 1, 1);
+                // L'export Excel (et lui seul) est protégé par le jeton d'export (filtre ci-dessous) et borné
+                if (format == "xlsx")
+                    Pharma.Application.SecuriteBase.LimitesExport.ExigerPeriode(debut, fin, Pharma.Application.SecuriteBase.LimitesExport.JoursMaxSuiviClasse, "du suivi de classe");
                 var lignes = await s.RapportAsync(user.UtilisateurId(), code, debut, fin, ct);
                 if (format != "xlsx")
                     return Results.Ok(lignes.Select(l => new LigneSuiviClasseDto(l.Dci, l.Annee, l.Mois, l.Boites, l.Delivrances)).ToList());
@@ -141,10 +152,11 @@ internal static class RegistreEndpoints
                 feuille.AddRange(lignes.Select(l => (IReadOnlyList<object?>)new object?[] { l.Dci, $"{l.Mois:00}/{l.Annee}", l.Boites, l.Delivrances }));
                 var contenu = ClasseurXlsx.Ecrire([new ClasseurXlsx.Feuille($"Suivi {code}", feuille)]);
                 return Results.File(contenu, ExporterRegistre.TypeXlsx, $"suivi_{code}_{debut:yyyyMMdd}_{fin:yyyyMMdd}.xlsx");
-            });
+            })
+           .ExigerJetonExport(Pharma.Application.SecuriteBase.ObjetsExport.SuiviClasse, http => http.Request.Query["format"] == "xlsx");
     }
 
-    private static DelivrancePsychotrope Vers(DelivrancePsychotropeDto d) =>
+    internal static DelivrancePsychotrope Vers(DelivrancePsychotropeDto d) =>
         new(d.PatientId, d.MedecinId, d.NumeroOrdonnance, d.DatePrescription,
             (d.Lignes ?? []).Where(l => l.Quantite > 0).Select(l => new LignePsychotrope(l.ProduitId, l.Quantite)).ToList(), d.DureeTraitementJours);
 }

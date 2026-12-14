@@ -283,6 +283,8 @@ input:disabled, select:disabled, textarea:disabled { background: var(--surface-2
 .vide { color: var(--texte-2); animation: vide-cache 0.3s steps(1) backwards; }
 @keyframes vide-cache { from, to { opacity: 0; } }
 .succes { padding: 12px 14px; border-radius: 8px; background: var(--accent-clair); border: 1px solid var(--accent-trait); color: var(--accent-fonce); font-size: 14px; }
+/* Confirmation sous un bouton d'enregistrement dans une rangée de champs (droit de timbre, 2026-12-13) : sans cadre, pour ne pas allonger la page */
+.succes-note { color: var(--accent-texte); font-weight: 600; }
 .action-en-cours { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding-top: 12px; border-top: 1px solid var(--bordure-2); }
 input[type=date], input[type=time] { height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--bordure-champ); font-size: 15px; background: var(--surface); color: var(--texte); box-sizing: border-box; }
 .confirmation-rappel { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 10px; background: var(--alerte-fond); border: 1px solid var(--alerte-bord); color: var(--urgent); font-size: 14px; }
@@ -1956,7 +1958,7 @@ div.vitrine-plage { display: flex; }
 .qarib-lignes-saisie { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .qarib-lignes-saisie .tableau th, .qarib-lignes-saisie .tableau td { padding: 6px 10px; }
 .qarib-qte { width: 64px; height: 36px; padding: 0 6px; text-align: center; font-variant-numeric: tabular-nums; }
-.qarib-prix { width: 88px; height: 36px; padding: 0 6px; text-align: right; font-variant-numeric: tabular-nums; }
+
 .qarib-ligne-sensible { background: var(--alerte-fond); }
 .qarib-ligne-choix { background: var(--accent-clair); }
 .qarib-vide, .qarib-resume { margin: 0; }
@@ -2416,6 +2418,22 @@ td.nombre.ecart-positif { color: var(--accent-texte); }
 /* Instances d'ordonnance (script 229, 2026-12-09) : actions d'une ligne côte à côte, montants sur une ligne */
 .page-instances .tableau td.nombre { white-space: nowrap; }
 .page-instances .actions-instance { display: inline-flex; gap: 16px; white-space: nowrap; }
+/* Droits des patients (script 243) : actions d'une demande côte à côte, échéance sur une ligne */
+.page-droits-personnes .tableau td.echeance { white-space: nowrap; }
+.page-droits-personnes .actions-demande { display: inline-flex; flex-wrap: wrap; gap: 8px 16px; }
+/* Protection des données (script 253) : empreinte SHA-256 de l'extrait coupée sans déborder ; fenêtre d'une violation sur deux colonnes */
+.empreinte-extrait { overflow-wrap: anywhere; }
+/* Étude loi 25-11, C5 : avertissement sur l'hébergement du serveur d'e-mail (orange : rien n'est bloqué) */
+.message-champ.avertissement-hebergement { color: var(--attention); }
+.fenetre-violation { width: min(860px, 100%); }
+.grille-violation { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+.texte-violation { overflow-wrap: anywhere; max-height: 40vh; overflow: auto; padding: 8px 14px; border: 1px solid var(--bordure); border-radius: 8px; background: var(--surface-2); color: var(--texte); font-size: 14px; line-height: 1.5; }
+.texte-violation p { margin: 4px 0; }
+.page-protection-donnees .tableau td:first-child { white-space: nowrap; }
+.page-protection-donnees .tableau td:nth-child(3) { max-width: 360px; }
+.page-protection-donnees .tableau td:nth-child(5) { min-width: 190px; }
+.page-protection-donnees .tableau td:nth-child(6) { min-width: 150px; }
+.page-protection-donnees .tableau .pastille { white-space: normal; }
 /* Inventaire à plusieurs employés et répartition des rayons (script 230, 2026-12-11) : choix expliqués, comptes des collègues,
    fenêtre de l'aide sur un autre rayon */
 .case.choix-explique { align-items: flex-start; }
@@ -2458,3 +2476,71 @@ td.nombre.ecart-positif { color: var(--accent-texte); }
 /* Mise en relation d'une fiche confrère avec une officine légère (H2-1, 2026-12-11) */
 .relation-legere > .champ.champ-relation-legere { flex: 1 1 320px; min-width: 0; }
 .relation-legere .libelle-relation { font-size: 13px; color: var(--texte-2); }
+/* Stock du groupe (« go stock réseau », 2026-12-12, scripts 239 et central 130) : choix de l'officine et du produit sur une ligne ; seul le tableau défile */
+.reseau-stock-choix { gap: 8px; padding-top: 12px; padding-bottom: 12px; }
+.reseau-stock-choix h2, .reseau-stock-texte { margin: 0; }
+.ligne-champs > .champ.reseau-stock-officine { flex: 2 1 320px; }
+.ligne-champs > .champ.reseau-stock-filtre { flex: 2 1 260px; }
+.reseau-stock-actions { align-self: flex-end; margin: 0; }
+.reseau-vues-choix { margin: 0; gap: 8px; }
+.reseau-stock-titre { font-size: 17px; font-weight: 600; }
+
+/* Sécurité de la base et export protégé (lot « export », 2026-12-13) : fenêtres communes (.voile), rapport d'intervention */
+.fenetre-export { max-width: 520px; width: 100%; }
+.fenetre-rapport { max-width: 760px; width: 100%; }
+/* Administration › Sécurité de la base, rubrique Contrôles : les deux panneaux côte à côte (écran fixe à 1366 × 768) */
+.controles-securite { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.controles-securite > .panneau { margin: 0; }
+.texte-alerte { color: var(--urgent); }
+.texte-rapport { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 50vh; overflow: auto; padding: 12px 14px; border: 1px solid var(--bordure); border-radius: 8px; background: var(--surface-2); color: var(--texte); font-size: 14px; line-height: 1.5; }
+
+/* Registre des psychotropes conforme au décret 19-379 (script 250) : éditions légales, obligations, risque avéré, signalements à la DSP.
+   Écran fixe : une rubrique = un tableau qui défile dans son cadre ; aucun style en ligne, jetons de la charte seulement */
+.registre-legal-choix { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
+.registre-legal-choix .champ { flex: 0 0 170px; }
+.registre-legal-choix .champ.registre-legal-large { flex: 1 1 260px; }
+.registre-legal-choix .case { align-self: flex-end; }
+.registre-legal-rappel { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0; }
+.registre-legal-rappel .lien-bouton { padding: 0; }
+.registre-legal-empreinte { font-family: Consolas, "Courier New", monospace; font-size: 12px; color: var(--texte-2); }
+.registre-legal-actions { display: inline-flex; flex-wrap: nowrap; gap: 12px; white-space: nowrap; }
+.registre-legal-fenetre { width: min(640px, 100%); display: flex; flex-direction: column; gap: 10px; }
+.registre-legal-fenetre h2, .registre-legal-fenetre p { margin: 0; }
+.registre-legal-fenetre textarea { min-height: 96px; }
+.registre-legal-boutons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.registre-legal-puces { display: flex; flex-wrap: wrap; gap: 6px; }
+.registre-legal-resume { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; list-style: none; font-size: 14px; }
+.registre-legal-resume .compteur { margin-left: 6px; }
+.registre-legal-panneaux { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.registre-legal-panneaux > .panneau { margin: 0; }
+.fenetre-alertes-psy { width: min(760px, 96vw); display: flex; flex-direction: column; gap: 10px; }
+.fenetre-alertes-psy h2, .fenetre-alertes-psy p, .fenetre-alertes-psy ul { margin: 0; }
+.fenetre-alertes-psy ul { padding-left: 18px; }
+.fenetre-alertes-psy .rappel-exemplaires { padding: 10px 12px; border-radius: 8px; background: var(--attention-fond); color: var(--attention); font-size: 13px; line-height: 1.45; }
+
+/* ---- Chiffrement des sauvegardes (script 251) : Administration › Sauvegardes › Chiffrement et essais, Restauration ------------------
+   Jetons de la charte seulement (clair et sombre) ; aucune hauteur fixe ; la feuille du code de secours est la seule partie imprimée. */
+.chiffrement-ligne { margin: 0; }
+.chiffrement-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.chiffrement-champ { flex: 1 1 240px; }
+.chiffrement-champ-large { flex: 2 1 320px; }
+.chiffrement-champ-court { flex: 0 0 240px; }
+.fenetre-cle-restauration { width: min(760px, 100%); display: flex; flex-direction: column; gap: 12px; }
+.feuille-secours { border: 1px solid var(--bordure); border-radius: 8px; padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; }
+.feuille-secours p { margin: 0; }
+.feuille-secours-titre { font-size: 17px; font-weight: 600; }
+.code-secours { font-family: Consolas, "Courier New", monospace; font-size: 22px; font-weight: 700; letter-spacing: 2px; text-align: center; padding: 6px 0; }
+@media print {
+    body:has(.feuille-secours) * { visibility: hidden; }
+    .feuille-secours, .feuille-secours * { visibility: visible !important; }
+    .feuille-secours { position: fixed; left: 0; top: 0; width: 180mm; margin: 15mm; border: 1px solid currentColor; }
+}
+/* Administration › Caisse : journal des actions sensibles et délais Chifa (anciens styles en ligne, revue du 2026-12-14) */
+.tuiles.tuiles-200 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.journal-actions-filtres { align-items: flex-end; }
+.journal-actions-filtres .champ-date { flex: 0 0 160px; }
+.journal-actions-filtres .champ-employe { flex: 0 0 240px; }
+.journal-actions-filtres .champ-categorie { flex: 0 0 260px; }
+.tableau.journal-actions { min-width: 720px; }
+.tableau.journal-actions .sans-coupure { white-space: nowrap; }
+.tableau.journal-actions .detail-journal { white-space: pre-line; }

@@ -255,6 +255,15 @@ public sealed class CopierGed : CommandeOutil
                 var r = await c.Lanceur.LancerAsync(new DemandeProcessus("icacls.exe", [d, "/grant", $"{compte}:(OI)(CI)M"]), ct);
                 if (r.Code != 0) throw new ExceptionOutil($"Droit de modification non accordé à {compte} sur {d}.");
             }
+            // Le dossier de l'API est fermé aux utilisateurs (DroitsLivraison.Api, 2026-12-13) : la tâche lance Tracodex.Api.exe, le compte doit le lire et l'exécuter
+            var dossierApi = Path.GetDirectoryName(c.ExecutableOutil);
+            if (!string.IsNullOrEmpty(dossierApi) && Directory.Exists(dossierApi))
+            {
+                var lecture = await c.Lanceur.LancerAsync(new DemandeProcessus("icacls.exe", [dossierApi, "/grant", $"{compte}:(OI)(CI)RX"]), ct);
+                if (lecture.Code != 0) throw new ExceptionOutil($"Droit de lecture et d'exécution non accordé à {compte} sur {dossierApi} : la tâche ne pourrait pas lancer l'outil.");
+                if (!compte.Equals(DroitsLivraison.CompteCopieGed, StringComparison.OrdinalIgnoreCase))
+                    c.Avertissement($"Le compte {compte} n'est pas « {DroitsLivraison.CompteCopieGed} » : le droit donné sur {dossierApi} sera retiré au prochain contrôle des droits de la livraison. Garder le nom {DroitsLivraison.CompteCopieGed}.");
+            }
             c.Planificateur.Creer(new TachePlanifiee(nomTache, c.ExecutableOutil, arguments, Path.GetDirectoryName(c.ExecutableOutil) ?? "",
                 $"{OutilsSecondServeur.NomOrdinateur(c)}\\{compte}", "Copie de la GED du principal vers ce serveur, sans suppression, à la fréquence réglée dans l'application (scripts/second-serveur/copier-ged.ps1)"), mdp);
             c.Sortie.EcrireLigne($"Tâche « {nomTache} » créée : déclenchée chaque minute, sous le compte {compte} ; la copie suit le réglage de l'application (5 minutes par défaut), première copie dans 1 minute.");

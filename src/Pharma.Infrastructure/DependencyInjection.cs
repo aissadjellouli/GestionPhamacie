@@ -65,7 +65,10 @@ public static class DependencyInjection
         services.AddSingleton(verrou);
         services.AddSingleton<Application.SecondServeur.IVerrouBase>(verrou);
         services.AddSingleton(verrou.CreerSource(AvecFuseau(options.ChaineConnexion)));
-        var sourceEcart = NpgsqlDataSource.Create(AvecFuseau(options.ChaineConnexion));
+        // Même nom d'application et mêmes sessions relevées que la source principale : la sonde des connexions hors API (lot « export ») les reconnaît
+        var sourceEcart = SecuriteBase.RegistreSessionsApi.CreerSource(AvecFuseau(options.ChaineConnexion));
+        services.AddSingleton<Application.SecuriteBase.ISessionsApi>(SecuriteBase.RegistreSessionsApi.Commun);
+        services.AddScoped<Application.SecuriteBase.ISecuriteBaseDepot, SecuriteBase.SecuriteBaseSql>();
         services.AddSingleton<Application.SecondServeur.IEcartsDepot>(new SecondServeur.EcartsSql(sourceEcart));
         // Vague 2, lot V2-4 : retrait (serveur 1), journal des actions du serveur et décisions de bascule (sans verrou de lecture seule : ce sont les écritures d'un serveur écarté) ;
         // lectures et promotion du 2e serveur sur la source de l'API (la copie est en recovery, aucune écriture)
@@ -100,6 +103,10 @@ public static class DependencyInjection
         services.AddScoped<IBlocageProduits, BlocageProduitsSql>();
         services.AddScoped<Pharma.Application.Stock.ISortiesStock, SortiesStockSql>();
         services.AddScoped<Pharma.Application.Stock.IEchangesOfficines, EchangesOfficinesSql>();
+        // Script 250 : registre des psychotropes conforme au décret 19-379
+        services.AddScoped<RegistreLegalSql>();
+        services.AddScoped<Pharma.Application.Psychotropes.IRegistreLegal>(sp => sp.GetRequiredService<RegistreLegalSql>());
+        services.AddScoped<Pharma.Application.Psychotropes.IRisqueAvere>(sp => sp.GetRequiredService<RegistreLegalSql>());
         services.AddScoped<Pharma.Application.Caisse.IVentesEnInstance, Pharma.Infrastructure.Caisse.VentesEnInstanceSql>();
         services.AddScoped<Pharma.Application.Caisse.IRestesOrdonnance, Pharma.Infrastructure.Caisse.RestesOrdonnanceSql>();
         services.AddScoped<Pharma.Application.Caisse.IAnciennesOrdonnances, Pharma.Infrastructure.Caisse.AnciennesOrdonnancesSql>();   // script 233
@@ -123,6 +130,7 @@ public static class DependencyInjection
         services.AddScoped<IContenancesManquantes, Catalogue.ContenancesManquantesSql>();
         services.AddScoped<IContenancesImport, Catalogue.ContenancesManquantesSql>();
         services.AddScoped<Pharma.Application.Fiscal.ITauxTva, Fiscal.TauxTvaSql>();
+        services.AddScoped<Pharma.Application.Fiscal.IDroitTimbreDepot, Fiscal.DroitTimbreSql>();
         services.AddScoped<Pharma.Application.Essai.IRetoursEssai, Securite.RetoursEssaiSql>();
         services.AddScoped<IEmplacements, EmplacementsSql>();
         services.AddScoped<Pharma.Application.Referentiels.IMotifsReglables, Referentiels.MotifsReglablesSql>();
@@ -177,9 +185,14 @@ public static class DependencyInjection
         services.AddScoped<JournalSql>();
         services.AddScoped<IJournal>(sp => sp.GetRequiredService<JournalSql>());
         services.AddScoped<IJournalLecture>(sp => sp.GetRequiredService<JournalSql>());
+        services.AddScoped<Pharma.Application.Commun.ICarnetDepot, CarnetSql>();
+        services.AddScoped<Pharma.Application.ProtectionDonnees.ICarnetLecture, CarnetLectureSql>();
+        services.AddScoped<Pharma.Application.ProtectionDonnees.IViolationsDonnees, ViolationsDonneesSql>();
         services.AddScoped<PatientsSql>();
         services.AddScoped<IPatients>(sp => sp.GetRequiredService<PatientsSql>());
         services.AddScoped<IMedecins>(sp => sp.GetRequiredService<PatientsSql>());
+        services.AddScoped<Pharma.Application.Patients.IDemandesDroitsPersonnes, DemandesDroitsPersonnesSql>();
+        services.AddScoped<Pharma.Application.Patients.IAnonymisationPatients, AnonymisationPatientsSql>();
         services.AddScoped<IOrganismes>(sp => sp.GetRequiredService<PatientsSql>());
         services.AddScoped<ISuiviDroitsChifa, SuiviDroitsChifaSql>();
         services.AddScoped<IHistoriquePatient, HistoriquePatientSql>();
@@ -202,6 +215,7 @@ public static class DependencyInjection
             new Offre.DatePlancherFichier(Offre.DatePlancherFichier.CheminParDefaut(racine), sp.GetService<Microsoft.Extensions.Logging.ILogger<Offre.DatePlancherFichier>>()));
         services.AddScoped<IEcartsCaisseRecents, EcartsCaisseRecentsSql>();
         services.AddSingleton<IDocumentsPdf, DocumentsPdf>();
+        services.AddSingleton<Pharma.Application.ProtectionDonnees.IDocumentsCarnet, DocumentsPdf>();
         services.AddSingleton<Pharma.Application.Rapports.IDocumentsRapports, DocumentsPdf>();
         services.AddSingleton<Pharma.Application.Stock.IDocumentsRegistre, DocumentsPdf>();
         services.AddSingleton<Pharma.Application.Factures.IDocumentsFactures, DocumentsPdf>();
@@ -219,9 +233,12 @@ public static class DependencyInjection
         services.AddSingleton<Pharma.Application.Pilotage.IDocumentsPilotageFinancier, DocumentsPdf>();
         services.AddSingleton<Pharma.Application.SecondServeur.IDocumentsRapportBascule, DocumentsPdf>();
         services.AddSingleton<Pharma.Application.Stock.IDocumentsEchanges, DocumentsPdf>();
+        services.AddSingleton<Pharma.Application.Psychotropes.IDocumentsPsychotropesLegaux, DocumentsPdf>();
         services.AddSingleton<Pharma.Application.Caisse.IDocumentsInstances, DocumentsPdf>();
+        services.AddSingleton<Pharma.Application.Patients.IDocumentsDroitsPersonnes, DocumentsPdf>();
         services.AddScoped<Pharma.Application.Stock.IRegistrePsychotropes, RegistreSql>();
         services.AddScoped<Pharma.Application.Caisse.ITicketLecture, Caisse.TicketSql>();
+        services.AddScoped<Pharma.Application.Caisse.ILangueTicket, Caisse.LangueTicketSql>();
         services.AddScoped<Pharma.Application.Caisse.IRecusCredit, Caisse.RecusCreditSql>();
         services.AddScoped<Pharma.Application.Securite.IPreferencesAffichage, Securite.PreferencesAffichageSql>();
         services.AddScoped<Pharma.Application.Caisse.IVentesEnAttente, Caisse.VentesEnAttenteSql>();
@@ -339,6 +356,7 @@ public static class DependencyInjection
         services.AddScoped<Application.Psychotropes.IRegistreRenforceDepot, Psychotropes.RegistreRenforceSql>();
         services.AddScoped<Application.Psychotropes.IZonePsychotropesDepot, Psychotropes.RegistreRenforceSql>();
         services.AddSingleton<Application.Psychotropes.IRepertoireOrdonnancesConnecteur, Psychotropes.RepertoireOrdonnancesFactice>();
+        services.AddSingleton<Application.Psychotropes.ICommissionPsychotropesConnecteur, Application.Psychotropes.CommissionPsychotropesFactice>();
         // Journal fiscal des ventes (lot 3, script 112) : lignes et clôtures en base, rapports scellés archivés sur le PC serveur
         services.AddScoped<Application.Fiscal.IJournalFiscalDepot, Fiscal.JournalFiscalSql>();
         services.AddSingleton<Application.Fiscal.IDocumentsFiscaux, DocumentsPdf>();
@@ -350,6 +368,7 @@ public static class DependencyInjection
         // Source sans verrou de lecture seule (revue) : un serveur écarté ou isolé continue ses sauvegardes et les note au journal ;
         // les écritures de l'utilisateur restent barrées en amont (barrage du serveur écarté)
         services.AddScoped<Application.Sauvegardes.ISauvegardesDepot>(_ => new Sauvegardes.SauvegardesSql(sourceEcart));
+        services.AddScoped<Application.Sauvegardes.ICleSauvegardeDepot>(_ => new Sauvegardes.CleSauvegardeSql(sourceEcart));
         // PC de secours : réglages et état de la seconde copie hors de la base (C:\ProgramData\Tracodex\copie-secours.json)
         services.AddSingleton<Application.Sauvegardes.ICopieSecoursDepot>(new Sauvegardes.CopieSecoursFichier(
             Choisir(options.FichierCopieSecours, Path.Combine(racine, "copie-secours.json"))));

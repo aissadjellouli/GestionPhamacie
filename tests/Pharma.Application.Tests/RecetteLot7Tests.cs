@@ -117,7 +117,7 @@ public class RecetteLot7Tests
         var cree = await new CreerProduit(catalogue, new DroitsFactices("catalogue.creer", "prix.modifier") { Titulaire = true }, journal)
             .ExecuterAsync(Morphine(ClasseReglementaire.Libre), 1);
         Assert.Equal((ClasseReglementaire.Libre, false, (long?)1, null), (catalogue.Crees.Single().Classe, catalogue.AVerifier.Single(),
-            catalogue.ConfirmeesPar.Single(), cree.Information));
+            catalogue.ConfirmeesPar.Single(), CreerProduitTests.SansAlerteTva(cree.Information)));
         Assert.Equal(true, journal.Details.Single()["classe_confirmee"]);
         Assert.Equal("stupefiant", journal.Details.Single()["classe_proposee"]);
 

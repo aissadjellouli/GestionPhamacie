@@ -30,10 +30,11 @@
             @if (message is not null) { <div class="succes" role="status">@message</div> }
             @* Point 5 du 2026-11-27 : horloge du serveur reculée ou en avance (rien ne bloque) ; code non lié au serveur ou serveur non déclaré.
                Un seul bandeau pour toutes les alertes (une ligne chacune) : l'écran ne défile pas à 1 366 × 768 (essai réel du 2026-11-27). *@
-            var alertes = new[] { message is null ? o.Alerte : null, o.AlerteHorloge, o.AlerteServeur }.Where(a => a is not null).ToList();
+            @* Code d'activation obligatoire (décision du titulaire du 2026-12-12) : période d'essai (jours restants) ou lecture seule, en tête *@
+            var alertes = new[] { o.AlerteEssai, message is null ? o.Alerte : null, o.AlerteHorloge, o.AlerteServeur }.Where(a => a is not null).ToList();
             @if (alertes.Count > 0)
             {
-                <div class="info-bandeau texte-attention" role="status">
+                <div class="info-bandeau @(o.LectureSeule ? "texte-urgent" : "texte-attention")" role="@(o.LectureSeule ? "alert" : "status")" data-zone="alertes-offre">
                     @foreach (var a in alertes) { <div>@a</div> }
                 </div>
             }
@@ -43,7 +44,7 @@
                     <h2 id="t-offre">Offre en vigueur</h2>
                     <dl class="offre-valeurs">
                         <dt>État</dt>
-                        <dd><span class="pastille @(o.Etat == "base" ? "info" : o.Etat == "grace" ? "attention" : "ok")">@Etat(o)</span></dd>
+                        <dd><span class="pastille @(o.LectureSeule ? "urgent" : o.EssaiJoursRestants is not null ? "attention" : o.Etat == "base" ? "info" : o.Etat == "grace" ? "attention" : "ok")" data-zone="etat-offre">@Etat(o)</span></dd>
                         <dt>Postes</dt>
                         <dd>
                             <span class="@(o.PostesComptes > o.Postes ? "texte-attention" : "")">@o.PostesComptes autorisé(s) sur @o.Postes</span>
@@ -156,7 +157,8 @@
         catch (System.Runtime.InteropServices.ExternalException) { copie = "Copie impossible : le presse-papiers est occupé, réessayez."; }
     }
 
-    private static string Etat(OffreDto o) => o.Etat switch
+    private static string Etat(OffreDto o) => o.LectureSeule ? "Lecture seule (essai terminé)"
+        : o.EssaiJoursRestants is { } j ? $"Période d’essai : {j} jour{(j > 1 ? "s" : "")} restant{(j > 1 ? "s" : "")}" : o.Etat switch
     {
         "active" => o.Transition ? "Période de transition (tout compris)" : "Offre activée",
         "grace" => "Délai de grâce (offre échue)",

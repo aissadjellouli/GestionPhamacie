@@ -103,7 +103,6 @@ public static class RegleQaribPoste
         public string Detail { get; init; } = "";
         public string QuantiteTexte { get; set; } = "1";
         public bool EnStock { get; set; }
-        public string PrixTexte { get; set; } = "";
         /// <summary>Stock LIBRE à la désignation (vendable moins ce qui est réservé pour des ordonnances, script 215).</summary>
         public int StockCatalogue { get; init; }
         /// <summary>Quantité déjà mise de côté pour d'autres ordonnances Qarib (affichée à côté du stock libre).</summary>
@@ -115,18 +114,7 @@ public static class RegleQaribPoste
         int.TryParse(texte?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var q) && q is >= 1 and <= QuantiteMax ? q : null;
 
     /// <summary>
-    /// Prix saisi (virgule ou point) ; vide : pas de prix (le serveur central prendra celui de l'officine). Faux : saisie invalide (négative,
-    /// non numérique ou trop grande). Résultat (valide, prix).
-    /// </summary>
-    public static (bool Valide, decimal? Prix) Prix(string? texte)
-    {
-        if (string.IsNullOrWhiteSpace(texte)) return (true, null);
-        var t = texte.Trim().Replace(',', '.').Replace(" ", "").Replace(" ", "").Replace(" ", "");
-        return decimal.TryParse(t, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var p) && p is >= 0 and <= 100_000_000m ? (true, p) : (false, null);
-    }
-
-    /// <summary>
-    /// Lignes prêtes à envoyer : au moins une ; chaque produit une seule fois (les quantités se cumulent à la saisie) ; quantité et prix valides.
+    /// Lignes prêtes à envoyer : au moins une ; chaque produit une seule fois (les quantités se cumulent à la saisie) ; quantité valide. Aucun prix.
     /// Rend le message de la première erreur, ou null.
     /// </summary>
     public static (List<LigneQaribRequete> Lignes, string? Erreur) Preparer(IReadOnlyList<LigneSaisie> saisies)
@@ -137,9 +125,7 @@ public static class RegleQaribPoste
         foreach (var s in saisies)
         {
             if (Quantite(s.QuantiteTexte) is not { } q) return ([], $"{s.Nom} : quantité de 1 à {QuantiteMax}.");
-            var (ok, prix) = Prix(s.PrixTexte);
-            if (!ok) return ([], $"{s.Nom} : prix invalide.");
-            lignes.Add(new LigneQaribRequete(s.ProduitId, q, s.EnStock, s.EnStock ? prix : null));
+            lignes.Add(new LigneQaribRequete(s.ProduitId, q, s.EnStock));   // jamais de prix (2026-12-13)
         }
         return (lignes, null);
     }

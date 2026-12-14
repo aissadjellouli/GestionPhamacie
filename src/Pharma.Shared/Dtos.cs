@@ -183,7 +183,10 @@ public sealed record CommandeVenteDto(
     long? RepriseInstanceId = null,   // lot 3b : instance d'ordonnance reprise par cette vente
     // Script 231 : boîtes prescrites des produits délivrés en partie (reste gardé), restes d'ordonnance délivrés par cette vente
     IReadOnlyList<PrescritDto>? Prescrits = null, IReadOnlyList<long>? RestesDelivres = null,
-    long? AncienneOrdonnanceId = null);   // script 233 : délivrance sur une ancienne ordonnance du patient (vente libre)
+    long? AncienneOrdonnanceId = null,   // script 233 : délivrance sur une ancienne ordonnance du patient (vente libre)
+    // Q5 (2026-12-13) : jeton de vente ouverte remis par le premier calcul du panier ; renvoyé avec la clé d'encaissement à chaque calcul et à l'encaissement.
+    // Seul ce jeton permet de terminer la vente quand le logiciel passe en lecture seule (code d'activation obligatoire) ; ignoré sinon.
+    string? JetonVente = null);
 
 /// <summary>
 /// Majoration et FAE Chifa calculés (script 203) : type retenu (local_20, dix, aucune) et libellé, montant retenu, montants 20 % et 10 %
@@ -216,13 +219,11 @@ public sealed record ApercuVenteDto(
     decimal MontantDon = 0, decimal ReductionsAuto = 0, IReadOnlyList<ReductionLigneDto>? Reductions = null,
     IReadOnlyList<EcartChifaLigneDto>? EcartsChifa = null, decimal EcartChifaPatient = 0, decimal SeuilEcartChifa = 0,
     MajorationChifaDto? MajorationChifa = null, int Vignettes = 0, IReadOnlyList<PartLigneDto>? PartsLignes = null,
-    IReadOnlyList<bool>? SousRegistreLignes = null, IReadOnlyList<PrixQaribLigneDto>? PrixQarib = null);
+    IReadOnlyList<bool>? SousRegistreLignes = null,
+    // Q5 (2026-12-13) : jeton de vente ouverte (lié à la clé d'encaissement du panier, au poste et à l'employé), émis tant que le logiciel n'est pas en lecture seule ;
+    // null en lecture seule ou sans clé d'encaissement : le poste garde alors celui qu'il a déjà
+    string? JetonVente = null);
 
-/// <summary>
-/// Retrait Qarib, prix d'une ligne du panier (Index : ordre des lignes envoyées) : prix annoncé au patient (null si le serveur ne l'a pas relu), prix de la caisse, prix appliqué en moyenne
-/// par boîte, boîtes concernées, statut (applique, hors_shp, caisse_inferieure, tiers_payant, remboursable, hors_reservation, non_verifie) et phrase claire pour le bandeau.
-/// </summary>
-public sealed record PrixQaribLigneDto(int Index, long ProduitId, string Produit, decimal? PrixAnnonce, decimal PrixCaisse, decimal PrixApplique, int Boites, string Statut, string Message);
 
 /// <summary>
 /// Part d'une ligne en tiers payant (ordre des lignes envoyées, 2026-12-01) : part de l'organisme, part du patient (réductions déduites),
@@ -323,7 +324,11 @@ public sealed record OrdonnanceVenteDto(string TypeMime, string Donnees);
 public sealed record PatientFichierDto(long Id, string Nom, string? Prenom, string? Telephone, string? NumAssure, string? Organisme,
     DateOnly? DateFinDroit, string? EtatDroits, bool Chronique, bool ConsentementSms, decimal? SoldeCredit);
 
-public sealed record EntreeJournalDto(DateTime Date, string Employe, string Action, string? Details, string? AutorisePar, long? EmployeId = null, long? AutoriseParId = null);
+public sealed record EntreeJournalDto(DateTime Date, string Employe, string Action, string? Details, string? AutorisePar, long? EmployeId = null, long? AutoriseParId = null,
+    string? Motif = null, string? Poste = null);
+
+/// <summary>Choix d'un patient ou ouverture de sa fiche (carnet des opérations, loi 25-11) : écran d'origine seulement, jamais le texte cherché.</summary>
+public sealed record ChoixPatientRequete(string? Contexte);
 
 // ---- Patients, médecins, organismes -------------------------------------------
 
@@ -514,7 +519,27 @@ public sealed record CorrectionLotSaisie(decimal? Ppa, string? NumeroLot, DateOn
 public sealed record CorrectionLotDto(long Id, string Champ, string? AncienneValeur, string? NouvelleValeur, string? Motif, DateTimeOffset CorrigeLe, string CorrigePar);
 
 public sealed record DataMatrixRequete(string Code);
-public sealed record BoiteLueDto(string Gtin, string? NumeroLot, DateOnly? Peremption, string? NumeroSerie, long? ProduitId, string? Produit);
+public sealed record BoiteLueDto(string Gtin, string? NumeroLot, DateOnly? Peremption, string? NumeroSerie, long? ProduitId, string? Produit,
+    bool DonneesNonLues = false);
+
+/// <summary>
+/// Data Matrix dont une partie n'a pas pu être lue avec certitude (2026-12-14) : même alerte, non bloquante, à la réception, à la caisse
+/// et à l'inventaire. Copie de Pharma.Domain Gs1DataMatrix.AlerteDonneesNonLues (le poste ne référence pas le domaine ; test d'égalité).
+/// </summary>
+public static class LectureDataMatrix
+{
+    public const string AlerteDonneesNonLues = "Données en plus non lues : vérifiez le lot, la série et la péremption sur la boîte.";
+
+    /// <summary>Alerte précédée du produit scanné quand il est connu (« Sintrom 4 mg cp : Données en plus non lues… »).</summary>
+    public static string Alerte(string? produit) =>
+        string.IsNullOrWhiteSpace(produit) ? AlerteDonneesNonLues : $"{produit} : {AlerteDonneesNonLues}";
+}
+
+/// <summary>
+/// Scan à la caisse (2026-12-14) : Boite, lot exact servi (null : code du fabricant, la caisse cherche le produit) ; DonneesNonLues :
+/// Data Matrix lu en partie seulement, alerte non bloquante affichée par la caisse.
+/// </summary>
+public sealed record ScanBoiteCaisseDto(BoiteCaisseDto? Boite, bool DonneesNonLues);
 
 public sealed record LotRetournableDto(
     long LotId, long ProduitId, string Produit, string NumeroLot, DateOnly DatePeremption,
@@ -622,6 +647,24 @@ public sealed record CopieSecoursDto(string? Dossier, int AlerteHeures, DateTime
 public sealed record ReglagesCopieSecoursDto(string? Dossier, int AlerteHeures);
 public sealed record ResultatTestRestaurationDto(bool Reussi, string? Fichier, string Message);
 
+// ---- Chiffrement des sauvegardes (script 251) : clé de restauration du titulaire, essais trimestriels ----
+/// <summary>Clé PUBLIQUE en service (la clé privée n'est jamais sur le serveur) ; Empreinte : SHA-256 de la clé publique (64 caractères).</summary>
+public sealed record CleSauvegardeDto(string Empreinte, string EmpreinteCourte, DateTime CreeeLe, string? CreeePar, DateTime? CopieCentraleLe, DateTime? CopiesConfirmeesLe);
+public sealed record EssaiRestaurationDto(DateTime FaitLe, string? FaitPar, string Emplacement, string Fichier, bool Chiffree, string? SecretUtilise, bool Reussi, string Message);
+/// <summary>État de « Chiffrement et essais » : clé (null : sauvegardes NON chiffrées), dernier essai, rappel trimestriel dû, copie au central possible ou raison.</summary>
+public sealed record ChiffrementSauvegardesDto(CleSauvegardeDto? Cle, EssaiRestaurationDto? DernierEssai, DateTime? DernierEssaiReussi, bool EssaiEnRetard,
+    string? CopieCentraleIndisponible, string AvertissementPerte, int RappelEssaiJours);
+/// <summary>Création (titulaire) : mot de passe de la clé (12 caractères au moins) et confirmation, avertissement de perte accepté, remplacement d'une clé en service, mot de passe de connexion ressaisi.</summary>
+public sealed record CreationCleSauvegardeRequete(string? MotDePasse, string? Confirmation, bool Compris, bool Remplacer, string? MotDePasseTitulaire);
+/// <summary>Rendu UNE fois : fichier de clé (à écrire sur la clé USB), code de secours (feuille imprimée), empreinte, copie au central.</summary>
+public sealed record CleSauvegardeCreeeDto(string NomFichier, string FichierBase64, string CodeSecours, string Empreinte, string EmpreinteCourte, bool CopieCentrale, string MessageCentral);
+public sealed record FichierCleSauvegardeRequete(string? FichierBase64);
+public sealed record MessageCleSauvegardeDto(string Message);
+public sealed record CopieCleCentraleDto(string Empreinte, string EmpreinteCourte, string NomFichier, string FichierBase64, DateTime DeposeeLe);
+/// <summary>Essai de restauration : emplacement (disque ou secours) ; sauvegarde chiffrée : fichier de clé et mot de passe ou code de secours.</summary>
+public sealed record EssaiRestaurationRequete(string? Emplacement, string? FichierCleBase64, string? Secret);
+public sealed record ResultatEssaiRestaurationDto(bool Reussi, string Fichier, bool Chiffree, string Message);
+
 // ---- Création d'un produit ----------------------------------------------------
 
 /// <summary>Classe : libre, liste_i, liste_ii, psychotrope ou stupefiant.</summary>
@@ -648,7 +691,8 @@ public sealed record ProduitEnregistreDto(long Id, string? Information = null);
 /// <summary>Categorie : code de categorie_produit (null à l'envoi : inchangée).</summary>
 public sealed record FicheProduitModifiableDto(long Id, string NomCommercial, string? Dci, string? Dosage, string? Forme, string? CodeBarre,
     decimal PrixPublic, decimal? TarifReference, bool Remboursable, decimal TauxTva, bool Actif, string Classe = "libre",
-    int? Contenance = null, int? ContenanceNomenclature = null, string? ConditionnementNomenclature = null, string? Categorie = null);
+    int? Contenance = null, int? ContenanceNomenclature = null, string? ConditionnementNomenclature = null, string? Categorie = null,
+    string? NumeroAttestationClassification = null);
 
 /// <summary>Lot en stock proposé à la sortie (périmé ou cassé).</summary>
 public sealed record LotEnStockDto(long LotId, long ProduitId, string Produit, string NumeroLot, DateOnly DatePeremption, int Quantite, bool Bloque, bool SousRegistre,
@@ -749,14 +793,17 @@ public sealed record EtatSensiblesDto(int Produits, DateTime? Dernier, long? EnC
 public sealed record CommencerInventaireRequete(string Rayon, bool Aide = false);
 public sealed record ComptageRequete(int Compte, DateOnly? DateVerifiee);
 public sealed record ScanInventaireRequete(string Code);
-public sealed record ScanInventaireDto(long LigneId, string Produit, string NumeroLot, int Compte);
+/// <summary>DonneesNonLues (2026-12-14) : Data Matrix lu en partie seulement, alerte non bloquante (la boîte est comptée).</summary>
+public sealed record ScanInventaireDto(long LigneId, string Produit, string NumeroLot, int Compte, bool DonneesNonLues = false);
 
 /// <summary>
 /// Mouvement de stock d'un lot pendant son comptage (script 234) : question « les aviez-vous comptées ? » (Reponse null : en attente ;
 /// Automatique : boîtes toutes identifiées). Quantite signée (sortie négative). Correction : effet sur le compte de la ligne.
+/// AttenduDe : employés qui ont compté la ligne (la question leur est posée) ; PourMoi : posée à l'employé connecté ; PeutRepondre : lui,
+/// ou le titulaire à sa place (décision du titulaire du 2026-12-12).
 /// </summary>
 public sealed record QuestionComptageDto(long Id, long LigneId, string Produit, string NumeroLot, int Quantite, string Heure, string Question,
-    string? Reponse, int? Comptees, bool Automatique, int Correction);
+    string? Reponse, int? Comptees, bool Automatique, int Correction, string? AttenduDe = null, bool PourMoi = true, bool PeutRepondre = true, IReadOnlyList<EmployeInventaireDto>? Attendus = null);
 
 /// <summary>Reponse : comptees (oui), non_comptees (non), en_partie (Comptees : nombre de boîtes comptées).</summary>
 public sealed record ReponseComptageRequete(string Reponse, int? Comptees);
@@ -998,7 +1045,7 @@ public sealed record TicketDto(
     string? Pharmacie, string? Adresse, string? Telephone, string? Nif, IReadOnlyList<string>? Retours = null, decimal DonPartiel = 0,
     decimal EcartChifa = 0, string? Client = null, decimal MajorationChifa = 0, decimal PayeParAvoir = 0,
     IReadOnlyList<string>? Garde = null, decimal FaeChifa = 0, string? MajorationLibelle = null, int Vignettes = 0, QrTicketDto? Qr = null,
-    IReadOnlyList<LigneListeChifaDto>? ListeChifa = null);
+    IReadOnlyList<LigneListeChifaDto>? ListeChifa = null, decimal DroitTimbre = 0, string Langue = "fr");
 
 /// <summary>
 /// QR imprimé en bas du ticket (Tracodex Qarib, chantier « Diffusion ») : adresse encodée (fiche de l'officine sur Qarib) et textes sous le QR ;
@@ -1126,7 +1173,9 @@ public static class DetailAutorisationChifa
 public sealed record LigneVenteAnnulableDto(string Produit, int Quantite, decimal Montant, string? Lot = null);
 
 /// <summary>Ventes trouvées en scannant la boîte rapportée (Exacte : la boîte désigne sa vente).</summary>
-public sealed record VentesParBoiteDto(bool Exacte, string Produit, string? Lot, string? Note, IReadOnlyList<VenteAnnulableDto> Ventes);
+/// <summary>DonneesNonLues (2026-12-14) : Data Matrix de la boîte rapportée lu en partie seulement, alerte non bloquante.</summary>
+public sealed record VentesParBoiteDto(bool Exacte, string Produit, string? Lot, string? Note, IReadOnlyList<VenteAnnulableDto> Ventes,
+    bool DonneesNonLues = false);
 
 /// <summary>CaisseOuverte : vente récente (le caissier peut l'annuler seul) ; sinon validation du pharmacien ou de l'assistant.</summary>
 /// <summary>DetteEffaceeAnnulation : vente à crédit, dette de cette vente effacée par l'annulation.</summary>
@@ -1305,9 +1354,13 @@ public sealed record EtatPosteDto(bool SauvegardeActive, DateTime? DerniereSauve
 /// <summary>
 /// GET /api/etat-poste/compteurs (tout employé connecté) : compteurs des pastilles de la barre d'état, chacun seulement pour l'employé qui a
 /// le droit de l'écran (0 ou faux sinon). Des nombres seulement : ni nom, ni montant.
+/// DroitsPersonnesEnRetard / DroitsPersonnesProches (script 243) : demandes d'accès ou de rectification des patients en retard ou à 3 jours au plus de l'échéance ;
+/// NomenclatureJours : jours depuis l'import de la nomenclature nationale quand elle a plus de 2 mois (0 sinon ; titulaire seul).
+/// ViolationsEnRetard / ViolationsANotifier (script 253) : violations de données non notifiées à l'ANPDP (échéance de 5 jours dépassée / toutes).
 /// </summary>
 public sealed record CompteursBarreDto(int VentesEnAttente, int ProduitsDisponibles, int VoletsChifa, int ChifaADeposer, int TraitesAPayer,
-    bool JournauxEnAnomalie, int DemandesConfrereExpirees = 0, int DemandesConfrereServies = 0, int InstancesEchues = 0);
+    bool JournauxEnAnomalie, int DemandesConfrereExpirees = 0, int DemandesConfrereServies = 0, int InstancesEchues = 0,
+    int DroitsPersonnesEnRetard = 0, int DroitsPersonnesProches = 0, int NomenclatureJours = 0, int ViolationsEnRetard = 0, int ViolationsANotifier = 0);
 
 /// <summary>
 /// Message du titulaire à distance affiché dans la barre d'état (reste du lot S7.3). Texte simple de 200 caractères au plus ; dates en
@@ -1370,12 +1423,15 @@ public sealed record ActivationOffreDto(long Id, DateTime SigneeLe, string Sourc
 public sealed record OffreDto(string Etat, IReadOnlyList<PackOffreDto> Packs, int Postes, int PostesComptes, int ScannersMobiles, DateOnly? Fin,
     bool Transition, DateTime? SigneeLe, string? Alerte, Guid Officine, string? Nif, IReadOnlyList<ActivationOffreDto> Historique,
     IReadOnlyList<PackOffreDto> TousLesPacks, string? EmpreinteServeur = null, string? AlerteServeur = null, string? AlerteHorloge = null,
-    string? AlerteCle = null);
+    string? AlerteCle = null, string? AlerteEssai = null, bool LectureSeule = false, int? EssaiJoursRestants = null, DateOnly? DebutEssai = null);
 
 public sealed record ActivationOffreRequete(string Code);
 
 /// <summary>Lot O6 : packs de l'offre en vigueur (tout employé connecté).</summary>
-public sealed record PacksOffreDto(string Etat, IReadOnlyList<string> Packs, int Postes, int ScannersMobiles, IReadOnlyList<PackOffreDto>? Tous = null);
+/// <param name="LectureSeule">Code d'activation obligatoire (2026-12-12) : essai terminé sans code lié au serveur, consultation et export seulement.</param>
+/// <param name="EssaiJoursRestants">Jours d'essai restants (1 à 30) ; null hors essai.</param>
+public sealed record PacksOffreDto(string Etat, IReadOnlyList<string> Packs, int Postes, int ScannersMobiles, IReadOnlyList<PackOffreDto>? Tous = null,
+    bool LectureSeule = false, int? EssaiJoursRestants = null);
 /// <summary>Taux proposé à la création d'un produit de la catégorie ; null : à choisir.</summary>
 public sealed record TauxTvaCategorieDto(string Code, string Libelle, decimal? Taux);
 /// <summary>Taux enregistré sur des produits ou des prestations sans être dans la liste (signalé, jamais modifié).</summary>
@@ -1386,11 +1442,13 @@ public sealed record TauxTvaModificationRequete(string? Libelle, bool Actif);
 public sealed record TauxTvaDefautRequete(decimal? Taux);
 
 // ---- Restauration (super admin) ----
-public sealed record SauvegardeDisponibleDto(string Fichier, string Emplacement, DateTime Date, long Taille);
+public sealed record SauvegardeDisponibleDto(string Fichier, string Emplacement, DateTime Date, long Taille, bool Chiffree = false);
 /// <summary>Base en service, disque externe des sauvegardes (branché ?), copie de la GED, sauvegardes restaurables (plus récente d'abord).</summary>
 public sealed record ChoixRestaurationDto(string NomBase, bool BaseExiste, string? DossierExterne, bool DisqueBranche, string? SourceGed,
     List<SauvegardeDisponibleDto> Sauvegardes);
-public sealed record RestaurationBaseRequete(string Fichier);
+/// <summary>Sauvegarde chiffrée (script 251) : fichier de clé de restauration (base64) et mot de passe ou code de secours du titulaire.</summary>
+public sealed record RestaurationBaseRequete(string Fichier, string? FichierCleBase64 = null, string? Secret = null);
+public sealed record RestaurationGedRequete(string? FichierCleBase64 = null, string? Secret = null);
 /// <summary>Restauration en cours ou dernière terminée : type (base, ged), étapes, résultat ou erreur.</summary>
 public sealed record EtatRestaurationDto(bool EnCours, string? Type, DateTime? Debut, DateTime? Fin, List<string> Etapes, string? Resultat, string? Erreur);
 
@@ -1502,9 +1560,10 @@ public sealed record AvoirPatientDto(decimal Solde, PageDto<AvoirMouvementDto> M
 public sealed record RemboursementAvoirRequete(decimal Montant, string? Motif);
 
 // ---- Réseau d'officines, socle (lot RS1, script 178) ----
-/// <summary>Adhésion à un cercle (groupe, sous_reseaux, zone) et restrictions du partage du stock ; vide = sans plafond, réserve = stock minimum, sans limite.</summary>
+/// <summary>Adhésion à un cercle (groupe, sous_reseaux, zone) et restrictions du partage du stock ; vide = sans plafond, réserve = stock minimum, sans limite.
+/// VoirToutStock (script 239) : les officines du groupe du titulaire peuvent voir la liste du stock (groupe seulement, faux par défaut).</summary>
 public sealed record AdhesionReseauDto(string Cercle, bool Actif, string Niveau, bool ExclurePsychotropes, bool ExclureSensibles,
-    int? PlafondBoites, int? ReserveBoites, int? RecherchesJour);
+    int? PlafondBoites, int? ReserveBoites, int? RecherchesJour, bool VoirToutStock = false);
 /// <summary>Localisation de la pharmacie pour la recherche par zone (rayon en km, sinon commune, sinon wilaya).</summary>
 public sealed record LocalisationPharmacieDto(string? WilayaCode, string? Commune, string? Adresse, int? CommuneId = null);
 /// <summary>Commune du référentiel (script 180) : daïra vide si elle reste à confirmer après la réforme de 2026.</summary>
@@ -1596,10 +1655,10 @@ public sealed record GardesPosteDto(bool Disponible, string? Indisponible, DateT
 /// <summary>Fiche d'un confrère. Solde : positif = le confrère nous doit ; négatif = nous lui devons.</summary>
 public sealed record ConfrereDto(long Id, string Nom, string? Pharmacien, string? Adresse, string? WilayaCode, string? Wilaya, int? CommuneId,
     string? Commune, string? Telephone, string? Email, bool EquipeTracodex, string? Note, bool Actif, decimal Solde, Guid? OfficineReseau = null,
-    bool OfficineLegere = false, string? RelationEtat = null);
+    bool OfficineLegere = false, string? RelationEtat = null, string? RelationConflit = null, string? NumeroAgrement = null, string? NumeroOrdre = null);
 
 public sealed record ConfrereRequete(string? Nom, string? Pharmacien, string? Adresse, string? WilayaCode, int? CommuneId, string? Telephone,
-    string? Email, bool EquipeTracodex, string? Note);
+    string? Email, bool EquipeTracodex, string? Note, string? NumeroAgrement = null, string? NumeroOrdre = null);
 
 public sealed record ActivationRequete(bool Actif);
 
@@ -1634,7 +1693,7 @@ public sealed record AnnulationReglementEchangeRequete(string? Motif);
 
 public sealed record ReglementEchangeDto(long Id, DateTime Le, long ConfrereId, string Confrere, string Sens, string Mode, decimal Montant,
     string? Reference, string Employe, string? Source = null, decimal PartTiroir = 0, bool CaisseOuverte = false, long? AnnuleId = null,
-    string? MotifAnnulation = null, bool Annule = false, string? NumeroBon = null);
+    string? MotifAnnulation = null, bool Annule = false, string? NumeroBon = null, bool FigeLegere = false);
 
 public sealed record NotificationCommissionRequete(DateOnly Le);
 

@@ -26,11 +26,11 @@ public sealed record LigneReprise(Guid Id, Guid Confrere, string Nature, string 
 /// <summary>Reprise lue au central : statut ok, aucune, faite ou volume.</summary>
 public sealed record RepriseCentrale(string Statut, IReadOnlyList<ConfrereRepris> Confreres, IReadOnlyList<LigneReprise> Historique);
 
-/// <summary>État de la reprise au central.</summary>
-public sealed record EtatRepriseCentral(string Statut, int? Confreres, int? Lignes);
+/// <summary>État de la reprise au central. Geles (script central 129) : mouvements « à confirmer » ou « contestés », hors du solde d'ouverture.</summary>
+public sealed record EtatRepriseCentral(string Statut, int? Confreres, int? Lignes, int? Geles = null);
 
-/// <summary>État local : Etat null tant que la relève ne l'a pas lu ; aucune, disponible ou faite.</summary>
-public sealed record RepriseLocale(string? Etat, int? Confreres, int? Lignes, DateTime? FaiteLe, bool NoteeCentral);
+/// <summary>État local : Etat null tant que la relève ne l'a pas lu ; aucune, disponible ou faite ; Geles : mouvements gelés (script 238).</summary>
+public sealed record RepriseLocale(string? Etat, int? Confreres, int? Lignes, DateTime? FaiteLe, bool NoteeCentral, int? Geles = null);
 
 /// <summary>Ligne de l'historique de la version légère au poste.</summary>
 public sealed record LigneHistoriqueLegere(long Id, long ConfrereId, string Confrere, string Nature, string Sens, DateTime Le, string? Numero, decimal Montant,
@@ -51,8 +51,8 @@ public interface IClientRepriseLegere
 public interface IRepriseLegere
 {
     Task<RepriseLocale> LireAsync(CancellationToken ct = default);
-    /// <summary>État lu au central (aucune ou disponible) ; jamais par-dessus une reprise faite.</summary>
-    Task NoterEtatAsync(string etat, int? confreres, int? lignes, CancellationToken ct = default);
+    /// <summary>État lu au central (aucune ou disponible) et mouvements gelés ; jamais par-dessus une reprise faite.</summary>
+    Task NoterEtatAsync(string etat, int? confreres, int? lignes, CancellationToken ct = default, int? geles = null);
     /// <summary>Fiches, soldes d'ouverture et historique, en une transaction ; rend le nombre de fiches créées. Refus si déjà faite.</summary>
     Task<int> AppliquerAsync(RepriseCentrale reprise, long utilisateurId, JournalDansTransaction journal, CancellationToken ct = default);
     Task NoterCentralAsync(CancellationToken ct = default);
@@ -62,6 +62,8 @@ public interface IRepriseLegere
 public static class RegleRepriseLegere
 {
     public const string Aucune = "aucune", Disponible = "disponible", Faite = "faite";
+    /// <summary>Relation acceptée au central : la fiche reprise est reliée (demandes en ligne, script central 129).</summary>
+    public const string RelationAcceptee = "acceptee";
     public const int LignesMax = 5000, ConfreresMax = 10000;
     public const string Commentaire = "Solde repris de la version légère";
     public static readonly string[] Etats = ["confirme", "annonce", "conteste", "annule"];
@@ -168,8 +170,11 @@ public sealed class ReleverRepriseLegere(IRepriseLegere depot, IClientRepriseLeg
         // « faite » au central sans reprise locale (base remplacée) : rien à reprendre ici, la relève s'arrête
         var nouvel = etat.Statut == RegleRepriseLegere.Disponible ? RegleRepriseLegere.Disponible : RegleRepriseLegere.Aucune;
         if (etat.Statut is not (RegleRepriseLegere.Aucune or RegleRepriseLegere.Disponible or RegleRepriseLegere.Faite)) return 0;
-        if (nouvel == locale.Etat && etat.Confreres == locale.Confreres && etat.Lignes == locale.Lignes) return 0;
-        await depot.NoterEtatAsync(nouvel, etat.Confreres, etat.Lignes, ct);
+        // Revue du 2026-12-13 : une réponse sans nombre de mouvements gelés (« aucune » au central) garde le dernier nombre connu ; il n'est
+        // jamais remis à vide (le dépôt le garde aussi : coalesce)
+        var geles = etat.Geles ?? locale.Geles;
+        if (nouvel == locale.Etat && etat.Confreres == locale.Confreres && etat.Lignes == locale.Lignes && geles == locale.Geles) return 0;
+        await depot.NoterEtatAsync(nouvel, etat.Confreres, etat.Lignes, ct, geles);
         return 1;
     }
 }

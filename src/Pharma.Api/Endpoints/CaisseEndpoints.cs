@@ -16,14 +16,16 @@ internal static class CaisseEndpoints
         // Flux d'événements des postes (2026-11-29) : signaux sans donnée, voir FluxPostes
         caisse.MapFluxPostes();
 
-        // Boîte scannée : lot exact servi, et avertissement si un lot proche de la péremption doit partir avant
+        // Boîte scannée : lot exact servi, et avertissement si un lot proche de la péremption doit partir avant ; Data Matrix lu en partie
+        // seulement (2026-12-14) : alerte non bloquante, rendue même sans lot désigné (204 seulement s'il n'y a ni boîte ni alerte)
         caisse.MapPost("/boite", async (CodeRequete req, ControlerBoiteCaisse controler, ClaimsPrincipal user, CancellationToken ct) =>
             {
-                var b = await controler.ExecuterAsync(req.Code, user.UtilisateurId(), ct);
-                if (b is null) return Results.NoContent();
+                var scan = await controler.LireAsync(req.Code, user.UtilisateurId(), ct);
+                if (scan.Boite is not { } b) return scan.DonneesNonLues ? Results.Ok(new ScanBoiteCaisseDto(null, true)) : Results.NoContent();
                 LotFefoDto Lot(LotCaisse l) => new(l.LotId, l.NumeroLot, l.DatePeremption, l.Quantite, l.Fournisseur, [], b.StockProduit);
-                return Results.Ok(new BoiteCaisseDto(b.ProduitId, b.Produit, b.PrixPublic, b.StockProduit, Lot(b.Lot),
-                    b.LotConseille is null ? null : Lot(b.LotConseille), b.Avertissement, b.Emplacement, b.CouleurAvertissement, b.BoiteId));
+                return Results.Ok(new ScanBoiteCaisseDto(new BoiteCaisseDto(b.ProduitId, b.Produit, b.PrixPublic, b.StockProduit, Lot(b.Lot),
+                    b.LotConseille is null ? null : Lot(b.LotConseille), b.Avertissement, b.Emplacement, b.CouleurAvertissement, b.BoiteId),
+                    scan.DonneesNonLues));
             })
            .ExigerPermission(Permissions.CaisseVendre);
 
@@ -42,9 +44,13 @@ internal static class CaisseEndpoints
                 Results.Ok(new IdentifiantDto(await ouvrir.ExecuterAsync(user.UtilisateurId(), requete.Poste() ?? req.Poste, req.FondCaisse, ct))))
            .ExigerPermission(Permissions.CaisseVendre);
 
-        caisse.MapPost("/calculer", async (CommandeVenteDto req, Encaisser encaisser, ClaimsPrincipal user, CancellationToken ct) =>
+        caisse.MapPost("/calculer", async (CommandeVenteDto req, Encaisser encaisser, Pharma.Application.Offre.OffreCourante offre,
+                Pharma.Application.Offre.JetonsVenteOuverte jetons, HttpRequest requete, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var a = await encaisser.CalculerAsync(VersCommande(req), user.UtilisateurId(), ct);
+                // Q5 : jeton de vente ouverte, jamais émis en lecture seule (le filtre de l'API n'y laisse passer que les paniers déjà ouverts)
+                var jeton = req.CleEncaissement is { } cleVente && !(await offre.LireAsync(ct)).LectureSeule
+                    ? jetons.Emettre(cleVente, requete.Poste(), user.UtilisateurId()) : null;
                 return Results.Ok(new ApercuVenteDto(a.MontantBrut, a.PartOrganisme, a.MontantRemise, a.PartPatient, a.MontantTotal, a.OrdonnanceRequise,
                     a.PrixLignes, a.Shp, a.TotalMedicaments, a.ProduitsBloques, a.SurOrdonnance,
                     a.Situations?.Select(s => new SituationLotDto(s.LotId, s.Situation, s.LotDelaisse, s.PeremptionDelaisse)).ToList(),
@@ -60,7 +66,7 @@ internal static class CaisseEndpoints
                     a.PartsLignes?.Select(p => new PartLigneDto(p.PartOrganisme, p.PartPatient, p.Majoration, p.Majorable20, p.Exclu10,
                         p.AuDessusTarif, p.EcartTarif, p.EcartAuPrixChifa)).ToList(),
                     a.SousRegistreLignes,
-                    a.PrixQarib?.Select(q => new PrixQaribLigneDto(q.Index, q.ProduitId, q.Produit, q.PrixAnnonce, q.PrixCaisse, q.PrixApplique, q.Boites, q.Statut, q.Message)).ToList()));
+                    JetonVente: jeton));
             })
            .ExigerPermission(Permissions.CaisseVendre);
 
@@ -175,10 +181,14 @@ internal static class CaisseEndpoints
 
         // Ticket en PDF (2026-11-15) : montré à l'écran quand l'imprimante de tickets du poste enregistre un fichier
         // Format rouleau : largeur du poste (57, 58, 76, 80 ou 112 mm ; autre valeur : 80 mm)
-        caisse.MapGet("/ventes/{id:long}/ticket.pdf", async (long id, decimal? rendu, int? largeur, ObtenirTicket obtenir, Pharma.Application.Caisse.IDocumentsTicket documents, CancellationToken ct) =>
+        // Carnet (script 253, E12) : un ticket qui porte un nom (« remis à », « pour ») est inscrit à chaque édition, réimpression signalée
+        caisse.MapGet("/ventes/{id:long}/ticket.pdf", async (long id, decimal? rendu, int? largeur, ObtenirTicket obtenir, Pharma.Application.Caisse.IDocumentsTicket documents,
+                Pharma.Application.Commun.TraceDocumentNominatif trace, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var t = await obtenir.ExecuterAsync(id, ct);
-                return Results.File(documents.Ticket(t, rendu, Pharma.Domain.Caisse.FormatTicket.Borner(largeur)), "application/pdf", $"ticket_{t.Numero}.pdf");
+                var pdf = documents.Ticket(t, rendu, Pharma.Domain.Caisse.FormatTicket.Borner(largeur));
+                if (!string.IsNullOrWhiteSpace(t.Client)) await trace.NoterAsync(user.UtilisateurId(), "ticket", "vente", id, pdf.Length, ct);
+                return Results.File(pdf, "application/pdf", $"ticket_{t.Numero}.pdf");
             })
            .ExigerPermission(Permissions.CaisseVendre);
 
@@ -189,18 +199,23 @@ internal static class CaisseEndpoints
                     ? Results.File(contenu, "application/pdf", nom)
                     : Results.NotFound(new ErreurDto("Reçu introuvable."));
             })
-           .ExigerPermission(Permissions.CaisseVendre);
+           .ExigerPermission(Permissions.CaisseVendre)
+           .JournaliserExportNominatif("recu_credit");
 
         // Ticket de caisse : contenu mis en page et imprimé par le poste (imprimante Windows)
-        caisse.MapGet("/ventes/{id:long}/ticket", async (long id, ObtenirTicket obtenir, CancellationToken ct) =>
+        caisse.MapGet("/ventes/{id:long}/ticket", async (long id, ObtenirTicket obtenir, Pharma.Application.Commun.TraceDocumentNominatif trace,
+                ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var t = await obtenir.ExecuterAsync(id, ct);
+                // Carnet (script 253, E12) : ticket nominatif imprimé par le poste, à chaque impression (réimpression signalée)
+                if (!string.IsNullOrWhiteSpace(t.Client)) await trace.NoterAsync(user.UtilisateurId(), "ticket", "vente", id, 0, ct);
                 return Results.Ok(new TicketDto(t.Numero, t.Date, t.Vendeur, t.Poste, t.Statut, t.Organisme, t.TauxTiersPayant,
                     t.Lignes.Select(l => new LigneTicketDto(l.Produit, l.Quantite, l.PrixUnitaire, l.Montant, l.PartOrganisme, l.Shp, l.Medicament,
                         l.Reduction, l.PctReduction, l.DonPartiel, l.TauxTva)).ToList(),
                     t.MontantBrut, t.Remise, t.PartOrganisme, t.PartPatient, t.Mode, t.Pharmacie, t.Adresse, t.Telephone, t.Nif, t.Retours, t.DonPartiel, t.EcartChifa, t.Client, t.MajorationChifa, t.PayeParAvoir, t.Garde,
                     t.FaeChifa, t.MajorationLibelle, t.Vignettes, t.Qr is { } q ? new QrTicketDto(q.Adresse, q.TexteFr, q.TexteAr) : null,
-                    t.ListeChifa?.Select(l => new LigneListeChifaDto(l.ProduitId, l.Produit, l.CodeCnas, l.NomCnas, l.Quantite, l.DureeJours)).ToList()));
+                    t.ListeChifa?.Select(l => new LigneListeChifaDto(l.ProduitId, l.Produit, l.CodeCnas, l.NomCnas, l.Quantite, l.DureeJours)).ToList(),
+                    t.DroitTimbre, t.Langue));
             })
            .ExigerPermission(Permissions.CaisseVendre);
 
@@ -281,7 +296,7 @@ internal static class CaisseEndpoints
                 CancellationToken ct) =>
             {
                 var r = await rechercher.ExecuterAsync(code, jours, patientId, lot, ct);
-                return Results.Ok(new VentesParBoiteDto(r.Exacte, r.Produit, r.Lot, r.Note, r.Ventes.Select(VersDto).ToList()));
+                return Results.Ok(new VentesParBoiteDto(r.Exacte, r.Produit, r.Lot, r.Note, r.Ventes.Select(VersDto).ToList(), r.DonneesNonLues));
             })
            .ExigerPermission(Permissions.CaisseVendre);
 

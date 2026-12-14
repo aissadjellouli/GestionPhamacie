@@ -85,9 +85,8 @@
                     <ul class="qarib-stat-liste">
                         <li><button type="button" class="qarib-stat-lien" @onclick='() => OuvrirAsync(new FiltreDetail("annulees", "Réservations annulées"))'>Annulées</button><strong>@s.ReservationsNonHonorees.Annulees</strong></li>
                         <li><button type="button" class="qarib-stat-lien" @onclick='() => OuvrirAsync(new FiltreDetail("echues", "Réservations échues"))'>Échues</button><strong>@s.ReservationsNonHonorees.Echues</strong></li>
-                        <li><span>Montant annoncé non vendu</span><strong>@Libelles.Dinars(s.ReservationsNonHonorees.MontantAnnonceNonVendu)</strong></li>
                     </ul>
-                    <p class="detail">Indicatif : la boîte reste en stock, pas une perte.</p>
+                    <p class="detail">Mise de côté sans prix ni engagement : la boîte reste en stock, pas une perte.</p>
                 </section>
 
                 <section class="panneau qarib-stat-bloc" aria-labelledby="qs-rej">

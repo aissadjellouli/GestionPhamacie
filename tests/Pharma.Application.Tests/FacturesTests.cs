@@ -122,18 +122,21 @@ public class FacturesTests
         await Assert.ThrowsAsync<DroitRefuseException>(() => Cas(f).RejeterAsync(101, "Quantité erronée", 5));
         await titulaire.RejeterAsync(101, "Quantité erronée", 5);
 
-        // Rejetée et soldée : correction et remplacement par le titulaire seulement
+        // Rejetée et soldée : remplacement par le titulaire seulement ; la correction sous le même numéro n'existe plus (2026-12-13)
         f.Detail = Soldee("rejetee");
         await Assert.ThrowsAsync<DroitRefuseException>(() => Cas(f).RemplacerAsync(101, Demande("organisme", organisme: 1, ventes: 1), 5));
-        await Assert.ThrowsAsync<DroitRefuseException>(() => Cas(f).CorrigerAsync(101, Demande("organisme", organisme: 1, ventes: 1), "Quantité", 5));
+        var refus = await Assert.ThrowsAsync<RegleMetierException>(() => titulaire.CorrigerAsync(101, Demande("organisme", organisme: 1, ventes: 1), "Quantité", 5));
+        Assert.Equal(Facturation.MessageCorrectionInterdite, refus.Message);
         await titulaire.RemplacerAsync(101, Demande("organisme", organisme: 1, ventes: 1), 5);
         Assert.Equal(101L, f.Remplacee);
 
-        // Pas encore payée : l'employé rejette et corrige comme avant
+        // Pas encore payée : l'employé rejette et remplace ; la correction est refusée sans rien écrire
         f.Detail = Detail("emise");
         await Cas(f).RejeterAsync(101, "Taux erroné", 5);
         f.Detail = Detail("rejetee");
-        await Cas(f).CorrigerAsync(101, Demande("organisme", organisme: 1, ventes: 1), "Taux", 5);
+        var emises = f.Emises.Count;
+        await Assert.ThrowsAsync<RegleMetierException>(() => Cas(f).CorrigerAsync(101, Demande("organisme", organisme: 1, ventes: 1), "Taux", 5));
+        Assert.Equal(emises, f.Emises.Count);
     }
 
     [Fact]

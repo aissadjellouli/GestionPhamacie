@@ -9,7 +9,8 @@ using Pharma.Domain.Securite;
 namespace Pharma.Application.Patients.Qarib;
 
 // ---- Tracodex Qarib, étape « Ordonnance et réservation » (lot E3) : retrait d'une réservation par son code, à la caisse ----
-// Le vendeur scanne le QR de retrait (le code de 8 caractères, rien d'autre) ou le tape. Le central rend les produits mis de côté et leurs prix annoncés ;
+// Le vendeur scanne le QR de retrait (le code de 8 caractères, rien d'autre) ou le tape. Le central rend les produits mis de côté, SANS prix (2026-12-13 :
+// Qarib ne donne jamais de prix ; le prix est celui de la caisse, la délivrance est décidée au comptoir) ;
 // le poste remplit le panier, et l'encaissement suit les règles et contrôles habituels de la caisse (rien n'est contourné). Après l'encaissement, le central est
 // prévenu (idempotent sur la référence de la vente) ; s'il ne répond pas, la file de rattrapage locale (patient_retrait_local) renvoie plus tard : la vente
 // n'est jamais bloquée. LE CODE N'EST NI JOURNALISÉ NI GARDÉ : il ne vit que le temps de l'appel.
@@ -46,8 +47,8 @@ public static partial class RegleRetraitQarib
     public static bool StatutFinal(string statut) => statut is "ok" or "deja" or "inconnu" or "expiree" or "annulee" or "format";
 }
 
-/// <summary>Ligne mise de côté, avec le nom du produit lu dans le catalogue de l'officine. Prix : prix annoncé au patient (par boîte).</summary>
-public sealed record LigneRetraitOuverte(int Ligne, long ProduitId, string Nom, int Quantite, decimal Prix);
+/// <summary>Ligne mise de côté, avec le nom du produit lu dans le catalogue de l'officine. Aucun prix (2026-12-13).</summary>
+public sealed record LigneRetraitOuverte(int Ligne, long ProduitId, string Nom, int Quantite);
 
 /// <summary>Réservation ouverte par son code : Prenom du patient (jamais de nom ni de téléphone), fin de validité, lignes dans l'ordre.</summary>
 public sealed record RetraitOuvert(string ReservationId, string? Prenom, DateTime ExpireLeUtc, IReadOnlyList<LigneRetraitOuverte> Lignes);
@@ -58,50 +59,6 @@ public sealed record ResultatOuvertureRetrait(string Statut, string? Message, Re
     public const string Ok = "ok", Inactif = "inactif", Format = "format", Inconnu = "inconnu", AutreOfficine = "autre_officine", DejaRetiree = "deja_retiree",
         Expiree = "expiree", Annulee = "annulee", Limite = "limite", Psychotrope = "psychotrope", ProduitInconnu = "produit_inconnu",
         CentralIndisponible = "central_indisponible";
-}
-
-/// <summary>
-/// Prix annoncés d'une réservation ouverte à la caisse, retenus PAR LE SERVEUR au moment de l'ouverture (réponse du central) : à l'encaissement, le prix annoncé est relu ici,
-/// jamais pris du poste. Par produit : prix annoncé (par boîte) et nombre de boîtes réservées. Mémoire seulement (ni le code ni le prénom : prix et quantités) ; une
-/// réservation inconnue (serveur relancé, délai dépassé) n'a pas de prix annoncé : la caisse applique son prix et le dit.
-/// </summary>
-public interface IPrixRetraitsQarib
-{
-    void Retenir(string reservationId, IReadOnlyList<LigneRetraitOuverte> lignes, DateTime expireLeUtc);
-    IReadOnlyDictionary<long, (decimal Prix, int Quantite)>? Lire(string reservationId);
-}
-
-/// <summary>Registre en mémoire (singleton). Entrée gardée jusqu'à 24 h après la fin de validité de la réservation (nouvel envoi du même panier), au plus 500 entrées.</summary>
-public sealed class PrixRetraitsQaribEnMemoire(IHorloge horloge) : IPrixRetraitsQarib
-{
-    private const int Maximum = 500;
-    private readonly object _verrou = new();
-    private readonly Dictionary<string, (DateTime Fin, Dictionary<long, (decimal, int)> Prix)> _entrees = [];
-
-    public void Retenir(string reservationId, IReadOnlyList<LigneRetraitOuverte> lignes, DateTime expireLeUtc)
-    {
-        // Plusieurs lignes du même produit : le prix annoncé le plus élevé (jamais plus que ce qui a été annoncé sur chaque ligne), quantités additionnées
-        var prix = new Dictionary<long, (decimal, int)>();
-        foreach (var l in lignes)
-            prix[l.ProduitId] = prix.TryGetValue(l.ProduitId, out var d) ? (Math.Max(d.Item1, l.Prix), d.Item2 + l.Quantite) : (l.Prix, l.Quantite);
-        lock (_verrou)
-        {
-            var maintenant = horloge.MaintenantUtc;
-            foreach (var cle in _entrees.Where(e => e.Value.Fin < maintenant).Select(e => e.Key).ToList()) _entrees.Remove(cle);
-            if (_entrees.Count >= Maximum && !_entrees.ContainsKey(reservationId))
-                _entrees.Remove(_entrees.OrderBy(e => e.Value.Fin).First().Key);
-            _entrees[reservationId] = (expireLeUtc.AddHours(24), prix);
-        }
-    }
-
-    public IReadOnlyDictionary<long, (decimal Prix, int Quantite)>? Lire(string reservationId)
-    {
-        lock (_verrou)
-        {
-            if (!_entrees.TryGetValue(reservationId, out var e) || e.Fin < horloge.MaintenantUtc) return null;
-            return e.Prix.ToDictionary(x => x.Key, x => (x.Value.Item1, x.Value.Item2));
-        }
-    }
 }
 
 /// <summary>Retrait encaissé dont le central n'a pas encore été prévenu (file de rattrapage, table patient_retrait_local).</summary>
@@ -124,7 +81,7 @@ public interface IRetraitsQaribDepot
 /// réservation) et tous les produits connus du catalogue. Rien n'est écrit : la réservation n'est consommée qu'après l'encaissement.
 /// </summary>
 public sealed class OuvrirRetraitQarib(IQaribDepot depot, IClasseProduitsQarib classes, IEnvoiSyncDepot sync, ICertificatSync certificat, IClientQaribCentral client,
-    IPermissionService droits, IHorloge horloge, IJournal journal, IPrixRetraitsQarib? prix = null)
+    IPermissionService droits, IHorloge horloge, IJournal journal)
 {
     public const string Action = "patient_retrait_ouvert";
 
@@ -173,9 +130,7 @@ public sealed class OuvrirRetraitQarib(IQaribDepot depot, IClasseProduitsQarib c
         if (r.Lignes.Any(l => !noms.ContainsKey(l.ProduitId))) return new(ResultatOuvertureRetrait.ProduitInconnu, MessageProduitInconnu, null);
 
         var retrait = new RetraitOuvert(r.ReservationId!, RegleQarib.TexteAffichable(r.Prenom, 60), expire,
-            r.Lignes.OrderBy(l => l.Ligne).Select(l => new LigneRetraitOuverte(l.Ligne, l.ProduitId, noms[l.ProduitId], l.Quantite, l.Prix)).ToList());
-        // Prix annoncés retenus par le serveur : l'encaissement les relit ici (jamais du poste)
-        prix?.Retenir(retrait.ReservationId, retrait.Lignes, expire);
+            r.Lignes.OrderBy(l => l.Ligne).Select(l => new LigneRetraitOuverte(l.Ligne, l.ProduitId, noms[l.ProduitId], l.Quantite)).ToList());
         // Journal : réservation et nombre de lignes seulement (ni code, ni prénom, ni produit)
         await journal.EcrireAsync(utilisateurId, Action, "patient_retrait_local", null,
             new Dictionary<string, object?> { ["reservation"] = retrait.ReservationId, ["lignes"] = retrait.Lignes.Count, ["role"] = r.Role }, Permissions.PatientsRetirer, ct);

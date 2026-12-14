@@ -68,10 +68,13 @@ public class RegistreWilayaDureeTests
     public async Task Controle_renvoie_l_avis_wilaya_sans_alerte()
     {
         var depot = new DepotHistorique(Faits(null));
-        var r = await new ControlerDelivrancePsychotrope(depot, new DroitsFactices(Pharma.Domain.Securite.Permissions.PsychotropesDelivrer))
+        var r = await new ControlerDelivrancePsychotrope(depot, new DroitsFactices(Pharma.Domain.Securite.Permissions.PsychotropesDelivrer), horloge: new HorlogeFixe(Jour))
             .ExecuterAsync(4, Delivrance());
         Assert.Empty(r.Alertes);
-        Assert.Single(r.Avis!);
+        // Avis de la wilaya, et depuis le script 250 rappel du mois de présentation (décret 19-379, art. 27)
+        Assert.Equal(2, r.Avis!.Count);
+        Assert.Contains(r.Avis, a => a.Contains("wilaya", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(r.Avis, a => a.Contains("art. 27", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

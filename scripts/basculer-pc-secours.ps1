@@ -39,7 +39,8 @@ param(
     [string]$Script111b  = "",                      # 04_111b_roles_integrite.sql (database\init\officine de la livraison) ; vide : cherché près de l'API puis dans le dépôt
     [string]$Script163b  = "",                      # 05_163b_droit_identifiant_base.sql (database\init\officine de la livraison) ; vide : cherché près de l'API puis dans le dépôt
     [string]$Script166b  = "",                      # 06_166b_droit_promotion_base.sql (database\init\officine de la livraison) ; vide : cherché près de l'API puis dans le dépôt
-    [switch]$SeparerRoles,                          # impose la séparation des rôles même si le rôle pharma_proprietaire n'existe pas encore sur ce PC
+    [string]$Script245b  = "",                      # 07_245b_connexions_visibles_sonde.sql (database\init\officine de la livraison) ; vide : cherché près de l'API puis dans le dépôt
+    [switch]$SeparerRoles,                         # impose la séparation des rôles même si le rôle pharma_proprietaire n'existe pas encore sur ce PC
     [switch]$Essai
 )
 

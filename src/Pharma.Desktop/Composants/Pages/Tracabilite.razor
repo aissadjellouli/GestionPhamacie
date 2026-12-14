@@ -1,5 +1,6 @@
 @page "/tracabilite"
 @inject ApiClient Api
+@inject DemandesExport Export
 @inject SessionPoste Session
 
 <div class="page page-serree avec-menu">
@@ -319,11 +320,18 @@
             (parcours, erreur) = await Api.ParcoursBoiteAsync(code);   // affiche « Lot bloqué » et l'étape de blocage
     }
 
-    private void Exporter()
+    // Export fabriqué par le poste (liste de patients) : mot de passe ressaisi, export déclaré au serveur (jeton consommé, journal) AVANT l'écriture du fichier
+    private Task Exporter()
     {
-        if (rappel is null) return;
-        try { fichierExporte = ExportRappel.Enregistrer(rappel); }
-        catch (Exception ex) { erreurRappel = $"Export impossible : {ex.Message}"; }
+        if (rappel is not { } r) return Task.CompletedTask;
+        return Export.DemanderFichierPoste(FamillesExport.RappelLot, "Exporter la liste à contacter", async jeton =>
+        {
+            var refus = await Api.DeclarerExportAsync(jeton, FamillesExport.RappelLot, r.Ventes.Count, $"lot {r.NumeroLot}");
+            if (refus is not null) return refus;
+            try { fichierExporte = ExportRappel.Enregistrer(r); }
+            catch (Exception ex) { erreurRappel = $"Export impossible : {ex.Message}"; }
+            return null;
+        });
     }
 
     private void NouveauRappel()

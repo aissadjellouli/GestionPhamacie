@@ -35,8 +35,8 @@ public sealed record JugerQaribRequete(string Decision, string? Motif, long Empl
 
 public sealed record JugerQaribCentralDto(string Statut, string? EtatDossier, bool? Compte);
 
-/// <summary>Ligne désignée par le pharmacien (produit de son catalogue) ; ProduitId absent : ligne à voir au comptoir.</summary>
-public sealed record LigneQaribCentralRequete(string Libelle, int Quantite, long? ProduitId, bool Disponible, decimal? Prix);
+/// <summary>Ligne désignée par le pharmacien (produit de son catalogue) ; ProduitId absent : ligne à voir au comptoir. Jamais de prix (2026-12-13).</summary>
+public sealed record LigneQaribCentralRequete(string Libelle, int Quantite, long? ProduitId, bool Disponible);
 
 /// <summary>POST /api/v1/patients/dossiers/{id}/lignes : 1 à 30 lignes.</summary>
 public sealed record DesignerLignesQaribRequete(List<LigneQaribCentralRequete> Lignes, long Employe);
@@ -73,8 +73,8 @@ public sealed record ComplementQaribCentralDto(long ComplementId, Guid DossierId
 
 public sealed record ComplementsQaribCentralDto(List<ComplementQaribCentralDto> Complements);
 
-/// <summary>Ligne mise de côté par l'officine du complément : numéro de la ligne demandée, produit de son catalogue, prix.</summary>
-public sealed record LigneReponseQaribRequete(int Ligne, long ProduitId, decimal Prix);
+/// <summary>Ligne mise de côté par l'officine du complément : numéro de la ligne demandée, produit de son catalogue. Jamais de prix (2026-12-13).</summary>
+public sealed record LigneReponseQaribRequete(int Ligne, long ProduitId);
 
 /// <summary>POST /api/v1/patients/complements/{id}/repondre : confirmation (lignes) ou refus (motif : rupture, ferme, autre).</summary>
 public sealed record RepondreComplementQaribRequete(bool Confirme, string? Motif, List<LigneReponseQaribRequete>? Lignes, long Employe);
@@ -84,7 +84,8 @@ public sealed record RepondreComplementQaribCentralDto(string Statut, string? Et
 /// <summary>POST /api/v1/patients/retrait/ouvrir : code saisi ou scanné ; codes faux comptés par officine.</summary>
 public sealed record RetraitOuvrirQaribRequete(string Code);
 
-public sealed record LigneRetraitQaribCentralDto(int Ligne, long ProduitId, int Quantite, decimal Prix);
+/// <summary>Ligne mise de côté lue au central : produit, quantité. Aucun prix (2026-12-13).</summary>
+public sealed record LigneRetraitQaribCentralDto(int Ligne, long ProduitId, int Quantite);
 
 public sealed record RetraitOuvrirQaribCentralDto(string Statut, Guid? ReservationId, string? Role, string? Prenom, DateTimeOffset? ExpireLe, List<LigneRetraitQaribCentralDto> Lignes);
 
@@ -99,7 +100,7 @@ public sealed record ActivationLueQaribCentralDto(string Statut, string? Prenom,
 
 // ---- Ticket de préparation et annulation sans encaissement (script central 096, 2026-12-05) ----
 
-/// <summary>Réservation active de l'officine pour un dossier : fin du code (4 caractères), limite de retrait, lignes mises de côté avec leur prix annoncé.</summary>
+/// <summary>Réservation active de l'officine pour un dossier : fin du code (4 caractères), limite de retrait, lignes mises de côté (sans prix : Qarib ne donne jamais de prix, script central 137).</summary>
 public sealed record ReservationQaribCentralDto(Guid ReservationId, Guid DossierId, string Role, string? Prenom, string? CodeFin, DateTimeOffset ExpireLe, List<LigneRetraitQaribCentralDto> Lignes);
 
 /// <summary>GET /api/v1/patients/dossiers/{id}/reservations (un dossier) ou GET /api/v1/patients/reservations (toutes, 200 au plus) : Statut « ok » (réservations actives) ou « aucune ».</summary>

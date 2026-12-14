@@ -481,6 +481,12 @@ public interface IAlertesTitulaire
     /// </summary>
     /// <returns>Nombre de messages mis en file (0 : aucun destinataire, ou mise en file impossible).</returns>
     Task<int> ReseauQuitteAsync(string objet, string detail, CancellationToken ct = default) => Task.FromResult(0);
+    /// <summary>
+    /// Connexion à la base qui ne vient pas de l'API (lot « export », 2026-12-13) : alerte de sécurité URGENTE, toujours faite quels que soient les packs,
+    /// par e-mail et par SMS (si un modem est réglé) ; sujet « contrôle interne » (aucun nouveau sujet). Comptes et applications seulement, aucune donnée de patient.
+    /// </summary>
+    /// <returns>Nombre de messages mis en file (0 : aucun destinataire, ou mise en file impossible).</returns>
+    Task<int> ConnexionBaseExterneAsync(string detail, string sms, CancellationToken ct = default) => Task.FromResult(0);
 }
 
 /// <summary>
@@ -608,6 +614,14 @@ public sealed class AlertesTitulaire(INotificationsDepot depot, INotificationSer
     public Task<int> ReseauQuitteAsync(string objet, string detail, CancellationToken ct = default) =>
         ProtegerAsync(TypeNotification.Synchronisation, objet, () =>
             notifications.MettreEnFileAsync(new ContenuNotification(TypeNotification.Synchronisation, objet, detail, null, null), ct));
+
+    // Connexion hors API à la base : alerte de sécurité urgente (e-mail et SMS), sujet du contrôle interne, jamais conditionnée par l'offre
+    public Task<int> ConnexionBaseExterneAsync(string detail, string sms, CancellationToken ct = default)
+    {
+        const string objet = "URGENT : connexion à la base de données hors du logiciel";
+        return ProtegerAsync(TypeNotification.Surveillance, objet, () =>
+            notifications.MettreEnFileAsync(new ContenuNotification(TypeNotification.Surveillance, objet, detail, null, sms), ct));
+    }
 
     // Sujet dédié « commandes_gardes » (script 193, décision du titulaire du 2026-11-29) ; e-mail seulement, pas de SMS
     public Task<int> GardeAsync(string objet, string detail, CancellationToken ct = default) =>

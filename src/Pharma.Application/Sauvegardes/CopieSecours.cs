@@ -5,7 +5,8 @@ using Pharma.Domain.Commun;
 namespace Pharma.Application.Sauvegardes;
 
 // ---- PC de secours : seconde copie de la dernière sauvegarde, vérifiée, et test de restauration (2026-11-16) ----------
-// Les copies restent dans l'officine (autre disque, clé USB, partage réseau du PC de secours) et ne sont pas chiffrées.
+// Les copies restent dans l'officine (autre disque, clé USB, partage réseau du PC de secours) ; chiffrées dès que la clé de restauration
+// existe (script 251) : la copie est celle du fichier chiffré.
 
 /// <summary>
 /// Dossier : second emplacement de la copie (null : pas de copie de secours). AlerteHeures : le titulaire est prévenu quand la dernière
@@ -176,6 +177,9 @@ public sealed class TesterRestaurationCopie(ICopieSecoursDepot depot, IFichiersC
         ResultatTestRestauration resultat;
         try
         {
+            // Copie chiffrée (script 251) : l'essai demande la clé de restauration du titulaire (rubrique « Chiffrement et essais »)
+            if (ChiffrementSauvegarde.EstChiffre(fichier))
+                throw new RegleMetierException("Copie chiffrée : faites l’essai dans Sauvegardes › Chiffrement et essais (fichier de clé et mot de passe ou code de secours).");
             var notee = fichiers.EmpreinteNotee(fichier);
             if (notee is not null && !string.Equals(notee, fichiers.Sha256(fichier), StringComparison.OrdinalIgnoreCase))
                 throw new RegleMetierException("La copie est abîmée : son empreinte SHA-256 ne correspond plus à celle notée lors de la copie.");

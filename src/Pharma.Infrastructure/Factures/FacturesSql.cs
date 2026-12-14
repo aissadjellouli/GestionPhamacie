@@ -119,7 +119,11 @@ public sealed class FacturesSql(NpgsqlDataSource db) : IFactures
         await using var tx = await cx.BeginTransactionAsync(ct);
         var synchrone = await Pharma.Infrastructure.SecondServeur.ReplicationSynchrone.ActiverAsync(cx, tx, ct);
         await VerrouillerEtControler(cx, tx, f, remplaceId, ct);
-        if (remplaceId is { } aRemplacer) await RefuserRemplacementPayeeAsync(cx, tx, aRemplacer, ct);
+        // Remplacement : règlements et avoirs de l'ancienne gardés, reportés sur la nouvelle en « déjà payé » (refus si elle est plus petite)
+        var report = remplaceId is { } aRemplacer ? await ReportRemplacementAsync(cx, tx, aRemplacer, ct) : 0m;
+        if (report > 0 && f.Totaux.Ttc < f.DejaPaye + report) throw new RegleMetierException(MessageRemplacementInferieur, "montant_ttc");
+        if (report > 0)
+            f = f with { DejaPaye = f.DejaPaye + report, Commentaire = Pharma.Domain.Factures.RegleFacture.CommentaireReport(f.Commentaire, report) };
         if (f.Type == "avoir" && f.FactureOrigineId is { } factureAvoir)
             await ControlerAvoirSousVerrouAsync(cx, tx, factureAvoir, f.Totaux.Ttc, f.Motif, ct);
 
@@ -181,31 +185,41 @@ public sealed class FacturesSql(NpgsqlDataSource db) : IFactures
                 if (await cmd.ExecuteNonQueryAsync(ct) == 0) throw new RegleMetierException("La facture à remplacer n’est plus « rejetée » : rechargez-la.");
             }
         }
+        // Droit de timbre (script 247) : facture payée en espèces, seulement si le réglage est activé ; noté au journal chaîné
+        if (f.Type == "facture")
+        {
+            await using var timbre = new NpgsqlCommand("SELECT droit_timbre_facture($1)", cx, tx);
+            timbre.Parameters.AddWithValue(id);
+            await timbre.ExecuteScalarAsync(ct);
+        }
         await Pharma.Infrastructure.SecondServeur.ReplicationSynchrone.ValiderAsync(db, cx, tx, synchrone, ct);
         return (id, numero);
     }
 
     /// <summary>
-    /// Facture rejetée déjà payée en partie, ou diminuée par un avoir (revue) : la remplacer sortirait cet argent du suivi et relancerait
-    /// l'organisme pour le total. Refus sous le verrou de la facture, avant toute écriture : il faut la corriger.
+    /// Remplacement d'une facture rejetée (décision du 2026-12-13, chemin prudent) : ses règlements et avoirs lui restent attachés, rien
+    /// n'est réécrit ; leur montant hors part dette (même calcul que le reste à payer de v_facture_client) est reporté sur la nouvelle
+    /// facture, en « déjà payé ». Verrou de l'ancienne dans une requête, sommes relues dans la suivante (un règlement validé pendant
+    /// l'attente du verrou est vu).
     /// </summary>
-    private static async Task RefuserRemplacementPayeeAsync(NpgsqlConnection cx, NpgsqlTransaction tx, long ancienne, CancellationToken ct)
+    private static async Task<decimal> ReportRemplacementAsync(NpgsqlConnection cx, NpgsqlTransaction tx, long ancienne, CancellationToken ct)
     {
         await using (var verrou = new NpgsqlCommand("SELECT 1 FROM facture_client WHERE id = $1 FOR UPDATE", cx, tx))
         {
             verrou.Parameters.AddWithValue(ancienne);
-            await verrou.ExecuteScalarAsync(ct);
+            if (await verrou.ExecuteScalarAsync(ct) is null) throw new RegleMetierException("Facture à remplacer introuvable.");
         }
-        await using var regle = new NpgsqlCommand("""
-            SELECT EXISTS (SELECT 1 FROM reglement_facture_client r WHERE r.facture_id = $1)
-                OR EXISTS (SELECT 1 FROM facture_client a WHERE a.facture_origine_id = $1 AND a.type = 'avoir')
+        await using var somme = new NpgsqlCommand("""
+            SELECT COALESCE((SELECT sum(r.montant - r.part_credit) FROM reglement_facture_client r WHERE r.facture_id = $1), 0)
+                 + COALESCE((SELECT sum(a.montant_ttc - a.part_credit) FROM facture_client a WHERE a.facture_origine_id = $1 AND a.type = 'avoir'), 0)
             """, cx, tx);
-        regle.Parameters.AddWithValue(ancienne);
-        if ((bool)(await regle.ExecuteScalarAsync(ct))!) throw new RegleMetierException(MessageRemplacementPayee);
+        somme.Parameters.AddWithValue(ancienne);
+        return (decimal)(await somme.ExecuteScalarAsync(ct))!;
     }
 
-    public const string MessageRemplacementPayee =
-        "Cette facture rejetée a déjà des règlements ou un avoir : elle ne peut pas être remplacée par une nouvelle facture. Corrigez-la (la correction garde règlements et avoirs).";
+    /// <summary>Nouvelle facture plus petite que ce qui est déjà payé (comptoir, règlements et avoirs reportés de la facture remplacée).</summary>
+    public const string MessageRemplacementInferieur =
+        "La nouvelle facture est d’un montant inférieur à ce qui est déjà payé (au comptoir, et par les règlements et avoirs de la facture remplacée, qui lui restent attachés).";
 
     /// <summary>
     /// Avoir : facture d'origine verrouillée (FOR UPDATE) et contrôle refait dans la transaction (2026-11-15) : deux avoirs émis
@@ -502,13 +516,15 @@ public sealed class FacturesSql(NpgsqlDataSource db) : IFactures
         await using (var cmd = db.CreateCommand("""
             SELECT (SELECT COALESCE(sum(c.regle), 0) FROM v_vente_credit c
                     WHERE c.vente_id IN (SELECT fl.vente_id FROM facture_client_ligne fl WHERE fl.facture_id = $1 AND fl.part = 'patient' AND fl.vente_id IS NOT NULL)),
-                   (SELECT COALESCE(sum(a.part_credit), 0) FROM facture_client a WHERE a.facture_origine_id = $1 AND a.type = 'avoir')
+                   (SELECT COALESCE(sum(a.part_credit), 0) FROM facture_client a WHERE a.facture_origine_id = $1 AND a.type = 'avoir'),
+                   -- Droit de timbre de la facture payée en espèces (script 247) : 0 si le réglage était désactivé (aucune ligne)
+                   (SELECT COALESCE(sum(dt.droit_timbre), 0) FROM journal_droit_timbre dt WHERE dt.nature = 'facture' AND dt.facture_id = $1)
             """))
         {
             cmd.Parameters.AddWithValue(id);
             await using var r = await cmd.ExecuteReaderAsync(ct);
             await r.ReadAsync(ct);
-            detail = detail with { RegleParDette = RegleFacture.RegleParDetteAffiche(r.GetDecimal(0), r.GetDecimal(1)) };
+            detail = detail with { RegleParDette = RegleFacture.RegleParDetteAffiche(r.GetDecimal(0), r.GetDecimal(1)), DroitTimbre = r.GetDecimal(2) };
         }
 
         var versions = new List<int>();
@@ -575,76 +591,13 @@ public sealed class FacturesSql(NpgsqlDataSource db) : IFactures
         if (await cmd.ExecuteNonQueryAsync(ct) == 0) throw new RegleMetierException("La facture n’est plus « rejetée » : rechargez-la.");
     }
 
-    public async Task CorrigerAsync(long id, FactureAEcrire f, string? motif, CancellationToken ct = default)
-    {
-        await using var cx = await db.OpenConnectionAsync(ct);
-        await using var tx = await cx.BeginTransactionAsync(ct);
-        var synchrone = await Pharma.Infrastructure.SecondServeur.ReplicationSynchrone.ActiverAsync(cx, tx, ct);
-        await VerrouillerEtControler(cx, tx, f, id, ct);
-
-        // Verrou de la facture (même verrou que l'encaissement et l'avoir) dans une requête à part : en lecture validée, une requête
-        // garde l'instantané pris avant d'attendre le verrou ; la relecture des montants doit donc être une requête suivante
-        await using (var verrou = new NpgsqlCommand("SELECT 1 FROM facture_client WHERE id = $1 FOR UPDATE", cx, tx))
-        {
-            verrou.Parameters.AddWithValue(id);
-            if (await verrou.ExecuteScalarAsync(ct) is null) throw new RegleMetierException("Facture introuvable.");
-        }
-        // Avoirs et règlements déjà imputés, relus après le verrou : un règlement validé pendant l'attente est bien vu
-        await using (var cmd = new NpgsqlCommand("""
-            SELECT (SELECT COALESCE(sum(a.montant_ttc), 0) FROM facture_client a WHERE a.facture_origine_id = f.id AND a.type = 'avoir'),
-                   (SELECT COALESCE(sum(r.montant), 0) FROM reglement_facture_client r WHERE r.facture_id = f.id), f.numero
-            FROM facture_client f WHERE f.id = $1
-            """, cx, tx))
-        {
-            cmd.Parameters.AddWithValue(id);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
-            if (!await r.ReadAsync(ct)) throw new RegleMetierException("Facture introuvable.");
-            RegleFacture.VerifierAnneeCorrection(r.GetString(2), f.Date);   // sous le verrou de la facture
-            RegleFacture.VerifierCorrection(f.Totaux.Ttc, r.GetDecimal(0), r.GetDecimal(1));
-        }
-
-        // La version en vigueur part dans l'historique, avec le motif du rejet
-        await using (var cmd = new NpgsqlCommand("""
-            INSERT INTO facture_client_version (facture_id, version, contenu, motif, utilisateur_id)
-            SELECT f.id, f.version,
-                   jsonb_build_object('date_facture', f.date_facture, 'date_echeance', f.date_echeance, 'montant_ht', f.montant_ht, 'montant_tva', f.montant_tva, 'montant_ttc', f.montant_ttc,
-                                      'deja_paye', f.deja_paye, 'commentaire', f.commentaire, 'motif_rejet', f.motif_rejet,
-                                      'lignes', COALESCE((SELECT jsonb_agg(to_jsonb(l) ORDER BY l.ordre) FROM facture_client_ligne l WHERE l.facture_id = f.id), '[]'::jsonb)),
-                   COALESCE($2, f.motif_rejet), $3
-            FROM facture_client f WHERE f.id = $1 AND f.statut = 'rejetee'
-            """, cx, tx))
-        {
-            cmd.Parameters.AddWithValue(id);
-            cmd.Parameters.Add(Texte(motif));
-            cmd.Parameters.AddWithValue(f.UtilisateurId);
-            if (await cmd.ExecuteNonQueryAsync(ct) == 0) throw new RegleMetierException("La facture n’est plus « rejetée » : rechargez-la.");
-        }
-        await using (var cmd = new NpgsqlCommand("DELETE FROM facture_client_ligne WHERE facture_id = $1", cx, tx))
-        {
-            cmd.Parameters.AddWithValue(id);
-            await cmd.ExecuteNonQueryAsync(ct);
-        }
-        await EcrireLignes(cx, tx, id, f.Lignes, ct);
-        await using (var cmd = new NpgsqlCommand("""
-            UPDATE facture_client SET date_facture = $2, periode_du = $3, periode_au = $4, montant_ht = $5, montant_tva = $6, montant_ttc = $7,
-                   deja_paye = $8, commentaire = $9, date_echeance = $10, version = version + 1, statut = 'emise', motif_rejet = NULL
-            WHERE id = $1
-            """, cx, tx))
-        {
-            cmd.Parameters.AddWithValue(id);
-            cmd.Parameters.AddWithValue(f.Date);
-            cmd.Parameters.Add(Date(f.Du));
-            cmd.Parameters.Add(Date(f.Au));
-            cmd.Parameters.AddWithValue(f.Totaux.Ht);
-            cmd.Parameters.AddWithValue(f.Totaux.Tva);
-            cmd.Parameters.AddWithValue(f.Totaux.Ttc);
-            cmd.Parameters.AddWithValue(f.DejaPaye);
-            cmd.Parameters.Add(Texte(f.Commentaire));
-            cmd.Parameters.Add(Date(f.Echeance));
-            await cmd.ExecuteNonQueryAsync(ct);
-        }
-        await Pharma.Infrastructure.SecondServeur.ReplicationSynchrone.ValiderAsync(db, cx, tx, synchrone, ct);
-    }
+    /// <summary>
+    /// Correction sous le même numéro (version + 1) : refusée depuis le 2026-12-13 (décret 05-468 art. 10 ; la base refuse aussi toute
+    /// nouvelle version, script 246). Une facture rejetée se remplace (EmettreAsync avec remplaceId) ; les versions déjà enregistrées
+    /// restent lisibles (DetailAsync avec version).
+    /// </summary>
+    public Task CorrigerAsync(long id, FactureAEcrire f, string? motif, CancellationToken ct = default) =>
+        throw new RegleMetierException(Pharma.Application.Factures.Facturation.MessageCorrectionInterdite);
 
     public async Task HorsSuiviAsync(long id, bool horsSuivi, string? motif, CancellationToken ct = default)
     {

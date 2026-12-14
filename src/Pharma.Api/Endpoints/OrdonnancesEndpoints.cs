@@ -23,13 +23,15 @@ internal static class OrdonnancesEndpoints
            .ExigerPermission(Permissions.CaisseVendre).ExigerPack(PacksOffre.Comptoir);
 
         // Image de l'ordonnance (corps brut JPEG ou PNG), conservée sur le serveur et liée ensuite à la vente
-        api.MapPost("/ordonnances/scans", async (HttpRequest requete, EnregistrerScanOrdonnance enregistrer, CancellationToken ct) =>
+        // Carnet des opérations (script 253, E11) : chaque scan est inscrit au journal (« ordonnance_scannee », sans patient ni contenu)
+        api.MapPost("/ordonnances/scans", async (HttpRequest requete, EnregistrerScanOrdonnance enregistrer, System.Security.Claims.ClaimsPrincipal user,
+                CancellationToken ct) =>
             {
                 if (requete.ContentLength > EnregistrerScanOrdonnance.TailleMax)
                     throw new RegleMetierException("Image d’ordonnance trop lourde (10 Mo au maximum).");
                 using var flux = new MemoryStream();
                 await requete.Body.CopyToAsync(flux, ct);
-                return Results.Ok(new ScanOrdonnanceDto(await enregistrer.ExecuterAsync(flux.ToArray(), ct)));
+                return Results.Ok(new ScanOrdonnanceDto(await enregistrer.ExecuterAsync(flux.ToArray(), user.UtilisateurId(), ct)));
             })
            .ExigerPermission(Permissions.CaisseVendre).ExigerPack(PacksOffre.Comptoir);
     }

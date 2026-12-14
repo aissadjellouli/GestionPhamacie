@@ -66,6 +66,10 @@ public sealed record ContexteOutil(ISortieOutil Sortie, ILanceurProcessus Lanceu
     public IPareFeu PareFeu { get; init; } = new PareFeuWindows();
     public IPlanificateur Planificateur { get; init; } = new PlanificateurWindows();
     public IComptesLocaux Comptes { get; init; } = new ComptesLocauxWindows();
+    /// <summary>Compte d'intervention temporaire et groupe Administrateurs (commandes d'intervention) : simulable par les tests.</summary>
+    public IComptesTemporaires ComptesTemporaires { get; init; } = OperatingSystem.IsWindows() ? new ComptesTemporairesWindows() : new ComptesTemporairesAbsents();
+    /// <summary>Audit des accès à un dossier (SACL) : simulable par les tests.</summary>
+    public IAuditFichiers AuditFichiers { get; init; } = OperatingSystem.IsWindows() ? new AuditFichiersWindows() : new AuditFichiersAbsents();
     public IPartagesSmb Partages { get; init; } = new PartagesSmbWindows();
     public IMagasinCertificats Certificats { get; init; } = new MagasinCertificatsWindows();
     /// <summary>Chemin de Tracodex.Api.exe en cours d'exécution : la tâche planifiée de la copie de la GED le relance (il est lisible par tous, le dossier scripts ne l'est pas).</summary>
@@ -178,6 +182,9 @@ public static class ProgrammeOutil
             return 1;
         }
         contexte.Journal.Ecrire(commande.Nom, "INFO", "début");
+        // Toute connexion à PostgreSQL de l'outil (psql, pg_dump, pg_restore) porte un nom d'application « Tracodex.Outil.<commande> » : l'API ne lève
+        // pas d'alerte urgente pour ces sessions (elle les journalise quand même)
+        contexte = contexte with { Lanceur = new LanceurNommeApplication(contexte.Lanceur, commande.Nom) };
         try
         {
             var arguments = ArgumentsOutil.Analyser(args.Skip(2), [.. commande.Parametres, DossiersScripts.Parametre]);

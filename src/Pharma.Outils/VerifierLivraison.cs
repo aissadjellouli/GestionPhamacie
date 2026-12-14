@@ -66,5 +66,8 @@ internal static class Registre
         new PartagerGed(),
         new CopierGed(),
         new AutoriserLectureCopieGed(),
+        new OuvrirIntervention(),
+        new FermerIntervention(),
+        new VerifierAdministrateurs(),
     ];
 }

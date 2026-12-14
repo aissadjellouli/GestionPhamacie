@@ -46,6 +46,16 @@ public interface IActivationsOffreDepot
     /// levée ; jamais bloquant (base en lecture seule : rien n'est fait).
     /// </summary>
     Task<bool> LeverRefusAsync(long id, CancellationToken ct = default);
+    /// <summary>
+    /// Code obligatoire (décision du titulaire du 2026-12-12) : début de la période d'essai gardé dans la base (offre_essai, script 240, posé à la
+    /// création de la base ou au passage du script, jamais modifié) ; null : table absente (script non passé) ou ligne absente.
+    /// </summary>
+    Task<DateTime?> DebutEssaiAsync(CancellationToken ct = default) => Task.FromResult<DateTime?>(null);
+    /// <summary>
+    /// Note au journal des actions (offre_lecture_seule, sans utilisateur) le passage en lecture seule à la fin de l'essai, une seule fois pour
+    /// une même fin d'essai ; vrai si c'est la première fois. Jamais bloquant (base en lecture seule : rien n'est noté).
+    /// </summary>
+    Task<bool> SignalerLectureSeuleAsync(DateOnly finEssai, CancellationToken ct = default) => Task.FromResult(false);
 }
 
 /// <summary>Limites de l'offre en vigueur, lues par les cas d'usage concernés (premier cas : le maximum de postes autorisés).</summary>
@@ -113,9 +123,21 @@ public sealed class CacheOffre
 /// <param name="AlerteHorloge">Horloge du serveur reculée de plus d'une heure, ou en avance de plus de 2 jours, sur la date plancher ; sinon null.</param>
 /// <param name="AlerteCle">Clé de CE serveur logicielle (non protégée par le TPM), ou présente mais illisible par le compte de l'API :
 /// avertissement court, sans blocage ; sinon null.</param>
+/// <param name="CodeLie">L'offre en vigueur vient d'un code version 2 lié aux serveurs (actif ou en délai de grâce) : le code obligatoire est
+/// saisi (décision du titulaire du 2026-12-12).</param>
+/// <param name="AlerteEssai">Période d'essai en cours (jours restants) ou terminée (lecture seule) ; null : code lié en place, ou contrôle
+/// inactif (clé de l'éditeur absente du programme).</param>
+/// <param name="LectureSeule">Essai de 30 jours terminé sans code lié au serveur : consultation et export seulement (LectureSeuleOffre de l'API).</param>
+/// <param name="EssaiJoursRestants">Jours d'essai restants (1 à 30) ; null hors période d'essai.</param>
+/// <param name="DebutEssai">Premier jour de l'essai (jour de l'installation) ; null si le contrôle est inactif.</param>
 public sealed record EtatOffre(string Etat, IReadOnlyList<string> Packs, int Postes, int ScannersMobiles, DateOnly? Fin, bool Transition,
     DateTime? EmiseLeUtc, string? Alerte, DateOnly? Jour = null, string? EmpreinteServeur = null, string? AlerteServeur = null,
-    string? AlerteHorloge = null, string? AlerteCle = null);
+    string? AlerteHorloge = null, string? AlerteCle = null, bool CodeLie = false, string? AlerteEssai = null, bool LectureSeule = false,
+    int? EssaiJoursRestants = null, DateOnly? DebutEssai = null)
+{
+    /// <summary>Premier jour sans essai (lecture seule dès ce jour sans code lié) ; null si le contrôle est inactif.</summary>
+    public DateOnly? FinEssai => DebutEssai?.AddDays(OffreCourante.EssaiJours);
+}
 
 public static class EtatsOffre
 {
@@ -148,7 +170,31 @@ public sealed class OffreCourante(IActivationsOffreDepot depot, IHorloge horloge
     public static readonly IReadOnlyList<int> RappelsJours = [90, 60, 30, 15, 7, 1];
     public static int RappelJours => RappelsJours[0];
 
+    /// <summary>
+    /// Code obligatoire (décision du titulaire du 2026-12-12) : sans code lié au serveur, 30 jours d'essai depuis l'installation, puis lecture
+    /// seule (consultation et export ; plus de vente ni d'écriture de stock).
+    /// </summary>
+    public const int EssaiJours = 30;
+    public const string ActionLectureSeule = "offre_lecture_seule";
+    public const string MessageAucuneActivation = "Aucune activation : offre de base (2 postes). Saisissez le code d’activation fourni par l’éditeur.";
+
+    /// <summary>Message de Mon offre pendant l'essai.</summary>
+    public static string MessageEssai(int restants, DateOnly finEssai) =>
+        $"Période d’essai : {restants} jour(s) restant(s), jusqu’au {finEssai.AddDays(-1):dd/MM/yyyy}. Sans code d’activation lié à ce serveur, "
+        + "le logiciel passera ensuite en lecture seule (consultation et export seulement). Demandez le code à l’éditeur avec l’empreinte de ce serveur.";
+
+    /// <summary>Message de Mon offre à la fin de l'essai.</summary>
+    public static string MessageLectureSeule(DateOnly finEssai) =>
+        $"Période d’essai terminée le {finEssai.AddDays(-1):dd/MM/yyyy} : logiciel en lecture seule (consultation et export possibles ; plus de vente "
+        + "ni d’écriture). Saisissez le code d’activation lié à ce serveur, fourni par l’éditeur avec l’empreinte de ce serveur.";
+
     private readonly IReadOnlyList<byte[]> cles = clesPubliques ?? CleEditeur.Publiques;
+
+    /// <summary>
+    /// Contrôle du code obligatoire actif : au moins une clé de l'éditeur est compilée dans le programme. Clés vides (développement) : aucun
+    /// essai ni lecture seule (offre de base comme avant) ; une livraison ne se fabrique jamais sans la clé (creer_livraison.ps1).
+    /// </summary>
+    public bool CodeObligatoire => cles.Count > 0;
 
     public async Task<int> MaximumPostesAsync(CancellationToken ct = default) => (await LireAsync(ct)).Postes;
 
@@ -242,7 +288,47 @@ public sealed class OffreCourante(IActivationsOffreDepot depot, IHorloge horloge
         return etat;
     }
 
-    private async Task<EtatOffre> CalculerAsync(CancellationToken ct)
+    private async Task<EtatOffre> CalculerAsync(CancellationToken ct) => await AppliquerEssaiAsync(await CalculerOffreAsync(ct), ct);
+
+    /// <summary>
+    /// Code obligatoire (décision du titulaire du 2026-12-12) : sans code version 2 lié au serveur, actif ou en délai de grâce (changement de
+    /// serveur, échéance), 30 jours d'essai depuis l'installation puis lecture seule. Un code version 1 (non lié) ne suffit pas. Compté au jour
+    /// effectif (reculer l'horloge ne prolonge rien). Contrôle inactif tant qu'aucune clé de l'éditeur n'est compilée.
+    /// </summary>
+    private async Task<EtatOffre> AppliquerEssaiAsync(EtatOffre e, CancellationToken ct)
+    {
+        if (!CodeObligatoire) return e;
+        var aujourdhui = e.Jour ?? horloge.Aujourdhui;
+        var debut = await DebutEssaiAsync(aujourdhui, ct);
+        if (e.CodeLie && e.Etat is EtatsOffre.Active or EtatsOffre.Grace) return e with { DebutEssai = debut };
+        var finEssai = debut.AddDays(EssaiJours);
+        var restants = finEssai.DayNumber - aujourdhui.DayNumber;
+        // Le message général « Aucune activation » est remplacé par celui de l'essai (un refus ou une échéance reste affiché)
+        var alerte = e.Alerte == MessageAucuneActivation ? null : e.Alerte;
+        if (restants > 0)
+            return e with { Alerte = alerte, AlerteEssai = MessageEssai(restants, finEssai), EssaiJoursRestants = restants, DebutEssai = debut };
+        // Une seule ligne au journal par fin d'essai ; jamais bloquant
+        await depot.SignalerLectureSeuleAsync(finEssai, ct);
+        return e with { Alerte = alerte, AlerteEssai = MessageLectureSeule(finEssai), LectureSeule = true, DebutEssai = debut };
+    }
+
+    /// <summary>
+    /// Premier jour de l'essai : le plus ancien du début gardé dans la base (offre_essai, script 240) et du début gardé hors base, dans le
+    /// fichier de la date plancher (une base recréée sur le même serveur ne rouvre pas l'essai ; ce fichier effacé, la base garde le sien).
+    /// Rien de connu : aujourd'hui. Jamais après le jour effectif (un début noté sous une horloge en avance ne prolonge rien).
+    /// </summary>
+    public async Task<DateOnly> DebutEssaiAsync(DateOnly jourEffectif, CancellationToken ct = default)
+    {
+        var enBase = await depot.DebutEssaiAsync(ct);
+        var horsBase = plancher?.LireDebutEssai();
+        var plusAncien = new[] { enBase, horsBase }.Where(d => d is not null).Min();
+        var debutUtc = plusAncien ?? horloge.MaintenantUtc;
+        if (plancher is not null && (horsBase is null || debutUtc < horsBase)) plancher.NoterDebutEssai(debutUtc);
+        var jour = DateOnly.FromDateTime(DateTime.SpecifyKind(debutUtc, DateTimeKind.Utc).ToLocalTime());
+        return jour > jourEffectif ? jourEffectif : jour;
+    }
+
+    private async Task<EtatOffre> CalculerOffreAsync(CancellationToken ct)
     {
         var identite = await depot.IdentiteAsync(ct);
         var date = await DateEffectiveAsync(ct);
@@ -332,7 +418,7 @@ public sealed class OffreCourante(IActivationsOffreDepot depot, IHorloge horloge
                 }
                 return new EtatOffre(EtatsOffre.Grace, a.Packs, a.Postes, a.ScannersMobiles, a.Fin, a.Transition, a.EmiseLeUtc,
                     $"{motif} Délai de grâce jusqu’au {finGrace:dd/MM/yyyy}, puis retour à l’offre de base (aucune donnée effacée).",
-                    aujourdhui, empreinte, null, alerteHorloge, alerteCle);   // le message du serveur est déjà dans l'alerte principale
+                    aujourdhui, empreinte, null, alerteHorloge, alerteCle, CodeLie: true);   // le message du serveur est déjà dans l'alerte principale
             }
             // Correction du 2026-11-27 (a) : un code rangé qui redevient valable perd sa marque de refus (journal) ; un nouveau refus ouvrira
             // un nouveau délai de grâce, compté depuis cette nouvelle constatation
@@ -352,10 +438,10 @@ public sealed class OffreCourante(IActivationsOffreDepot depot, IHorloge horloge
                     alerte = $"{(a.Transition ? "Période de transition" : "Offre")} valable jusqu’au {f:dd/MM/yyyy} ({restants} jour(s)) : demandez un nouveau code à l’éditeur.";
             }
             return new EtatOffre(etat, a.Packs, a.Postes, a.ScannersMobiles, a.Fin, a.Transition, a.EmiseLeUtc, alerte ?? refus,
-                aujourdhui, empreinte, alerteServeur, alerteHorloge, alerteCle);
+                aujourdhui, empreinte, alerteServeur, alerteHorloge, alerteCle, CodeLie: a.LieeAuxServeurs);
         }
         return new EtatOffre(EtatsOffre.Base, [], PostesBase, 0, null, false, null,
-            refus ?? "Aucune activation : offre de base (2 postes). Saisissez le code d’activation fourni par l’éditeur.",
+            refus ?? MessageAucuneActivation,
             aujourdhui, empreinte, null, alerteHorloge, alerteCle);
     }
 

@@ -118,6 +118,7 @@
         ("admin/notifications", "role.titulaire"),
         ("admin/sauvegardes", "admin.sauvegardes"),
         ("admin/second-serveur", "role.titulaire"),
+        ("admin/securite-base", "role.titulaire"),
         ("admin/materiel", "role.titulaire"),
         ("admin/postes", "role.titulaire"),
         ("admin/offre", "role.titulaire"),
@@ -133,7 +134,8 @@
         ("admin/reglage-tracabilite", "role.titulaire"),
         ("admin/reseau", "reseau.regler"),
         ("admin/vitrine", "vitrine.regler"),
-        ("admin/qarib", "patients.consulter")
+        ("admin/qarib", "patients.consulter"),
+        ("admin/protection-donnees", "protection.donnees")
     ];
 
     /// <summary>
@@ -169,10 +171,12 @@
             new("Conflits de n° de facture", "admin/conflits-facture-chifa", "role.titulaire", "facture numéro conflit chifa"),
             new("Nomenclature CNAS", "admin/nomenclature-cnas", "role.titulaire", "cnas majoration tarif de référence"),
             new("Organismes repris", "admin/historique-chifa", "chifa.bordereaux", "historique bordereau organisme repris")]),
-        ("Matériel et sauvegardes", "Imprimantes, sauvegardes, 2e serveur, matériel et dépannage, synchronisation.", [
+        ("Matériel et sauvegardes", "Imprimantes, sauvegardes, 2e serveur, sécurité de la base, matériel et dépannage, synchronisation.", [
             new("Imprimantes et étiquettes", "admin/imprimantes", "admin.parametres", "imprimante ticket étiquette afficheur écran client"),
             new("Sauvegardes", "admin/sauvegardes", "admin.sauvegardes", "sauvegarde clé usb copie disque"),
             new("2e serveur", "admin/second-serveur", "role.titulaire", "serveur secours bascule réplication"),
+            // Lot « export » (2026-12-13) : connexions à la base hors logiciel, séparation des rôles (111b), interventions d'un tiers
+            new("Sécurité de la base", "admin/securite-base", "role.titulaire", "sécurité base de données connexion intrusion intervention technicien rôle 111b export"),
             // Service matériel, lot 5 (script central 108) : offre de l'éditeur, matériel posé, demandes de devis et pannes
             new("Matériel et service", "admin/materiel", "role.titulaire", "matériel panne dépannage devis"),
             new("Synchronisation", "admin/synchronisation", "admin.parametres", "central synchronisation envoi accès à distance")]),
@@ -183,6 +187,10 @@
             new("Tracodex Qarib", "admin/vitrine", "vitrine.regler", "horaire garde vitrine fiche publique affiche"),
             new("Ordonnances Qarib", "admin/qarib", "patients.consulter", "ordonnance qarib patient"),
             new("Mon offre", "admin/offre", "role.titulaire", "offre option abonnement activation")]),
+        // Script 253 (loi 18-07 modifiée par la loi 25-11) : carnet des opérations remis à l'ANPDP, inventaire des violations de données
+        ("Protection des données", "Carnet des opérations à remettre à l’ANPDP, violations de données à inscrire et à notifier.", [
+            new("Carnet et violations", "admin/protection-donnees", "protection.donnees",
+                "carnet opérations journal anpdp extrait violation fuite incident données personnelles loi 18-07 25-11 sous-traitant transmission")]),
         ("Reprise de données", "Seulement à l’installation, avec l’équipe Tracodex.", [
             new("Reprise de données", "admin/reprise", "role.super_admin"),
             new("Doublons d’import", "admin/doublons-import", "reprise.doublons", "doublon import"),
@@ -200,7 +208,8 @@
         ["admin/caisse"] = [("regles", "Ouverture et alertes"), ("chifa", "Chifa : délais et seuils"), ("instances", "Instances d’ordonnance"), ("anciennes", "Anciennes ordonnances"), ("journal", "Journal des actions sensibles")],
         ["admin/controle-interne"] = [("seuils", "Seuils et horaires"), ("integrite", "Intégrité des journaux"), ("journal-fiscal", "Journal fiscal")],
         ["admin/imprimantes"] = [("tickets", "Tickets et afficheur"), ("etiquettes", "Étiquettes"), ("serveur", "Serveur et PC de secours"), ("affichage", "Affichage du poste")],
-        ["admin/sauvegardes"] = [("reglages", "Réglages"), ("secours", "Copie de secours"), ("journal", "Journal des sauvegardes")],
+        ["admin/sauvegardes"] = [("reglages", "Réglages"), ("secours", "Copie de secours"), ("chiffrement", "Chiffrement et essais"), ("journal", "Journal des sauvegardes")],
+        ["admin/securite-base"] = [("connexions", "Connexions hors logiciel"), ("controles", "Contrôles"), ("interventions", "Interventions")],
         ["admin/second-serveur"] = [("etat", "État de la réplication"), ("serveurs", "Réglages par serveur"), ("ged", "Copie de la GED"), ("cle", "Clé de scellement"), ("rapports", "Rapports de bascule")],
         ["admin/synchronisation"] = [("etat", "État"), ("reglages", "Réglages"), ("supervision", "Supervision et purge"), ("integrite", "Intégrité au central"), ("restaurations", "Restaurations constatées"), ("ordres", "Ordres du central"), ("reglages-mutualises", "Réglages mutualisés"), ("activation", "Activation"), ("acces-distant", "Accès à distance")],
         ["admin/notifications"] = [("envoi", "E-mail"), ("sms", "SMS"), ("destinataires", "Destinataires"), ("fiche", "Ajouter ou modifier"), ("file", "File d’attente"), ("formulaire-sms", "Formulaire d’accord SMS")],
@@ -208,6 +217,7 @@
         ["admin/psychotropes"] = [("alertes", "Alertes du registre"), ("antibiotiques", "Suivi des antibiotiques")],
         ["admin/vitrine"] = [("horaires", "Horaires"), ("exceptions", "Exceptions"), ("fiche", "Fiche publique"), ("accord", "Accord de publication"), ("affiche", "Affiche")],
         ["admin/qarib"] = [("reglage", "Réglage et clé"), ("accord", "Charte et accord")],
+        ["admin/protection-donnees"] = [("carnet", "Carnet des opérations"), ("violations", "Violations de données")],
         ["admin/materiel"] = [("offre", "Offre et devis"), ("parc", "Mon matériel"), ("suivi", "Mes demandes")],
         ["admin/pharmacie"] = [("pharmacie", "Pharmacie et langue"), ("organismes", "Organismes payeurs"), ("medecins", "Médecins prescripteurs")]
     };

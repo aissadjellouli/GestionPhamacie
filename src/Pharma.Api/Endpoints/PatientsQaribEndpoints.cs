@@ -195,7 +195,7 @@ internal static class PatientsQaribEndpoints
         g.MapPost($"/complements/{IdComplement}/repondre", async (string id, ReponseComplementQaribRequete d, RepondreComplementQarib r, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var res = await r.ExecuterAsync(long.Parse(id, CultureInfo.InvariantCulture), d.Confirme, d.Motif,
-                    d.Lignes?.Select(l => new LigneReponseCentrale(l.Ligne, l.ProduitId, l.Prix)).ToList(), user.UtilisateurId(), ct);
+                    d.Lignes?.Select(l => new LigneReponseCentrale(l.Ligne, l.ProduitId)).ToList(), user.UtilisateurId(), ct);
                 return res.Statut == ResultatReponseComplementQarib.Ok ? Results.Ok(new ReponseComplementQaribDto(res.EtatDossier)) : Indisponible(res.Motif);
             })
            .ExigerPermission(Permissions.PatientsCompleter);
@@ -208,7 +208,7 @@ internal static class PatientsQaribEndpoints
                 http.Response.Headers.CacheControl = "no-store";
                 var r = await o.ExecuterAsync(d.Code, user.UtilisateurId(), ct);
                 return Results.Ok(new ResultatRetraitQaribDto(r.Statut, r.Message, r.Retrait is { } t
-                    ? new RetraitQaribDto(t.ReservationId, t.Prenom, Utc(t.ExpireLeUtc), t.Lignes.Select(l => new LigneRetraitQaribDto(l.Ligne, l.ProduitId, l.Nom, l.Quantite, l.Prix)).ToList())
+                    ? new RetraitQaribDto(t.ReservationId, t.Prenom, Utc(t.ExpireLeUtc), t.Lignes.Select(l => new LigneRetraitQaribDto(l.Ligne, l.ProduitId, l.Nom, l.Quantite)).ToList())
                     : null));
             })
            .ExigerPermission(Permissions.PatientsRetirer);
@@ -251,7 +251,7 @@ internal static class PatientsQaribEndpoints
     {
         http.Response.Headers.CacheControl = "no-store";
         return new ReservationsQaribDto(r.Statut, r.Message, r.Reservations.Select(x => new ReservationQaribDto(x.ReservationId, x.DossierId, x.Role, x.Prenom, x.CodeFin, Utc(x.ExpireLeUtc),
-            x.Lignes.Select(y => new LigneRetraitQaribDto(y.Ligne, y.ProduitId, y.Nom, y.Quantite, y.Prix)).ToList())).ToList());
+            x.Lignes.Select(y => new LigneRetraitQaribDto(y.Ligne, y.ProduitId, y.Nom, y.Quantite)).ToList())).ToList());
     }
 
     private static IResult Reponse(ResultatJugementQarib r) => r.Statut == ResultatJugementQarib.Ok
@@ -262,7 +262,7 @@ internal static class PatientsQaribEndpoints
     private static IResult Indisponible(string? motif) =>
         Results.Json(new ErreurDto(CentralVitrine.Message(motif ?? CentralVitrine.Injoignable), motif), statusCode: StatusCodes.Status503ServiceUnavailable);
 
-    private static IReadOnlyList<LigneProposee>? Lignes(List<LigneQaribRequete>? l) => l?.Select(x => new LigneProposee(x.ProduitId, x.Quantite, x.EnStock, x.Prix)).ToList();
+    private static IReadOnlyList<LigneProposee>? Lignes(List<LigneQaribRequete>? l) => l?.Select(x => new LigneProposee(x.ProduitId, x.Quantite, x.EnStock)).ToList();
 
     private static DateTimeOffset Utc(DateTime d) => new(DateTime.SpecifyKind(d, DateTimeKind.Utc));
 
@@ -275,8 +275,8 @@ internal static class PatientsQaribEndpoints
     private static PropositionsQaribDto VersDto(PropositionCentrale p) => new(
         p.Officines.Select(o => new OfficineProposableQaribDto(o.OfficineId, o.Nom, o.Commune ?? "", int.Parse(o.WilayaCode!, CultureInfo.InvariantCulture), o.WilayaNom!,
             o.DistanceKm is { } k ? (double)k : null, o.EstChoixPatient ? "choix_patient" : "reseau", o.RangChoix, o.HorsWilaya, o.CouvreTout, o.NbLignes)).ToList(),
-        p.Manquants.Select(m => new LigneComplementQaribDto(null, m.Libelle, m.Quantite, null, m.Ligne)).ToList(), p.EcheanceUtc is { } e ? Utc(e) : null);
+        p.Manquants.Select(m => new LigneComplementQaribDto(null, m.Libelle, m.Quantite, m.Ligne)).ToList(), p.EcheanceUtc is { } e ? Utc(e) : null);
 
     private static ComplementQaribDto VersDto(ComplementLocal c) => new(c.ComplementId.ToString(CultureInfo.InvariantCulture), c.Prenom, c.Etat, Utc(c.RecuLeUtc),
-        c.EcheanceUtc is { } e ? Utc(e) : null, c.Lignes.Select(l => new LigneComplementQaribDto(l.ProduitId, l.Libelle, l.Quantite, l.Prix, l.Ligne)).ToList(), c.DossierId);
+        c.EcheanceUtc is { } e ? Utc(e) : null, c.Lignes.Select(l => new LigneComplementQaribDto(l.ProduitId, l.Libelle, l.Quantite, l.Ligne)).ToList(), c.DossierId);
 }

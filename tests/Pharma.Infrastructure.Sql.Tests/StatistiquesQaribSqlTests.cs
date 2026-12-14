@@ -87,21 +87,20 @@ public sealed class StatistiquesQaribSqlTests(CopieSql copie) : IClassFixture<Co
         var produit = await copie.Donnees.ProduitAsync();
         await copie.Donnees.LotAsync(produit, 50);
         string Id() => Guid.NewGuid().ToString("D");
-        ReservationAMiroiter R(string r, string d, DateTime expire, decimal montant) => new(r, d, expire, [new LigneAMettreDeCote(produit, 1)], montant);
+        ReservationAMiroiter R(string r, string d, DateTime expire) => new(r, d, expire, [new LigneAMettreDeCote(produit, 1)]);
         var (r1, r2, r3, r4, r5) = (Id(), Id(), Id(), Id(), Id());
         var futur = DateTime.UtcNow.AddHours(20);
 
-        // Vue deux fois et en parallèle : un seul événement « reservee », avec son montant annoncé
-        var lecture = new[] { R(r1, Id(), futur, 250m), R(r2, Id(), futur, 100m), R(r3, Id(), futur, 40m), R(r4, Id(), DateTime.UtcNow.AddMinutes(-5), 60m), R(r5, Id(), futur, 70m) };
+        // Vue deux fois et en parallèle : un seul événement « reservee », JAMAIS de montant (Qarib ne donne jamais de prix, 2026-12-13)
+        var lecture = new[] { R(r1, Id(), futur), R(r2, Id(), futur), R(r3, Id(), futur), R(r4, Id(), DateTime.UtcNow.AddMinutes(-5)), R(r5, Id(), futur) };
         await Task.WhenAll(stock.MiroiterAsync(lecture, false), new StockReserveQaribSql(copie.Source).MiroiterAsync(lecture, false));
         await stock.MiroiterAsync(lecture, false);
-        Assert.Equal(5, await copie.Donnees.LireAsync<int>("SELECT count(*)::int FROM patient_qarib_evenement WHERE evenement = 'reservee' AND montant_annonce IN (250, 100, 40, 60, 70)"));
-        Assert.Equal(250m, await copie.Donnees.LireAsync<decimal>("SELECT montant_annonce FROM patient_qarib_evenement WHERE evenement = 'reservee' AND montant_annonce = 250"));
+        Assert.Equal(5, await copie.Donnees.LireAsync<int>("SELECT count(*)::int FROM patient_qarib_evenement WHERE evenement = 'reservee' AND montant_annonce IS NULL AND reservation_cle IN (SELECT patient_qarib_empreinte(x) FROM unnest(@r::text[]) x)", ("r", new[] { r1, r2, r3, r4, r5 })));
 
-        // Annulation par l'employé : confirmée par le central, avec le montant annoncé
+        // Annulation par l'employé : confirmée par le central, sans montant
         await stock.AnnulerAsync(r1, utilisateurId: u);
         await stock.AnnulerAsync(r1, utilisateurId: u);   // déjà annulée : rien de plus
-        Assert.Equal(1, await copie.Donnees.LireAsync<int>("SELECT count(*)::int FROM patient_qarib_evenement WHERE evenement = 'annulee' AND auteur = 'employe' AND utilisateur_id = @u AND montant_annonce = 250", ("u", u)));
+        Assert.Equal(1, await copie.Donnees.LireAsync<int>("SELECT count(*)::int FROM patient_qarib_evenement WHERE evenement = 'annulee' AND auteur = 'employe' AND utilisateur_id = @u AND montant_annonce IS NULL AND reservation_cle = patient_qarib_empreinte(@r)", ("u", u), ("r", r1)));
 
         // Disparues de la liste du central : cause lue au central, sinon échéance dépassée = échue, sinon inconnu
         var fin = DateTime.UtcNow;
@@ -114,10 +113,10 @@ public sealed class StatistiquesQaribSqlTests(CopieSql copie) : IClassFixture<Co
         await stock.MiroiterAsync([], listeComplete: true, terminees: _ => { lectures++; return Task.FromResult<IReadOnlyDictionary<string, ReservationTerminee>?>(terminees); });
         await stock.MiroiterAsync([], listeComplete: true, terminees: _ => { lectures++; return Task.FromResult<IReadOnlyDictionary<string, ReservationTerminee>?>(terminees); });   // rejeu : aucun doublon, le central n'est plus lu
         Assert.Equal(1, lectures);
-        Assert.Equal(1, await copie.Donnees.LireAsync<int>("SELECT count(*)::int FROM patient_qarib_evenement WHERE evenement = 'annulee' AND auteur = 'patient' AND montant_annonce = 100"));
-        Assert.Equal(1, await copie.Donnees.LireAsync<int>("SELECT count(*)::int FROM patient_qarib_evenement WHERE evenement = 'annulee' AND auteur = 'signalement' AND utilisateur_id IS NULL AND montant_annonce = 70"));
-        Assert.Equal(1, await copie.Donnees.LireAsync<int>("SELECT count(*)::int FROM patient_qarib_evenement WHERE evenement = 'annulee' AND auteur = 'inconnu' AND montant_annonce = 40"));
-        Assert.Equal(1, await copie.Donnees.LireAsync<int>("SELECT count(*)::int FROM patient_qarib_evenement WHERE evenement = 'echue' AND auteur = 'echeance' AND montant_annonce = 60"));
+        Assert.Equal(1, await copie.Donnees.LireAsync<int>("SELECT count(*)::int FROM patient_qarib_evenement WHERE evenement = 'annulee' AND auteur = 'patient' AND montant_annonce IS NULL AND reservation_cle = patient_qarib_empreinte(@r)", ("r", r2)));
+        Assert.Equal(1, await copie.Donnees.LireAsync<int>("SELECT count(*)::int FROM patient_qarib_evenement WHERE evenement = 'annulee' AND auteur = 'signalement' AND utilisateur_id IS NULL AND montant_annonce IS NULL AND reservation_cle = patient_qarib_empreinte(@r)", ("r", r5)));
+        Assert.Equal(1, await copie.Donnees.LireAsync<int>("SELECT count(*)::int FROM patient_qarib_evenement WHERE evenement = 'annulee' AND auteur = 'inconnu' AND montant_annonce IS NULL AND reservation_cle = patient_qarib_empreinte(@r)", ("r", r3)));
+        Assert.Equal(1, await copie.Donnees.LireAsync<int>("SELECT count(*)::int FROM patient_qarib_evenement WHERE evenement = 'echue' AND auteur = 'echeance' AND montant_annonce IS NULL AND reservation_cle = patient_qarib_empreinte(@r)", ("r", r4)));
     }
 
     [FactSql]

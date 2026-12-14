@@ -29,7 +29,7 @@ public sealed class StatistiquesQaribSql(NpgsqlDataSource db) : IStatistiquesQar
         // 1. Journal : événements regroupés
         var evenements = new List<EvenementAgrege>();
         await using (var cmd = new NpgsqlCommand("""
-            SELECT evenement, motif, auteur, utilisateur_id, count(*)::int, COALESCE(sum(montant_annonce), 0)
+            SELECT evenement, motif, auteur, utilisateur_id, count(*)::int
             FROM patient_qarib_evenement
             WHERE survenu_le >= $1::date AND survenu_le < ($2::date + 1) AND ($3::bigint IS NULL OR utilisateur_id = $3)
             GROUP BY evenement, motif, auteur, utilisateur_id
@@ -41,7 +41,7 @@ public sealed class StatistiquesQaribSql(NpgsqlDataSource db) : IStatistiquesQar
             await using var r = await cmd.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct))
                 evenements.Add(new EvenementAgrege(r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2),
-                    r.IsDBNull(3) ? null : r.GetInt64(3), r.GetInt32(4), r.GetDecimal(5)));
+                    r.IsDBNull(3) ? null : r.GetInt64(3), r.GetInt32(4)));
         }
         DateOnly? depuis = null;
         await using (var cmd = new NpgsqlCommand("SELECT min(survenu_le)::date FROM patient_qarib_evenement", cx))
@@ -182,7 +182,7 @@ public sealed class StatistiquesQaribSql(NpgsqlDataSource db) : IStatistiquesQar
         var colonnes = f.Indicateur switch
         {
             "recues" or "conformes" or "non_conformes" or "signalees" or "declinees" or "reservees" or "retirees" or "annulees" or "echues"
-                => "e.survenu_le AS le, e.evenement, e.motif, e.auteur, u.nom_complet, v.numero, e.montant_annonce, e.id AS cle",
+                => "e.survenu_le AS le, e.evenement, e.motif, e.auteur, u.nom_complet, v.numero, NULL::numeric, e.id AS cle",   // montant annoncé jamais affiché (2026-12-13)
             "ventes_qarib" or "ventes_autres" or "ventes_annulees" => "v.date_vente AS le, 'vente', NULL::text, NULL::text, u.nom_complet, v.numero, v.montant_total, v.id AS cle",
             "retours" => "rc.cree_le AS le, 'retour', rc.motif_code, NULL::text, u.nom_complet, v.numero, rc.montant_rembourse, rc.id AS cle",
             _ => "rc.cree_le AS le, 'perte', NULL::text, NULL::text, u.nom_complet, v.numero, rl.quantite * l.prix_achat_ht, rl.id AS cle"

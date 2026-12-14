@@ -9,7 +9,8 @@ namespace Pharma.Application.SuperAdmin;
 // ---- Modèles ----------------------------------------------------------------
 
 /// <summary>Sauvegarde de la base trouvée sur le disque externe ou dans la GED du serveur.</summary>
-public sealed record SauvegardeDisponible(string Fichier, string Emplacement, DateTime Date, long Taille);
+/// <summary>Chiffree : sauvegarde chiffrée (script 251), restaurable seulement avec le fichier de clé et le mot de passe ou le code de secours.</summary>
+public sealed record SauvegardeDisponible(string Fichier, string Emplacement, DateTime Date, long Taille, bool Chiffree = false);
 
 /// <summary>Ce que le super admin peut restaurer : sauvegardes de la base et copie de la GED sur le disque externe.</summary>
 public sealed record ChoixRestauration(string NomBase, bool BaseExiste, string? DossierExterne, bool DisqueBranche, string? SourceGed,
@@ -58,7 +59,7 @@ public sealed class ListerRestaurations(IRestaurationBase restauration, IStockag
 
     private IEnumerable<SauvegardeDisponible> Lister(string dossier, string emplacement) =>
         stockage.Sauvegardes(dossier).Select(f => new FileInfo(f)).Where(f => f.Exists)
-            .Select(f => new SauvegardeDisponible(f.FullName, emplacement, f.LastWriteTimeUtc, f.Length));
+            .Select(f => new SauvegardeDisponible(f.FullName, emplacement, f.LastWriteTimeUtc, f.Length, ChiffrementSauvegarde.EstChiffre(f.FullName)));
 
     /// <summary>Dossier des sauvegardes réglé en base (recopié avec le compte), ou la copie si la base ne répond pas.</summary>
     internal static async Task<string?> DossierExterneAsync(ICompteSuperAdmin comptes, ISauvegardesDepot? depot, CancellationToken ct)
@@ -102,7 +103,10 @@ public sealed class RestaurationsSuperAdmin(IServiceScopeFactory portees, IHorlo
     }
 
     /// <summary>Base : la sauvegarde choisie (parmi celles proposées) remplace la base en service, qui est gardée sous un autre nom.</summary>
-    public async Task<EtatRestauration> RestaurerBaseAsync(string? fichier, SuperAdminCourant courant, CancellationToken ct = default)
+    /// <param name="fichierCle">Sauvegarde chiffrée : fichier de la clé de restauration (.porest) donné par le titulaire.</param>
+    /// <param name="secret">Sauvegarde chiffrée : mot de passe ou code de secours du titulaire (jamais gardé ni journalisé).</param>
+    public async Task<EtatRestauration> RestaurerBaseAsync(string? fichier, SuperAdminCourant courant, CancellationToken ct = default,
+        byte[]? fichierCle = null, string? secret = null)
     {
         var validation = courant.ExigerValidation(ActionsSuperAdmin.RestaurerBase, "restaurer la base de données");
         using (var p = portees.CreateScope())
@@ -113,13 +117,15 @@ public sealed class RestaurationsSuperAdmin(IServiceScopeFactory portees, IHorlo
             var choix = await s.GetRequiredService<ListerRestaurations>().ExecuterAsync(ct);
             if (choix.Sauvegardes.FirstOrDefault(x => string.Equals(x.Fichier, fichier, StringComparison.OrdinalIgnoreCase)) is not { } sauvegarde)
                 throw new RegleMetierException("Sauvegarde introuvable : choisissez-la dans la liste.");
-            Demarrer("base", () => BaseAsync(sauvegarde, courant.Trace()));
+            var cle = sauvegarde.Chiffree ? OuvrirCle(fichierCle, secret, sauvegarde.Fichier) : null;
+            try { Demarrer("base", () => BaseAsync(sauvegarde, courant.Trace(), cle)); }
+            catch { cle?.Dispose(); throw; }
         }
         return Etat;
     }
 
     /// <summary>GED : les documents du disque externe sont recopiés dans la GED du serveur, sans rien supprimer ni remplacer un document plus récent.</summary>
-    public async Task<EtatRestauration> RestaurerGedAsync(SuperAdminCourant courant, CancellationToken ct = default)
+    public async Task<EtatRestauration> RestaurerGedAsync(SuperAdminCourant courant, CancellationToken ct = default, byte[]? fichierCle = null, string? secret = null)
     {
         courant.ExigerValidation(ActionsSuperAdmin.RestaurerGed, "restaurer les documents de la GED");
         string source;
@@ -130,8 +136,28 @@ public sealed class RestaurationsSuperAdmin(IServiceScopeFactory portees, IHorlo
             source = dossier is not null && Directory.Exists(Path.Combine(dossier, "GED")) ? Path.Combine(dossier, "GED")
                 : throw new RegleMetierException("Copie de la GED introuvable : branchez le disque externe des sauvegardes (dossier GED).");
         }
-        Demarrer("ged", () => GedAsync(source, courant.Trace()));
+        var cle = fichierCle is { Length: > 0 } ? OuvrirCle(fichierCle, secret, null) : null;
+        try { Demarrer("ged", () => GedAsync(source, courant.Trace(), cle)); }
+        catch { cle?.Dispose(); throw; }
         return Etat;
+    }
+
+    /// <summary>
+    /// Clé de restauration ouverte AVANT de démarrer (secret faux : refus immédiat, rien n'est touché) ; pour une sauvegarde, sa clé doit
+    /// être celle qui l'a chiffrée (empreinte de l'en-tête).
+    /// </summary>
+    private static CleRestaurationOuverte OuvrirCle(byte[]? fichierCle, string? secret, string? sauvegarde)
+    {
+        if (fichierCle is not { Length: > 0 })
+            throw new RegleMetierException("Sauvegarde chiffrée : le titulaire indique le fichier de clé de restauration (.porest) et son mot de passe ou son code de secours.", "fichier_cle");
+        var cle = CleRestauration.Ouvrir(fichierCle, secret);
+        try
+        {
+            if (sauvegarde is not null && ChiffrementSauvegarde.EmpreinteDuFichier(sauvegarde) != cle.Empreinte)
+                throw new RegleMetierException("Cette sauvegarde a été chiffrée avec une autre clé de restauration : utilisez le fichier de clé de cette époque.", "fichier_cle");
+            return cle;
+        }
+        catch { cle.Dispose(); throw; }
     }
 
     private void Demarrer(string type, Func<Task<string>> travail)
@@ -151,13 +177,36 @@ public sealed class RestaurationsSuperAdmin(IServiceScopeFactory portees, IHorlo
         });
     }
 
-    private async Task<string> BaseAsync(SauvegardeDisponible sauvegarde, Dictionary<string, object?> trace)
+    private async Task<string> BaseAsync(SauvegardeDisponible sauvegarde, Dictionary<string, object?> trace, CleRestaurationOuverte? cle = null)
+    {
+        // Sauvegarde chiffrée : déchiffrée ENTIÈREMENT et contrôlée (AES-GCM) dans un fichier temporaire du serveur avant toute restauration
+        var clair = cle is null ? null : Path.Combine(Path.GetTempPath(), $"tracodex-restauration-{Guid.NewGuid():N}.dump");
+        try
+        {
+            if (cle is not null)
+            {
+                Etape($"Sauvegarde chiffrée : déchiffrement et contrôle d’intégrité (clé ouverte avec le {(cle.SecretUtilise == CleRestauration.CodeSecours ? "code de secours" : "mot de passe")})");
+                await Task.Run(() => ChiffrementSauvegarde.DechiffrerFichier(sauvegarde.Fichier, clair!, cle.ClePrivee));
+                Etape("Intégrité vérifiée");
+                trace["chiffree"] = true;
+                trace["secret"] = cle.SecretUtilise;
+            }
+            return await BaseEnClairAsync(sauvegarde, clair ?? sauvegarde.Fichier, trace);
+        }
+        finally
+        {
+            cle?.Dispose();
+            if (clair is not null) try { File.Delete(clair); } catch (IOException) { }
+        }
+    }
+
+    private async Task<string> BaseEnClairAsync(SauvegardeDisponible sauvegarde, string fichier, Dictionary<string, object?> trace)
     {
         using var p = portees.CreateScope();
         var s = p.ServiceProvider;
         var restauration = s.GetRequiredService<IRestaurationBase>();
         Etape($"Sauvegarde du {sauvegarde.Date.ToLocalTime():dd/MM/yyyy HH:mm} ({sauvegarde.Emplacement}) : vérification du fichier");
-        await restauration.VerifierAsync(sauvegarde.Fichier);
+        await restauration.VerifierAsync(fichier);
 
         string? copie = null;
         if (await restauration.BaseExisteAsync())
@@ -180,7 +229,7 @@ public sealed class RestaurationsSuperAdmin(IServiceScopeFactory portees, IHorlo
         }
         else Etape("Aucune base en service : la sauvegarde la remplace");
 
-        var ancienne = await restauration.RestaurerAsync(sauvegarde.Fichier, Etape);
+        var ancienne = await restauration.RestaurerAsync(fichier, Etape);
 
         // Journal de la base restaurée : attribué au titulaire, avec le super admin et sa validation
         try
@@ -203,13 +252,14 @@ public sealed class RestaurationsSuperAdmin(IServiceScopeFactory portees, IHorlo
         return resultat;
     }
 
-    private async Task<string> GedAsync(string source, Dictionary<string, object?> trace)
+    private async Task<string> GedAsync(string source, Dictionary<string, object?> trace, CleRestaurationOuverte? cle = null)
     {
+        using var _ = cle;
         using var p = portees.CreateScope();
         var s = p.ServiceProvider;
         var ged = s.GetRequiredService<ReglagesGed>();
-        Etape($"Copie de {source} vers {ged.Racine}");
-        var copies = await Task.Run(() => s.GetRequiredService<IStockageSauvegarde>().RestaurerDocuments(source, ged.Racine));
+        Etape($"Copie de {source} vers {ged.Racine}{(cle is null ? "" : " (documents chiffrés déchiffrés et contrôlés un par un)")}");
+        var copies = await Task.Run(() => s.GetRequiredService<IStockageSauvegarde>().RestaurerDocuments(source, ged.Racine, cle?.ClePrivee));
         Etape($"{copies} document(s) recopié(s)");
         try
         {

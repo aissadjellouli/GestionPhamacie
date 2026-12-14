@@ -62,19 +62,36 @@ internal static class ReglementsEndpoints
 
         var credits = api.MapGroup("/caisse/credits").ExigerPermission(Permissions.CaisseVendre);
 
-        credits.MapGet("", async (string? q, ConsulterCredits consulter, CancellationToken ct) =>
-            Results.Ok((await consulter.ListerAsync(q, ct)).Select(VersDto)));
+        // Carnet (script 253, E5) : la liste des patients en crédit lue est tracée (une trace par page, une fois par minute au plus ;
+        // jamais le texte tapé, seulement « texte saisi »)
+        credits.MapGet("", async (string? q, ConsulterCredits consulter, Pharma.Application.Commun.TraceConsultation trace, ClaimsPrincipal user,
+                CancellationToken ct) =>
+            {
+                var liste = await consulter.ListerAsync(q, ct);
+                await trace.NoterAsync(user.UtilisateurId(), Pharma.Application.Commun.ActionsCarnet.PatientsCreditConsultes, "patient", null,
+                    new Dictionary<string, object?> { ["texte_saisi"] = !string.IsNullOrWhiteSpace(q) }, Permissions.CaisseVendre,
+                    Pharma.Application.Commun.MotifsCarnet.Credits, ct);
+                return Results.Ok(liste.Select(VersDto));
+            });
 
         // Patients en crédit par page (règle des listes)
-        credits.MapGet("/page", async (string? q, int? page, int? taille, ConsulterCredits consulter, CancellationToken ct) =>
+        credits.MapGet("/page", async (string? q, int? page, int? taille, ConsulterCredits consulter, Pharma.Application.Commun.TraceConsultation trace,
+                ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var p = await consulter.PageAsync(q, Pharma.Application.Commun.DemandePage.Lire(page, taille), ct);
+                await trace.NoterAsync(user.UtilisateurId(), Pharma.Application.Commun.ActionsCarnet.PatientsCreditConsultes, "patient", null,
+                    new Dictionary<string, object?> { ["texte_saisi"] = !string.IsNullOrWhiteSpace(q), ["page"] = p.Numero }, Permissions.CaisseVendre,
+                    Pharma.Application.Commun.MotifsCarnet.Credits, ct);
                 return Results.Ok(new PageDto<PatientEnCreditDto>(p.Lignes.Select(VersDto).ToList(), p.Total, p.Numero, p.Taille));
             });
 
-        credits.MapGet("/{patientId:long}", async (long patientId, ConsulterCredits consulter, CancellationToken ct) =>
+        // Carnet des opérations (loi 25-11) : la fiche de crédit d'un patient lue est tracée (une fois par minute au plus)
+        credits.MapGet("/{patientId:long}", async (long patientId, ConsulterCredits consulter, Pharma.Application.Commun.TraceConsultation trace,
+                ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var s = await consulter.SituationAsync(patientId, ct);
+                await trace.NoterAsync(user.UtilisateurId(), Pharma.Application.Commun.ActionsCarnet.CreditsConsultes, "patient", patientId,
+                    new Dictionary<string, object?>(), Permissions.CaisseVendre, Pharma.Application.Commun.MotifsCarnet.Credits, ct);
                 return Results.Ok(new SituationCreditDto(VersDto(s.Patient),
                     s.Ventes.Select(v => new VenteACreditDto(v.Numero, v.Date, v.Montant, v.Regle, v.Reste, v.Id, v.Facture, v.Remise)).ToList(),
                     (s.Mouvements ?? []).Select(m => new MouvementCreditDto(m.Date, m.Type, m.Montant, m.SoldeApres, m.Vente, m.Employe, m.Poste, m.Reference, m.EmployeId, m.Remise)).ToList(),
@@ -95,7 +112,8 @@ internal static class ReglementsEndpoints
             {
                 var (contenu, nom) = await imprimer.ExecuterAsync(patientId, ct);
                 return Results.File(contenu, "application/pdf", nom);
-            });
+            })
+           .JournaliserExportNominatif("releve_credit");
 
         // Correction de la dette par le titulaire, avec motif : inscrite au relevé et au journal
         credits.MapPost("/{patientId:long}/correction", async (long patientId, CorrectionCreditRequete req, CorrigerDetteCredit corriger,

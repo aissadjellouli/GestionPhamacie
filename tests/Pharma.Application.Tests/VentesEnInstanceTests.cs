@@ -112,6 +112,38 @@ public class VentesEnInstanceTests
         Assert.Equal("boites", deuxFois.Champ);
     }
 
+    /// <summary>
+    /// Décision du titulaire du 2026-12-12 (recommandation 2 des lots 3 à 5, script 238) : quand le lot pris n'est pas celui qui périme le
+    /// premier, la raison est demandée à la prise en instance comme à la vente (péremption vérifiée par le logiciel, sinon au choix),
+    /// écrite avec la ligne et journalisée.
+    /// </summary>
+    [Fact]
+    public async Task Raison_du_lot_exigee_a_la_prise_quand_un_lot_plus_ancien_est_en_stock()
+    {
+        var catalogue = new CatalogueEnMemoire();
+        catalogue.Situations[90] = new SituationLotVente(90, SituationLot.Obligatoire, "SI40", 89, "SI39");
+        PrendreEnInstance PriseAvec(Faux f) => new(f, catalogue, new DroitsFactices(Permissions.CaisseVenteInstance), new Horloge());
+
+        var sans = await Assert.ThrowsAsync<RegleMetierException>(() => PriseAvec(new Faux()).ExecuterAsync(Saisie(), Vendeur));
+        Assert.Equal("raison_lot", sans.Champ);
+        Assert.Contains("SI39", sans.Message);
+
+        var verifiee = await Assert.ThrowsAsync<RegleMetierException>(() => PriseAvec(new Faux()).ExecuterAsync(
+            new SaisiePriseInstance(Patient, [new LignePriseInstance(9, 90, 2, RaisonLot: RaisonLot.Peremption)], 7), Vendeur));
+        Assert.Equal("raison_lot", verifiee.Champ);   // « péremption » seulement si le logiciel l'a vérifiée
+
+        var f = new Faux();
+        await PriseAvec(f).ExecuterAsync(new SaisiePriseInstance(Patient, [new LignePriseInstance(9, 90, 2, RaisonLot: RaisonLot.Abimee)], 7), Vendeur);
+        Assert.Equal(RaisonLot.Abimee, f.Prise!.Lignes.Single().RaisonLot);
+        Assert.Contains("abimee", System.Text.Json.JsonSerializer.Serialize(f.Journal!.Details));
+
+        // Aucun lot plus ancien : aucune raison gardée, même si le poste en envoie une
+        var g = new Faux();
+        await Prise(g, Permissions.CaisseVenteInstance).ExecuterAsync(
+            new SaisiePriseInstance(Patient, [new LignePriseInstance(9, 90, 2, RaisonLot: RaisonLot.Abimee)], 7), Vendeur);
+        Assert.Null(g.Prise!.Lignes.Single().RaisonLot);
+    }
+
     [Fact]
     public async Task Fiche_patient_obligatoire()
     {

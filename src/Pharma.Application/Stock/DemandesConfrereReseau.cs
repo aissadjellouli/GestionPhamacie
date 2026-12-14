@@ -22,9 +22,13 @@ namespace Pharma.Application.Stock;
 public sealed record OfficineGroupe(Guid Id, string Nom, string? Telephone, string? WilayaCode, string? Commune, string Relation = RegleRelationsLegeres.Groupe);
 
 /// <summary>Mise en relation avec une officine légère, vue au central (H2-1, central 121). Identité de la légère seulement une fois acceptée.
-/// RetireePar : « equipee » ou « legere ».</summary>
+/// RetireePar : « equipee » ou « legere ». Passee (script central 129) : relation acceptée dont la légère est passée au logiciel complet :
+/// la fiche n'est plus marquée « officine légère » (continuité des relations, décision du titulaire du 2026-12-12).</summary>
+/// <summary>Script central 131 : relation acceptée avant le passage de cette officine (ancienne légère) au logiciel complet.</summary>
+public sealed record RelationPasseeCentrale(Guid Id, Guid Officine, string? Nom, string? WilayaCode, string? Commune);
+
 public sealed record RelationLegereCentrale(Guid Id, string Etat, Guid? Legere, string? Nom, string? Telephone, string? WilayaCode, string? Commune,
-    string? RetireePar, DateTime ModifieLeUtc);
+    string? RetireePar, DateTime ModifieLeUtc, bool Passee = false);
 
 /// <summary>Produit d'une demande entre officines : rang (1, 2…), nom, n° d'enregistrement et code-barres (reconnaissance chez l'autre officine), boîtes.</summary>
 public sealed record LigneDemandeReseau(int Rang, string Produit, string? NumEnregistrement, string? CodeBarre, int Quantite);
@@ -94,6 +98,10 @@ public interface IClientConfreresCentral
     Task<string> RetirerRelationAsync(string adresse, Guid id, CancellationToken ct = default);
     /// <summary>H2-1 : mises en relation de l'officine avec des officines légères (200 au plus, les plus récentes).</summary>
     Task<IReadOnlyList<RelationLegereCentrale>> RelationsAsync(string adresse, CancellationToken ct = default);
+    /// <summary>Script central 131 : relations acceptées avant le passage de cette officine (ancienne légère) au logiciel complet.</summary>
+    Task<IReadOnlyList<RelationPasseeCentrale>> RelationsPasseesAsync(string adresse, CancellationToken ct = default);
+    /// <summary>Script central 131 : retrait par l'ancienne légère (statut : ok, inconnu) ; même effet qu'un retrait ordinaire.</summary>
+    Task<string> RetirerRelationPasseeAsync(string adresse, Guid id, CancellationToken ct = default);
 }
 
 /// <summary>Dépôt local des demandes entre officines par le central (script 225).</summary>
@@ -137,6 +145,8 @@ public interface IDemandesConfrereReseau
     Task EnregistrerRelationAsync(long confrereId, Guid relation, long utilisateurId, JournalDansTransaction journal, CancellationToken ct = default);
     /// <summary>H2-1 : mise en relation retirée depuis la fiche : état « retiree », fiche déliée de la légère, journal dans la même transaction.</summary>
     Task RetirerRelationAsync(long confrereId, long utilisateurId, JournalDansTransaction journal, CancellationToken ct = default);
+    /// <summary>Script central 131 : relation reprise de la version légère retirée : fiche déliée de l'officine (si elle l'est encore), journal dans la même transaction.</summary>
+    Task RetirerRelationPasseeAsync(long confrereId, Guid officine, long utilisateurId, JournalDansTransaction journal, CancellationToken ct = default);
     /// <summary>H2-1 : une fiche a-t-elle une mise en relation en attente ou acceptée (la relève lit alors les relations au central) ?</summary>
     Task<bool> RelationsASuivreAsync(CancellationToken ct = default);
     /// <summary>H2-1 : état des mises en relation lu au central appliqué aux fiches (acceptée : reliée à la légère ; refusée ou retirée :
@@ -534,6 +544,44 @@ public sealed class GererDemandesRecues(IDemandesConfrereReseau depot, IClientCo
         await depot.RetirerRelationAsync(confrereId, utilisateurId, new JournalDansTransaction("confrere_relation_legere_retiree", "confrere", confrereId,
             new Dictionary<string, object?> { ["confrere"] = c.Nom, ["etat_avant"] = c.RelationEtat, ["deja_close_au_central"] = statut == "inconnu" ? true : null },
             Permissions.StockEchanger), ct);
+        signaux?.Signaler(Caisse.SortesSignal.Confreres);
+    }
+
+    /// <summary>
+    /// Script central 131 (décision du titulaire du 2026-12-12) : relations reprises de la version légère, vues par l'ancienne officine
+    /// légère passée au logiciel complet (vide pour une officine qui n'a jamais été légère).
+    /// </summary>
+    public async Task<IReadOnlyList<RelationPasseeCentrale>> RelationsPasseesAsync(long utilisateurId, CancellationToken ct = default)
+    {
+        await GererConfreres.ExigerAsync(droits, utilisateurId, ct);
+        var adresse = await AdresseAsync(ct);
+        try { return await client.RelationsPasseesAsync(adresse, ct); }
+        catch (Exception e) when (CentralVitrine.Motif(e, ct) is { } motif) { throw new RegleMetierException(MessageRelation(motif)); }
+    }
+
+    /// <summary>
+    /// Script central 131 : l'ancienne officine légère retire, depuis la fiche, une relation reprise de la version légère. Même effet qu'un
+    /// retrait ordinaire (demandes ouvertes annulées au central, journal des deux officines) ; la fiche est déliée. La relation est
+    /// retrouvée au central par l'officine de la fiche (jamais fournie par l'écran).
+    /// </summary>
+    public async Task RetirerRelationPasseeAsync(long confrereId, long utilisateurId, CancellationToken ct = default)
+    {
+        await GererConfreres.ExigerAsync(droits, utilisateurId, ct);
+        var c = await echanges.ConfrereAsync(confrereId, ct) ?? throw new RegleMetierException("Confrère introuvable.", "confrere");
+        const string Aucune = "n'a pas de relation reprise de votre version légère.";
+        if (c.OfficineReseau is not { } officine || c.RelationOuverte) throw new RegleMetierException($"{c.Nom} {Aucune}", "confrere");
+        var adresse = await AdresseAsync(ct);
+        string statut;
+        try
+        {
+            var relation = (await client.RelationsPasseesAsync(adresse, ct)).FirstOrDefault(r => r.Officine == officine)
+                ?? throw new RegleMetierException($"{c.Nom} {Aucune}", "confrere");
+            statut = await client.RetirerRelationPasseeAsync(adresse, relation.Id, ct);
+        }
+        catch (Exception e) when (CentralVitrine.Motif(e, ct) is { } motif) { throw new RegleMetierException(MessageRelation(motif)); }
+        if (statut != "ok") throw new RegleMetierException($"{c.Nom} {Aucune}", "confrere");
+        await depot.RetirerRelationPasseeAsync(confrereId, officine, utilisateurId, new JournalDansTransaction("confrere_relation_passee_retiree", "confrere",
+            confrereId, new Dictionary<string, object?> { ["confrere"] = c.Nom }, Permissions.StockEchanger), ct);
         signaux?.Signaler(Caisse.SortesSignal.Confreres);
     }
 

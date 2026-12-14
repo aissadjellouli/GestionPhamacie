@@ -138,4 +138,26 @@ public sealed class ActivationsOffreSqlTests(CopieSql copie) : IClassFixture<Cop
         Assert.False(await new ActivationsOffreSql(ls).LeverRefusAsync(id));
         Assert.NotNull((await sql.ListerAsync()).Single(a => a.Id == id).RefuseeLeUtc);
     }
+
+    [FactSql]
+    public async Task Code_obligatoire_debut_de_l_essai_lu_et_lecture_seule_notee_une_fois_par_fin_d_essai()
+    {
+        // Script 240 : une ligne posée au passage du script, jamais modifiée
+        var sql = new ActivationsOffreSql(copie.Source);
+        var debut = await sql.DebutEssaiAsync();
+        Assert.NotNull(debut);
+        Assert.Equal(DateTimeKind.Utc, debut!.Value.Kind);
+        await using (var modif = copie.Verif.CreateCommand("UPDATE offre_essai SET debut_le = now() + interval '1 year'"))
+            await Assert.ThrowsAsync<PostgresException>(() => modif.ExecuteNonQueryAsync());
+        Assert.Equal(debut, await sql.DebutEssaiAsync());
+
+        // Lecture seule : une seule ligne au journal par fin d'essai ; base en lecture seule : rien n'est noté, aucune erreur
+        var fin = new DateOnly(2031, 1, 15);
+        Assert.True(await sql.SignalerLectureSeuleAsync(fin));
+        Assert.False(await sql.SignalerLectureSeuleAsync(fin));
+        Assert.Equal(1, await CompterAsync(OffreCourante.ActionLectureSeule));
+        await using var ls = LectureSeule();
+        Assert.False(await new ActivationsOffreSql(ls).SignalerLectureSeuleAsync(fin.AddDays(1)));
+        Assert.Equal(1, await CompterAsync(OffreCourante.ActionLectureSeule));
+    }
 }

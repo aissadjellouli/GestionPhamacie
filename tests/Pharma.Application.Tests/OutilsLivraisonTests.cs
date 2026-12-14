@@ -176,11 +176,28 @@ public sealed class OutilsLivraisonTests : IDisposable
         Assert.Equal(2, DroitsLivraison.Scripts("").Count);
         Assert.Equal(2, DroitsLivraison.Scripts(null).Count);
 
-        // Les programmes restent lisibles par les utilisateurs ; « scripts » (sans tenir compte de la casse) reçoit les droits restreints
+        // Poste reste lisible par les utilisateurs ; « scripts » et « Api » (sans tenir compte de la casse) reçoivent les droits restreints
         Assert.True(DroitsLivraison.AccordeAuxGroupesLarges(DroitsLivraison.Programmes()));
         Assert.False(DroitsLivraison.AccordeAuxGroupesLarges(DroitsLivraison.PourDossier("Scripts", "S-1-5-80-1")));
-        Assert.True(DroitsLivraison.AccordeAuxGroupesLarges(DroitsLivraison.PourDossier("Api", null)));
+        Assert.False(DroitsLivraison.AccordeAuxGroupesLarges(DroitsLivraison.PourDossier("Api", null)));
+        Assert.False(DroitsLivraison.AccordeAuxGroupesLarges(DroitsLivraison.PourDossier("api", @"NT SERVICE\Tracodex API")));
         Assert.True(DroitsLivraison.AccordeAuxGroupesLarges(DroitsLivraison.PourDossier("Poste", null)));
+    }
+
+    [Fact]
+    public void Le_dossier_api_est_ferme_aux_utilisateurs_et_donne_explicitement_la_lecture_au_service_et_a_la_copie_de_la_ged()
+    {
+        var regles = DroitsLivraison.Api(@"NT SERVICE\Tracodex API");
+        Assert.False(DroitsLivraison.AccordeAuxGroupesLarges(regles));
+        Assert.Contains(regles, r => r.Sid == CompteConnu.Systeme && r.Droit == DroitDossier.ControleTotal);
+        Assert.Contains(regles, r => r.Sid == CompteConnu.Administrateurs && r.Droit == DroitDossier.ControleTotal);
+        Assert.Contains(regles, r => r.Compte == @"NT SERVICE\Tracodex API" && r.Droit == DroitDossier.LectureExecution && !r.SiExiste);
+        // Compte de la tâche « copier-ged » : lecture et exécution, ignoré si ce compte n'existe pas sur le PC
+        Assert.Contains(regles, r => r.Compte == "PharmaGedCopie" && r.Droit == DroitDossier.LectureExecution && r.SiExiste);
+        Assert.Equal(4, regles.Count);
+        // Service sous le compte système : SYSTEM, administrateurs et copie de la GED seulement
+        Assert.Equal(3, DroitsLivraison.Api("LocalSystem").Count);
+        Assert.Equal(3, DroitsLivraison.Api(null).Count);
     }
 
     [Fact]
@@ -203,6 +220,27 @@ public sealed class OutilsLivraisonTests : IDisposable
     }
 
     [Fact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public void Le_descripteur_du_dossier_api_ignore_le_compte_de_copie_s_il_n_existe_pas_et_n_ouvre_rien_aux_groupes_larges()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var regles = new List<RegleDroit>(DroitsLivraison.Api("S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"))
+        {
+            new(null, "CompteQuiNExistePasSurCePc" + Guid.NewGuid().ToString("N")[..8], DroitDossier.LectureExecution, SiExiste: true),
+        };
+        var droits = DroitsLivraison.Construire(regles);
+        var sids = droits.GetAccessRules(true, false, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Select(r => r.IdentityReference.Value).ToList();
+        Assert.True(droits.AreAccessRulesProtected);
+        Assert.DoesNotContain("S-1-5-32-545", sids);
+        Assert.DoesNotContain("S-1-5-11", sids);
+        Assert.DoesNotContain("S-1-1-0", sids);
+        Assert.Contains("S-1-5-18", sids);
+        Assert.Contains("S-1-5-32-544", sids);
+        // Un compte obligatoire inconnu reste une erreur (jamais un dossier à moitié protégé en silence)
+        Assert.ThrowsAny<Exception>(() => DroitsLivraison.Construire([new RegleDroit(null, "CompteObligatoireInconnu" + Guid.NewGuid().ToString("N")[..8], DroitDossier.LectureExecution)]));
+    }
+
+    [Fact]
     public async Task La_commande_de_protection_pose_les_droits_de_chaque_dossier_selon_son_nom()
     {
         var b = Creer();
@@ -211,7 +249,9 @@ public sealed class OutilsLivraisonTests : IDisposable
         Assert.Equal(0, await Lancer(b, "droits_livraison", "--Racine", racine, "--Dossiers", "Api", "Poste", "scripts", "--CompteService", @"NT SERVICE\Tracodex API"));
         var poses = ((PoseDroitsSimulee)b.C.Droits).Poses;
         Assert.Equal(3, poses.Count);
-        Assert.True(DroitsLivraison.AccordeAuxGroupesLarges(poses.Single(p => p.Dossier.EndsWith("Api")).Regles));
+        Assert.False(DroitsLivraison.AccordeAuxGroupesLarges(poses.Single(p => p.Dossier.EndsWith("Api")).Regles));
+        Assert.Contains(poses.Single(p => p.Dossier.EndsWith("Api")).Regles, r => r.Compte == "PharmaGedCopie");
+        Assert.True(DroitsLivraison.AccordeAuxGroupesLarges(poses.Single(p => p.Dossier.EndsWith("Poste")).Regles));
         Assert.False(DroitsLivraison.AccordeAuxGroupesLarges(poses.Single(p => p.Dossier.EndsWith("scripts")).Regles));
         Assert.Contains(poses.Single(p => p.Dossier.EndsWith("scripts")).Regles, r => r.Compte == @"NT SERVICE\Tracodex API");
 
@@ -583,7 +623,7 @@ public sealed class OutilsLivraisonTests : IDisposable
             if (i is not (113 or 119)) File.WriteAllText(Path.Combine(migration, $"{i:000}_script.sql"), "SELECT 1;");
         var entete = enteteAJour ? $"-- 001 à {dernier:000}" : "-- 001 à 001";
         foreach (var f in new[] { "01_schema.sql", "03_seed_referentiel.sql" }) File.WriteAllText(Path.Combine(init, f), entete);
-        foreach (var f in new[] { "02_fuseau_horaire.sql", "04_111b_roles_integrite.sql", "05_163b_droit_identifiant_base.sql", "06_166b_droit_promotion_base.sql" }) File.WriteAllText(Path.Combine(init, f), "SELECT 1;");
+        foreach (var f in new[] { "02_fuseau_horaire.sql", "04_111b_roles_integrite.sql", "05_163b_droit_identifiant_base.sql", "06_166b_droit_promotion_base.sql", "07_245b_connexions_visibles_sonde.sql" }) File.WriteAllText(Path.Combine(init, f), "SELECT 1;");
         return depot;
     }
 
@@ -708,7 +748,7 @@ public sealed class OutilsLivraisonTests : IDisposable
         var appels = b.Lanceur.Appels.ToList();
         var super = appels.FindIndex(a => a.Arguments.Any(x => x.Contains("rolsuper")));
         var dump = appels.FindIndex(a => Path.GetFileName(a.Executable).Equals("pg_dump.exe", StringComparison.OrdinalIgnoreCase));
-        Assert.True(super >= 0, "le superutilisateur doit être contrôlé (163b et 166b)");
+        Assert.True(super >= 0, "le superutilisateur doit être contrôlé (163b, 166b et 245b)");
         Assert.True(dump < 0 || super < dump, "le mot de passe du superutilisateur est demandé avant la sauvegarde préalable");
         Assert.Equal(2, b.Saisie.Demandes);   // pharma_app, puis le superutilisateur
     }

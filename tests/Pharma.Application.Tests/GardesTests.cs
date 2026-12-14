@@ -287,7 +287,7 @@ public class GardesTests
     [Fact]
     public void Types_de_garde_libelles_de_la_liste_fermee()
     {
-        Assert.Equal(["nuit", "week-end", "jour férié"], [TypesGarde.Libelle(TypesGarde.Nuit), TypesGarde.Libelle(TypesGarde.WeekEnd), TypesGarde.Libelle(TypesGarde.Ferie)]);
+        Assert.Equal(["nuit", "vendredi", "jour férié"], [TypesGarde.Libelle(TypesGarde.Nuit), TypesGarde.Libelle(TypesGarde.WeekEnd), TypesGarde.Libelle(TypesGarde.Ferie)]);
         Assert.Equal("wilaya", TypesGarde.LibelleZone("wilaya"));
         Assert.Equal("commune", TypesGarde.LibelleZone("commune"));
     }

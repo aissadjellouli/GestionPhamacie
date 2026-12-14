@@ -203,10 +203,31 @@ public sealed class CompterLot(IInventaires inventaires, IPermissionService droi
 /// </summary>
 public sealed class ScannerBoiteInventaire(IInventaires inventaires, IPermissionService droits, IInventairesEquipe? equipe = null)
 {
-    public async Task<(long LigneId, string Produit, string NumeroLot, int Compte)> ExecuterAsync(long inventaireId, string? code, long utilisateurId, CancellationToken ct = default)
+    /// <remarks>
+    /// DonneesNonLues (2026-12-14) : Data Matrix lu en partie seulement ; la boîte est comptée quand même (alerte non bloquante) et un
+    /// refus porte aussi l'alerte. Le lot est cherché avec les seules données sûres du code (voir IInventaires.LotParCodeAsync).
+    /// Vaut pour tout comptage, y compris celui des psychotropes (inventaire trimestriel, script 250).
+    /// </remarks>
+    public async Task<(long LigneId, string Produit, string NumeroLot, int Compte, bool DonneesNonLues)> ExecuterAsync(long inventaireId, string? code,
+        long utilisateurId, CancellationToken ct = default)
     {
         await droits.ExigerAsync(utilisateurId, Permissions.StockAjuster, "faire un inventaire", ct);
         if (string.IsNullOrWhiteSpace(code)) throw new RegleMetierException("Code vide.");
+        var nonLues = Gs1DataMatrix.DonneesNonLuesDans(code);
+        try
+        {
+            var (ligneId, produit, numeroLot, compte) = await CompterAsync(inventaireId, code, utilisateurId, ct);
+            return (ligneId, produit, numeroLot, compte, nonLues);
+        }
+        catch (RegleMetierException ex) when (nonLues)
+        {
+            throw new RegleMetierException(Gs1DataMatrix.AvecAlerte(ex.Message, true), ex.Champ);
+        }
+    }
+
+    private async Task<(long LigneId, string Produit, string NumeroLot, int Compte)> CompterAsync(long inventaireId, string code, long utilisateurId,
+        CancellationToken ct)
+    {
         var d = await CompterLot.EnCours(inventaires, inventaireId, ct);
         var lotId = await inventaires.LotParCodeAsync(code.Trim(), ct)
                     ?? throw new RegleMetierException("Ce code ne désigne pas un lot précis : saisissez la quantité à la main.");

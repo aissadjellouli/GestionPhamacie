@@ -310,11 +310,12 @@ public sealed class DatePlancherFichier(string fichier, ILogger<DatePlancherFich
     private readonly object verrou = new();
 
     // Relu depuis un fichier JSON : noms gardés à l'obfuscation (docs/protection-du-code.md § 9.7)
-    [System.Reflection.Obfuscation(Exclude = true, ApplyToMembers = true)]
     // Revue n° 49 : Constatations (empreinte du code → première constatation « serveur non déclaré ») et SignatureMax (plus grande date de
     // signature vue) ; un fichier plus ancien (sans ces champs) se relit tel quel
+    // Code obligatoire (décision du titulaire du 2026-12-12) : DebutEssai, début de la période d'essai gardé hors base
+    [System.Reflection.Obfuscation(Exclude = true, ApplyToMembers = true)]
     private sealed record Contenu(DateTime? Utc, DateTime? Centrale = null, DateTime? Vue = null,
-        Dictionary<string, DateTime>? Constatations = null, DateTime? SignatureMax = null);
+        Dictionary<string, DateTime>? Constatations = null, DateTime? SignatureMax = null, DateTime? DebutEssai = null);
 
     /// <summary>Constatations gardées au plus (les plus anciennes au-delà sont oubliées : un code ne se refuse que sur un serveur non déclaré).</summary>
     public const int ConstatationsMax = 50;
@@ -414,13 +415,29 @@ public sealed class DatePlancherFichier(string fichier, ILogger<DatePlancherFich
         }
     }
 
+    public DateTime? LireDebutEssai()
+    {
+        lock (verrou) return Utc(LireContenu()?.DebutEssai);
+    }
+
+    public void NoterDebutEssai(DateTime utc)
+    {
+        lock (verrou)
+        {
+            var c = LireContenu() ?? new Contenu(null);
+            var u = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+            if (c.DebutEssai is { } d && Utc(d) <= u) return;   // jamais avancé
+            EcrireContenu(c with { DebutEssai = u });
+        }
+    }
+
     private void EcrireContenu(Contenu c)
     {
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(fichier)!);
             var temporaire = fichier + ".partiel";
-            File.WriteAllText(temporaire, JsonSerializer.Serialize(c with { Utc = Utc(c.Utc), Centrale = Utc(c.Centrale), Vue = Utc(c.Vue), SignatureMax = Utc(c.SignatureMax) }));
+            File.WriteAllText(temporaire, JsonSerializer.Serialize(c with { Utc = Utc(c.Utc), Centrale = Utc(c.Centrale), Vue = Utc(c.Vue), SignatureMax = Utc(c.SignatureMax), DebutEssai = Utc(c.DebutEssai) }));
             FichiersProteges.Restreindre(temporaire);
             File.Move(temporaire, fichier, overwrite: true);
         }

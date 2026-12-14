@@ -20,7 +20,7 @@ public static class TypesGarde
     public static string Libelle(string type) => type switch
     {
         Nuit => "nuit",
-        WeekEnd => "week-end",
+        WeekEnd => "vendredi",   // code interne « week_end » gardé ; libellé « vendredi » de l'arrêté (2026-12-13)
         Ferie => "jour férié",
         _ => type
     };

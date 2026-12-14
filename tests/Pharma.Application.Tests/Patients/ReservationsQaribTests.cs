@@ -69,8 +69,8 @@ public class ReservationsQaribTests
         public Exception? Panne { get; set; }
         public List<ReservationCentrale> Reservations { get; set; } =
         [
-            new(Reservation, Dossier, "principale", "Karim", "AB12", Maintenant.AddHours(20), [new(2, 2, 1, 480.00m), new(1, 1, 2, 250.00m)]),
-            new("5c1c8c1e-1f4e-4a54-9d5e-3a6c2f0a7b22", "aaaaaaaa-4a59-4e6f-8a90-123456000002", "complement", "Salima", "ZZ99", Maintenant.AddHours(30), [new(1, 1, 1, 100m)]),
+            new(Reservation, Dossier, "principale", "Karim", "AB12", Maintenant.AddHours(20), [new(2, 2, 1), new(1, 1, 2)]),
+            new("5c1c8c1e-1f4e-4a54-9d5e-3a6c2f0a7b22", "aaaaaaaa-4a59-4e6f-8a90-123456000002", "complement", "Salima", "ZZ99", Maintenant.AddHours(30), [new(1, 1, 1)]),
         ];
         public ResultatAnnulationCentral Reponse { get; set; } = new("ok", "annule", "aucune");
         public List<string?> Lectures { get; } = [];
@@ -143,7 +143,7 @@ public class ReservationsQaribTests
     public async Task Un_produit_retire_du_catalogue_n_invente_pas_de_nom_et_une_fin_de_code_invalide_est_ignoree()
     {
         var m = new Monde();
-        m.Central.Reservations = [new(Reservation, Dossier, "principale", "Karim", "ab1I", Maintenant.AddHours(2), [new(1, 99, 1, 100m)])];
+        m.Central.Reservations = [new(Reservation, Dossier, "principale", "Karim", "ab1I", Maintenant.AddHours(2), [new(1, 99, 1)])];
         var res = Assert.Single((await m.Lister().ExecuterAsync(Dossier, null, Vendeuse)).Reservations);
         Assert.Equal(ResultatReservationsQarib.TexteProduitInconnu, res.Lignes.Single().Nom);
         Assert.Null(res.CodeFin);   // minuscules, I : jamais dans l'alphabet des codes
@@ -251,21 +251,22 @@ public class ReservationsQaribTests
     // ---------------------------------------------------------------- Ticket de préparation
 
     private static TicketPreparationQarib Ticket(string? fin = "AB12") => new("Pharmacie Essai", "Karim", TicketPreparationQarib.NumeroCourt(Dossier), fin, new DateTime(2026, 12, 6, 18, 30, 0),
-        [new LigneTicketPreparationQarib("DOLIPRANE 1000 mg", 2, 250.00m), new LigneTicketPreparationQarib("AMOXICILLINE 500 mg", 1, 480.50m)]);
+        [new LigneTicketPreparationQarib("DOLIPRANE 1000 mg", 2), new LigneTicketPreparationQarib("AMOXICILLINE 500 mg", 1)]);
 
     [Fact]
-    public void Le_ticket_porte_le_titre_le_prenom_le_dossier_la_fin_du_code_les_lignes_et_la_limite()
+    public void Le_ticket_porte_le_titre_le_prenom_le_dossier_la_fin_du_code_les_lignes_la_limite_sans_prix_ni_engagement()
     {
         var t = Ticket().Textes();
-        Assert.Equal("Tracodex Qarib · À retirer", t[0]);
+        Assert.Equal("Tracodex Qarib · Mis de côté", t[0]);
         Assert.Equal("Pharmacie Essai", t[1]);
         Assert.Contains("Patient : Karim", t);
         Assert.Contains("Dossier n° 069171", t);
         Assert.Contains("Code : **** AB12", t);
-        Assert.Contains("DOLIPRANE 1000 mg", t);
-        Assert.Contains("  2 × 250,00 DA = 500,00 DA", t.Select(l => l.Replace(' ', ' ').Replace(' ', ' ')));
-        Assert.Contains("Total annoncé : 980,50 DA", t.Select(l => l.Replace(' ', ' ').Replace(' ', ' ')));
-        Assert.Contains("À retirer avant le 06/12/2026 18:30", t);
+        Assert.Contains("2 × DOLIPRANE 1000 mg", t);
+        Assert.Contains("1 × AMOXICILLINE 500 mg", t);
+        Assert.Contains("Mis de côté jusqu'au 06/12/2026 18:30", t);
+        Assert.Equal("Sans prix ni engagement : délivrance et prix décidés au comptoir.", t[^1]);
+        Assert.DoesNotContain(t, l => l.Contains("DA", StringComparison.Ordinal) || l.Contains("Total", StringComparison.OrdinalIgnoreCase));   // jamais de prix (2026-12-13)
     }
 
     [Fact]
@@ -298,6 +299,5 @@ public class ReservationsQaribTests
         var t = new TicketPreparationQarib("Pharmacie", null, "069171", "AB12", new DateTime(2026, 12, 6, 8, 0, 0), []).Textes();
         Assert.Contains("Patient", t);
         Assert.DoesNotContain(t, l => l.StartsWith("Patient :", StringComparison.Ordinal));
-        Assert.Equal(0m, new TicketPreparationQarib("P", null, "1", null, DateTime.Now, []).Total);
     }
 }

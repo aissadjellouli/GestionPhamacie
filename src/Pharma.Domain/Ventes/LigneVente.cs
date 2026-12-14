@@ -121,17 +121,8 @@ public class LigneVente
         RemiseAutoPct = _pctCatalogue;
     }
 
-    /// <summary>Remise automatique du produit ou de sa catégorie (%), avant comparaison avec le prix annoncé d'un retrait Tracodex Qarib.</summary>
+    /// <summary>Remise automatique du produit ou de sa catégorie (%).</summary>
     private decimal _pctCatalogue;
-
-    /// <summary>
-    /// Retrait d'une réservation Tracodex Qarib : réduction totale de la ligne (DA) pour ramener les boîtes réservées au prix annoncé au patient. C'est une réduction
-    /// AUTOMATIQUE (décidée par le titulaire, comme une remise automatique) : jamais sur une ligne remboursable ni en tiers payant (contrôlé par Vente), jamais sur le SHP,
-    /// et non cumulée avec la remise automatique du jour (la plus favorable au patient l'emporte).
-    /// </summary>
-    public decimal ReductionPrixAnnonce { get; private set; }
-
-    internal void FixerReductionPrixAnnonce(decimal montant) => ReductionPrixAnnonce = Math.Max(montant, 0);
 
     /// <summary>
     /// Réductions de la ligne, sur la part du patient hors SHP (le SHP n'est jamais réduit) : remise automatique, puis remise du vendeur
@@ -141,18 +132,6 @@ public class LigneVente
     {
         var baseReduction = Math.Max(MontantPatient - Math.Min(Shp * Quantite, MontantPatient), 0);
         var autoCatalogue = Math.Round(baseReduction * _pctCatalogue / 100m, 2, MidpointRounding.AwayFromZero);
-        var annonce = Math.Min(ReductionPrixAnnonce, baseReduction);
-        if (annonce > autoCatalogue)
-        {
-            // Prix annoncé (retrait Qarib) plus favorable que la remise automatique du jour : montant exact, pourcentage équivalent pour l'affichage et le registre
-            RemiseAutoPct = Math.Min(Math.Round(annonce / baseReduction * 100m, 2, MidpointRounding.AwayFromZero), 100);
-            var manuelleQ = additionner ? manuellePct : 0;
-            PctApplique = Math.Min(RemiseAutoPct + manuelleQ, 100);
-            ReductionAuto = annonce;
-            ReductionManuelle = manuelleQ == 0 ? 0
-                : Math.Min(Math.Round(baseReduction * manuelleQ / 100m, 2, MidpointRounding.AwayFromZero), baseReduction - annonce);
-            return;
-        }
         RemiseAutoPct = _pctCatalogue;
         var manuelle = RemiseAutoPct == 0 || additionner ? manuellePct : 0;
         PctApplique = Math.Min(RemiseAutoPct + manuelle, 100);
