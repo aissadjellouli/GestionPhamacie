@@ -343,7 +343,8 @@ public sealed record PatientDto(
 /// <summary>Fiche complète d'un patient (SoldeCredit en lecture seule).</summary>
 public sealed record FichePatientDto(long Id, string Nom, string? Prenom, DateOnly? DateNaissance, string? Telephone, string? Email, string? NumAssure,
     long? OrganismeId, bool Chronique, decimal PlafondCredit, decimal SoldeCredit = 0, string? Lien = null, long? AssurePrincipalId = null,
-    IReadOnlyList<ProchePatientDto>? Candidats = null, ProchePatientDto? Proposition = null, DateOnly? DateFinDroit = null, bool PlusDe75Ans = false);
+    IReadOnlyList<ProchePatientDto>? Candidats = null, ProchePatientDto? Proposition = null, DateOnly? DateFinDroit = null, bool PlusDe75Ans = false,
+    ChoixPrevenirRequete? Prevenir = null);
 /// <summary>
 /// Fiche proche d'un patient (script 090) : Candidats = fiches qui peuvent être son assuré principal (même n° de base, assuré actuel) ;
 /// Proposition = rattachement proposé (même n° de base, suffixe différent), à accepter ou non par le vendeur.

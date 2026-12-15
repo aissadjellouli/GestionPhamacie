@@ -103,17 +103,20 @@
             <h2 id="t-nouveau-patient">Nouveau patient</h2>
             @* Mêmes champs qu'à la caisse ; après un refus, la saisie reste (seul le message change) *@
             <div class="sous-formulaire fiche-medecin" role="group" aria-label="Nouveau patient">
-                <input type="text" aria-label="Nom (obligatoire)" data-champ="nom_patient" placeholder="Nom *" @ref="champNom" @bind="np.Nom" @bind:event="oninput"
-                       class="@Obligatoire.Classe(NomManquant)" aria-invalid="@Obligatoire.Aria(NomManquant)" />
-                <input type="text" aria-label="Prénom" placeholder="Prénom" @bind="np.Prenom" />
-                <input type="text" aria-label="Téléphone" data-champ="telephone" placeholder="Téléphone" @bind="np.Telephone" />
-                <input type="email" aria-label="E-mail (facultatif)" data-champ="email" placeholder="E-mail" maxlength="120" @bind="np.Email" />
-                <input type="text" aria-label="N° d’assuré" placeholder="N° d’assuré" @bind="np.NumAssure" />
-                <select class="selection" aria-label="Organisme" @bind="np.OrganismeId">
-                    <option value="0">Sans organisme</option>
-                    @foreach (var o in organismes) { <option value="@o.Id">@o.Code</option> }
-                </select>
-                <input type="number" min="0" aria-label="Plafond de crédit (DA)" data-champ="plafond" placeholder="Plafond de crédit (DA)" @bind="np.Plafond" />
+                @* Étiquette visible au-dessus de chaque champ (décision du titulaire du 2026-12-15), comme à la caisse *@
+                <div class="champ"><label for="nf-nom" class="etiquette-champ requis">Nom</label>
+                    <input id="nf-nom" type="text" data-champ="nom_patient" @ref="champNom" @bind="np.Nom" @bind:event="oninput"
+                           class="@Obligatoire.Classe(NomManquant)" aria-invalid="@Obligatoire.Aria(NomManquant)" /></div>
+                <div class="champ"><label for="nf-prenom">Prénom</label><input id="nf-prenom" type="text" @bind="np.Prenom" /></div>
+                <div class="champ"><label for="nf-tel">Téléphone</label><input id="nf-tel" type="text" data-champ="telephone" @bind="np.Telephone" /></div>
+                <div class="champ"><label for="nf-mail">E-mail</label><input id="nf-mail" type="email" data-champ="email" maxlength="120" @bind="np.Email" /></div>
+                <div class="champ"><label for="nf-assure">N° d’assuré</label><input id="nf-assure" type="text" @bind="np.NumAssure" /></div>
+                <div class="champ"><label for="nf-org">Organisme</label>
+                    <select id="nf-org" class="selection" @bind="np.OrganismeId">
+                        <option value="0">Sans organisme</option>
+                        @foreach (var o in organismes) { <option value="@o.Id">@o.Code</option> }
+                    </select></div>
+                <div class="champ"><label for="nf-plafond">Plafond de crédit (DA)</label><input id="nf-plafond" type="number" min="0" data-champ="plafond" @bind="np.Plafond" /></div>
                 @if (NomManquant) { <span class="message-champ fiche-pleine-largeur">Le nom du patient est obligatoire.</span> }
                 @if (erreurNouveau is not null) { <div class="erreur" role="alert">@erreurNouveau</div> }
                 @if (patientExistant is { } existant)

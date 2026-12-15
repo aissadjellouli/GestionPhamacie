@@ -25,13 +25,13 @@ Légende des états :
 
 | État | Nombre de fonctions |
 | --- | --- |
-| Fait | 345 |
+| Fait | 348 |
 | En cours | 1 |
 | En attente | 44 |
 | Bloqué | 10 |
 | Non proposé | 2 |
 | À vérifier | 0 |
-| **Total** | **402** |
+| **Total** | **405** |
 
 Recompté le 2026-12-01 à partir des lignes ci-dessous (375 lignes des tableaux « Fonction | État » : les compteurs précédents, 307 « Fait » sur 359, étaient en retard de plusieurs lignes ; dont la ligne du retour à la caisse et du message de reprise fermable, et celles du lot Chifa et de l'équivalent en stock (script 202) ; une ligne sans état lisible, hors total ; « Fait en local » compté dans « Fait » ; « Non proposé » compte aussi la ligne « Abandonné ») ; « En cours » : démonstration cloud (Docker absent du poste).
 
@@ -257,6 +257,7 @@ Recompté le 2026-12-01 à partir des lignes ci-dessous (375 lignes des tableaux
 | Prévenir un patient quand un produit redevient disponible (SMS avec accord enregistré, formulaire papier d’accord) | Fait (à essayer avec le vrai modem) | Patients › Patients en attente (déplacé d’Achats le 2026-11-18) ; aussi en fenêtre depuis la Caisse et par le lien « Patients en attente » de la colonne de la Caisse ; accessible avec le seul `caisse.vendre` (produit choisi par la recherche du comptoir, 2026-11-20) |
 | Prévenir le patient par SMS, e-mail ou appel (2026-12-15, script 254) : canaux choisis par le patient, chacun avec sa coordonnée vérifiée (champ sur place sinon), accord unique « par message », un seul bouton « Prévenir » (SMS si possible, sinon relais e-mail immédiat et/ou « À appeler »), vendeur informé du relais, canal réellement utilisé noté ; anciens accords sans numéro signalés « numéro manquant » | Fait (2026-12-15, non commité ; relais e-mail essayé en réel ; à essayer avec le vrai modem) | Patients › Patients en attente ; fiche patient ; `regles-metier.md` « Prévenir le patient » |
 | Contrôle commun des coordonnées (2026-12-15) : aucun canal (SMS, e-mail, appel) sans mobile, numéro ou adresse valables ; fiche patient qui signale un numéro qui ne reçoit pas de SMS ; e-mail du confrère vérifié | Fait (2026-12-15, non commité ; format des fixes à vérifier ARPCE) | `ControleCoordonnees` ; fiche patient ; fiche confrère |
+| Fiche patient (2026-12-15) : canaux contrôlés avec les nouvelles coordonnées avant tout enregistrement (refus : rien n’est enregistré), coordonnée requise affichée dès la case cochée, titre corrigé, seul le corps de la fenêtre défile | Fait (2026-12-15, non commité ; essayé en réel sur m108) | Fiche patient |
 | Fidélisation parapharmacie | En attente (V2) | a-faire.md « Questions pour la V2 » |
 | Historique des achats d’un patient (2026-12-06, script 219) : ventes validées de l’officine où le patient est le bénéficiaire, la plus récente d’abord, filtrées par période et paginées par le serveur ; « Avec la famille » ajoute l’assuré principal et les ayants droit de la même carte ; boîtes rendues signalées ; ordonnance scannée de la vente rouverte en fenêtre ; droit « patients.historique » (titulaire seul au départ, délégable) ; produits sous registre et leur ordonnance réservés au droit « psychotropes.registre » ; consultations inscrites au journal | Codé, compilé et testé sans base (2026-12-06) ; script 219 passé sur `pharmacie_dev` et `pharmacie_test` ; **requêtes jamais lancées sur une base, écran jamais lancé ni mesuré** | Fiche du patient › Historique des achats ; regles-metier.md « Historique des achats d’un patient » |
 | Horaires d’affluence (2026-12-06) : rubrique « Affluence » des rapports, grille jours de la semaine × heures du nombre moyen de ventes encaissées pour un jour type de la période, heure de pointe et heure creuse de chaque jour, filtres par caissier (titulaire) et par poste (2026-12-07) ; rubrique « Remises et dons » par caissier (titulaire) et par poste ; rubrique « Patients bénéficiaires » de remises ou de dons (droits « rapports.ventes » et « patients.historique », journalisée) ; aucun script de base | Codé, compilé et testé sans base (2026-12-07) ; **requêtes jamais lancées sur une base, rubriques jamais affichées** | Pilotage › Rapports › Affluence ; regles-metier.md « Horaires d’affluence » |

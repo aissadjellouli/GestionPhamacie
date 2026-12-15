@@ -85,10 +85,12 @@ internal static class PatientsEndpoints
                 Results.Ok((await lire.ProchesAsync(id, ct)).Where(p => p.Id != id).Select(p => new ProchePatientDto(p.Id, p.Nom, p.NumAssure, p.Lien)).ToList()))
            .ExigerPermission(Permissions.CaisseVendre);
 
-        api.MapPut("/patients/{id:long}", async (long id, FichePatientDto d, ModifierPatient modifier, ClaimsPrincipal user, CancellationToken ct) =>
+        // Fiche et canaux pour prévenir le patient (2026-12-15) : canaux contrôlés avec les nouvelles coordonnées avant tout enregistrement
+        api.MapPut("/patients/{id:long}", async (long id, FichePatientDto d, Pharma.Application.Achats.ModifierFichePatientEtChoix modifier, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 await modifier.ExecuterAsync(new FichePatient(id, d.Nom, d.Prenom, d.DateNaissance, d.Telephone, d.Email, d.NumAssure, d.OrganismeId,
-                    d.Chronique, d.PlafondCredit, 0, d.Lien, d.AssurePrincipalId, d.DateFinDroit), user.UtilisateurId(), ct);
+                    d.Chronique, d.PlafondCredit, 0, d.Lien, d.AssurePrincipalId, d.DateFinDroit),
+                    d.Prevenir is { } p ? new Pharma.Application.Achats.CanauxFiche(p.Sms, p.Email, p.Appel) : null, user.UtilisateurId(), ct);
                 return Results.NoContent();
             })
            .ExigerPermission(Permissions.CaisseVendre);

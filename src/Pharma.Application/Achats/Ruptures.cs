@@ -416,9 +416,7 @@ public sealed class ChoixPrevenirPatient(IDemandesPatients demandes, IPermission
         var tel = telChange ? telSaisi : actuel.Telephone;
         var mail = mailChange ? mailSaisi : actuel.AdresseEmail;
 
-        if (sms && (!(actuel.Accord && actuel.Sms) || telChange)) ControleCoordonnees.Exiger(CanalContact.Sms, tel, mail);
-        if (email && (!(actuel.Accord && actuel.Email) || mailChange)) ControleCoordonnees.Exiger(CanalContact.Email, tel, mail);
-        if (appel && (!actuel.Appel || telChange)) ControleCoordonnees.Exiger(CanalContact.Appel, tel, mail);
+        Controler(actuel, sms, email, appel, tel, mail, telChange, mailChange);
 
         await demandes.EnregistrerChoixAsync(patientId, sms, email, appel, telChange ? telSaisi : null, mailChange ? mailSaisi : null,
             horloge.MaintenantUtc, ct);
@@ -428,5 +426,53 @@ public sealed class ChoixPrevenirPatient(IDemandesPatients demandes, IPermission
                 ["accord"] = sms || email, ["sms"] = sms, ["email"] = email, ["appel"] = appel,
                 ["telephone_modifie"] = telChange, ["email_modifie"] = mailChange
             }, Permissions.CaisseVendre, ct);
+    }
+
+    /// <summary>
+    /// Fiche du patient (2026-12-15, décision du titulaire) : contrôle les canaux choisis avec les NOUVELLES coordonnées de la fiche, avant
+    /// tout enregistrement ; rien n'est écrit ici. Téléphone ou adresse vide : la coordonnée est retirée de la fiche.
+    /// </summary>
+    public async Task ControlerAvantFicheAsync(long patientId, bool sms, bool email, bool appel, string? telephoneFiche, string? emailFiche,
+        long utilisateurId, CancellationToken ct = default)
+    {
+        await droits.ExigerAsync(utilisateurId, Permissions.CaisseVendre, "enregistrer comment prévenir un patient", ct);
+        var actuel = await demandes.ChoixAsync(patientId, ct) ?? throw new RegleMetierException("Patient introuvable.");
+        static string? Net(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+        var tel = Net(telephoneFiche);
+        var telChange = tel != Net(actuel.Telephone);
+        if (telChange && tel is not null) tel = Contacts.RegleContact.Telephone(tel);   // même format que la fiche ; un ancien numéro inchangé reste accepté
+        var mail = Contacts.RegleContact.Email(emailFiche);
+        var mailChange = !string.Equals(mail, Net(actuel.AdresseEmail), StringComparison.OrdinalIgnoreCase);
+        Controler(actuel, sms, email, appel, tel, mail, telChange, mailChange);
+    }
+
+    /// <summary>Un canal nouvellement choisi, ou dont la coordonnée change, exige sa coordonnée valable (ControleCoordonnees).</summary>
+    private static void Controler(ChoixPrevenir actuel, bool sms, bool email, bool appel, string? tel, string? mail, bool telChange, bool mailChange)
+    {
+        if (sms && (!(actuel.Accord && actuel.Sms) || telChange)) ControleCoordonnees.Exiger(CanalContact.Sms, tel, mail);
+        if (email && (!(actuel.Accord && actuel.Email) || mailChange)) ControleCoordonnees.Exiger(CanalContact.Email, tel, mail);
+        if (appel && (!actuel.Appel || telChange)) ControleCoordonnees.Exiger(CanalContact.Appel, tel, mail);
+    }
+}
+
+/// <summary>Canaux cochés sur la fiche du patient (SMS, e-mail, appel).</summary>
+public sealed record CanauxFiche(bool Sms, bool Email, bool Appel);
+
+/// <summary>
+/// Fiche du patient et canaux pour le prévenir enregistrés d'un coup (2026-12-15, décision du titulaire) : les canaux choisis sont
+/// contrôlés avec les nouvelles coordonnées AVANT tout enregistrement ; un canal refusé, et rien n'est enregistré (ni la fiche ni le
+/// choix). Puis la fiche (ses propres contrôles avant écriture), puis le choix. [À CONFIRMER] Deux écritures successives (deux dépôts),
+/// pas une seule transaction : seule une panne technique entre les deux laisserait la fiche sans le choix.
+/// </summary>
+public sealed class ModifierFichePatientEtChoix(Patients.ModifierPatient modifier, ChoixPrevenirPatient choix)
+{
+    /// <param name="canaux">Null : canaux inchangés (rien n'est contrôlé ni enregistré pour eux).</param>
+    public async Task ExecuterAsync(Patients.FichePatient saisie, CanauxFiche? canaux, long utilisateurId, CancellationToken ct = default)
+    {
+        if (canaux is { } c)
+            await choix.ControlerAvantFicheAsync(saisie.Id, c.Sms, c.Email, c.Appel, saisie.Telephone, saisie.Email, utilisateurId, ct);
+        await modifier.ExecuterAsync(saisie, utilisateurId, ct);
+        if (canaux is { } k)
+            await choix.EnregistrerAsync(saisie.Id, k.Sms, k.Email, k.Appel, null, null, utilisateurId, ct);
     }
 }

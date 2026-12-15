@@ -494,17 +494,20 @@
                 <section class="panneau fenetre-caisse" style="max-width: 720px; width: 100%">
                     <h2 id="t-nouveau-patient">Nouveau patient</h2>
                     <div class="sous-formulaire fiche-medecin" role="group" aria-label="Nouveau patient">
-                        <input type="text" aria-label="Nom (obligatoire)" data-champ="nom_patient" placeholder="Nom *" @ref="champNomPatient" @bind="np.Nom" @bind:event="oninput" autofocus
-                               class="@Obligatoire.Classe(NomPatientManquant)" aria-invalid="@Obligatoire.Aria(NomPatientManquant)" />
-                        <input type="text" aria-label="Prénom" placeholder="Prénom" @bind="np.Prenom" />
-                        <input type="text" aria-label="Téléphone" data-champ="telephone" placeholder="Téléphone" @bind="np.Telephone" />
-                        <input type="email" aria-label="E-mail (facultatif)" data-champ="email" placeholder="E-mail" maxlength="120" @bind="np.Email" />
-                        <input type="text" aria-label="N° d’assuré" placeholder="N° d’assuré" @bind="np.NumAssure" />
-                        <select class="selection" aria-label="Organisme" @bind="np.OrganismeId">
-                            <option value="0">Sans organisme</option>
-                            @foreach (var o in organismes) { <option value="@o.Id">@o.Code</option> }
-                        </select>
-                        <input type="number" min="0" aria-label="Plafond de crédit (DA)" data-champ="plafond" placeholder="Plafond de crédit (DA)" @bind="np.Plafond" />
+                        @* Étiquette visible au-dessus de chaque champ (décision du titulaire du 2026-12-15) : le texte grisé disparaissait dès qu'une valeur était là (plafond « 0,00 ») *@
+                        <div class="champ"><label for="np-nom" class="etiquette-champ requis">Nom</label>
+                            <input id="np-nom" type="text" data-champ="nom_patient" @ref="champNomPatient" @bind="np.Nom" @bind:event="oninput" autofocus
+                                   class="@Obligatoire.Classe(NomPatientManquant)" aria-invalid="@Obligatoire.Aria(NomPatientManquant)" /></div>
+                        <div class="champ"><label for="np-prenom">Prénom</label><input id="np-prenom" type="text" @bind="np.Prenom" /></div>
+                        <div class="champ"><label for="np-tel">Téléphone</label><input id="np-tel" type="text" data-champ="telephone" @bind="np.Telephone" /></div>
+                        <div class="champ"><label for="np-mail">E-mail</label><input id="np-mail" type="email" data-champ="email" maxlength="120" @bind="np.Email" /></div>
+                        <div class="champ"><label for="np-assure">N° d’assuré</label><input id="np-assure" type="text" @bind="np.NumAssure" /></div>
+                        <div class="champ"><label for="np-org">Organisme</label>
+                            <select id="np-org" class="selection" @bind="np.OrganismeId">
+                                <option value="0">Sans organisme</option>
+                                @foreach (var o in organismes) { <option value="@o.Id">@o.Code</option> }
+                            </select></div>
+                        <div class="champ"><label for="np-plafond">Plafond de crédit (DA)</label><input id="np-plafond" type="number" min="0" data-champ="plafond" @bind="np.Plafond" /></div>
                         @if (NomPatientManquant) { <span class="message-champ" style="grid-column: 1 / -1">Le nom du patient est obligatoire.</span> }
                         @if (patientExistant is { } existant)
                         {

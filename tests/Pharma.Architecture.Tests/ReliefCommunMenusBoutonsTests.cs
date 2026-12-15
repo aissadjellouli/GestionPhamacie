@@ -14,14 +14,14 @@ public class ReliefCommunMenusBoutonsTests
     {
         var css = Css;
         Assert.Contains(":is(.admin-nav, .nav-laterale) :is(a:not(.nav-resume), button.groupe-menu-titre) { border-color: var(--accent); box-shadow: 0 2px 0 var(--accent); color: var(--accent-texte); }", css);
-        Assert.Contains(":is(.admin-nav, .nav-laterale) :is(a.active:not(.nav-resume), a[aria-current=\"page\"]:not(.nav-resume), button.groupe-menu-titre.groupe-actif) { background: var(--bronze-fond);\n  border-color: var(--bronze); color: var(--bronze); box-shadow: inset 3px 0 0 var(--ambre), 0 2px 0 var(--bronze); }", css);
+        Assert.Contains(":is(.admin-nav, .nav-laterale) :is(a.active:not(.nav-resume), a[aria-current=\"page\"]:not(.nav-resume), button.groupe-menu-titre.groupe-actif) { background: var(--bronze-fond);\n  border-color: var(--bronze-selection); color: var(--bronze-selection); box-shadow: inset 3px 0 0 var(--ambre), 0 2px 0 var(--bronze-selection-bord); }", css);
     }
 
     [Fact]
     public void Menus_horizontaux_onglets_et_en_tete()
     {
         var css = Css;
-        Assert.Contains(".onglets-ecran :is(a.actif[href], a[href][aria-current=\"page\"]) { background: var(--bronze-fond); border-color: var(--bronze); border-bottom-color: var(--ambre); color: var(--bronze); }", css);
+        Assert.Contains(".onglets-ecran :is(a.actif[href], a[href][aria-current=\"page\"]) { background: var(--bronze-fond); border-color: var(--bronze-selection); border-bottom-color: var(--ambre); color: var(--bronze-selection); }", css);
         Assert.Contains(".onglets-ecran.onglets-domaine :is(a.active[href], a[href][aria-current=\"page\"], button[role=\"tab\"][aria-selected=\"true\"]) { background: var(--bronze-fond);", css);
         // En-tête vert : texte blanc gardé, relief blanc translucide, domaine ouvert en ambre
         Assert.Contains(".entete .nav :is(a, .nav-bouton) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sur-accent) 28%, transparent), 0 2px 0 color-mix(in srgb, var(--sur-accent) 28%, transparent); border-radius: 8px; }", css);
@@ -34,7 +34,7 @@ public class ReliefCommunMenusBoutonsTests
         var css = Css;
         Assert.Contains(":is(.btn, .etiquette-caisse):not(.btn-principal, .btn-danger, .exige, :disabled):is([aria-pressed=\"true\"], [aria-expanded=\"true\"], [aria-current=\"page\"], [aria-current=\"true\"]),", css);
         Assert.Contains(".puce:not(:disabled):is([aria-pressed=\"true\"], [aria-selected=\"true\"], [aria-checked=\"true\"]),", css);
-        Assert.Contains(".suggestions-caisse button.puce[aria-pressed=\"true\"] { background: var(--bronze-fond); border-color: var(--bronze); color: var(--bronze); box-shadow: 0 2px 0 var(--bronze); }", css);
+        Assert.Contains(".suggestions-caisse button.puce[aria-pressed=\"true\"] { background: var(--bronze-fond); border-color: var(--bronze-selection); color: var(--bronze-selection); box-shadow: 0 2px 0 var(--bronze-selection-bord); }", css);
         // Jetons existants : aucune nouvelle couleur de bronze
         Assert.Contains("--bronze: #8A5A24; --bronze-fond: #F5EADB;", css);
         var bloc = css[css.IndexOf("/* ==== Relief commun des menus et des boutons", StringComparison.Ordinal)..];

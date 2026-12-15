@@ -34,7 +34,7 @@ public class GroupesBoutonsOngletsTests
                      ".onglets-ecran.onglets-vue button[role=\"tab\"],", ".onglets-connexion button,", ".ligne-niveau .niveaux button:not(:disabled),", ".carte-role:not(:disabled) {" })
             Assert.Contains(s, bloc);
         Assert.Contains("background: var(--menu-entree); border-color: var(--accent); color: var(--accent-texte); box-shadow: var(--filet-repos); }", bloc);
-        Assert.Contains("background: var(--menu-entree); border-color: var(--bronze); color: var(--bronze); box-shadow: var(--filet-choisi); }", bloc);
+        Assert.Contains("background: var(--menu-entree); border-color: var(--bronze-selection); color: var(--bronze-selection); box-shadow: var(--filet-choisi); }", bloc);
         Assert.DoesNotContain("var(--sur-accent)", bloc);
         Assert.DoesNotContain("font-weight", bloc);
         Assert.DoesNotMatch(@"#[0-9A-Fa-f]{3,8}\b", bloc);

@@ -29,6 +29,9 @@
   --accent-trait: #99D3CB;
   --ambre: #E08A1E;          /* accent chaud : repères de navigation et soulignés, jamais pour une alerte */
   --bronze: #8A5A24; --bronze-fond: #F5EADB; --bronze-trait: #C99A64;   /* rendu de monnaie à la caisse (2026-11-18) */
+  /* Sélection en bronze plus clair (décision du titulaire du 2026-12-15), thème clair : texte, picto et filet fin #9C6327 (4,52 sur --surface),
+     bords gauche 4 px et bas 3 px #B5762F (3,42), contour des domaines ouverts du menu du haut #E3A869 (2,62 sur le vert) ; le rendu de monnaie garde --bronze */
+  --bronze-selection: #9C6327; --bronze-selection-bord: #B5762F; --bronze-selection-entete: #E3A869;
 --recu-texte: #14532D; --recu-fond: #E3F4E8; --recu-trait: #1F7A43;   /* caisse, maquette A (2026-12-01) : montant reçu en vert */
 --rendu-texte: #6B3F14; --rendu-fond: #F6E6D4; --rendu-trait: #A86A32;   /* caisse, maquette A (2026-12-01) : bloc « Rendu » en bronze */
 --mc-texte: #FFFFFF; --mc-fond: #5B3FA8;   /* pastille « MC » (malade chronique), violet de la maquette : contraste 7,7:1 */
@@ -842,7 +845,7 @@ details.avance[open] summary { margin-bottom: 8px; }
     --accent-trait: #1F5F59;
     --accent-texte: #2DD4BF;
     --ambre: #F0A040;
-    --bronze: #E3A869; --bronze-fond: #2E2317; --bronze-trait: #7A5530;
+    --bronze: #E3A869; --bronze-fond: #2E2317; --bronze-trait: #7A5530; --bronze-selection: #E3A869; --bronze-selection-bord: #E3A869; --bronze-selection-entete: #E3A869;
 --recu-texte: #9FF0B8; --recu-fond: #173B26; --recu-trait: #2F7A4A;
 --rendu-texte: #F0C08A; --rendu-fond: #3A2615; --rendu-trait: #A86A32;
 --mc-texte: #FFFFFF; --mc-fond: #6A4FC0;   /* violet de la maquette un peu éclairci sur fond sombre : contraste 6,0:1 */
@@ -876,7 +879,7 @@ details.avance[open] summary { margin-bottom: 8px; }
   --accent-trait: #1F5F59;
   --accent-texte: #2DD4BF;
   --ambre: #F0A040;
-  --bronze: #E3A869; --bronze-fond: #2E2317; --bronze-trait: #7A5530;
+  --bronze: #E3A869; --bronze-fond: #2E2317; --bronze-trait: #7A5530; --bronze-selection: #E3A869; --bronze-selection-bord: #E3A869; --bronze-selection-entete: #E3A869;
 --recu-texte: #9FF0B8; --recu-fond: #173B26; --recu-trait: #2F7A4A;
 --rendu-texte: #F0C08A; --rendu-fond: #3A2615; --rendu-trait: #A86A32;
 --mc-texte: #FFFFFF; --mc-fond: #6A4FC0;
@@ -937,6 +940,14 @@ button.tuile.tuile-lien[aria-pressed="true"] { border-color: var(--accent-texte)
 .fenetre-contact { width: min(560px, 100%); display: flex; flex-direction: column; gap: 12px; }
 /* Modification de la fiche du patient (2026-11-16) : fenêtre élargie, les champs tiennent sur quatre lignes et les boutons restent visibles à 1 536 × 890 */
 .fenetre-contact-large { width: min(1000px, 100%); }
+/* Fiche du patient (2026-12-15, décision du titulaire) : la fenêtre ne dépasse jamais l'écran ; seul son corps défile, le titre, le
+   message de refus et les boutons Enregistrer et Annuler restent visibles (même à 1 366 × 768 avec un refus affiché) */
+.panneau.fenetre-contact-large { max-height: calc(100% - 44px); box-sizing: border-box; }
+.fenetre-contact-large > .fenetre-corps { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
+.fenetre-contact-large > :is(.titre-fenetre, .erreur, .filtres) { flex: 0 0 auto; }
+/* Prévenir le patient : cases et « Formulaire signé reçu » sur une ligne ; coordonnée requise, date d'accord et formulaire dessous */
+.fiche-prevenir { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+.fiche-prevenir-detail { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: -6px; }
 /* Ordonnance d'une vente (historique du patient, 2026-12-07) : la fenêtre ne dépasse jamais le voile (donc l'écran, quel que soit le zoom
    de l'interface) ; titre et outils restent visibles, seule la photo défile dans son cadre */
 .panneau.fenetre-ordonnance-vente { max-height: calc(100% - 44px); box-sizing: border-box; }   /* 44 px : le bas reste au-dessus de la barre d'état et du bandeau de synchronisation */
@@ -1649,6 +1660,10 @@ a.nav-dettes .compteur { margin-left: auto; flex: none; }
    règles d'écran qui retiraient le contour. Exceptions : l'en-tête vert (contour blanc, l'ambre y est peu contrasté) et le champ de la palette. */
 :focus-visible:not(.palette-recherche input) { outline: 3px solid var(--ambre) !important; outline-offset: 2px; }
 .entete :focus-visible { outline-color: #FFFFFF !important; }
+/* Champs de saisie (décision du titulaire du 2026-12-15 : « le contour des inputs lors du clic, rends-le un peu fin ») : même ambre, 2 px
+   décalé de 1 px (contour, pas bordure : aucune hauteur ne change). Boutons, liens, onglets, cases et radios gardent 3 px (clavier). */
+:is(input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"], [type="range"], [type="color"], [type="file"], [type="image"]), select, textarea):focus-visible:not(.palette-recherche input) {
+  outline-width: 2px !important; outline-offset: 1px; }
 /* Cases à cocher et boutons radio : zone de clic de 32 × 32 px (la case elle-même, tracée en 18 px au centre par ::before). Marge de -7 px :
    la zone déborde de 7 px de chaque côté sans rien pousser, donc aucune hauteur de ligne ni largeur de rangée ne change. */
 :root input[type="checkbox"], :root input[type="radio"] {
@@ -2610,11 +2625,11 @@ td.nombre.ecart-positif { color: var(--accent-texte); }
 :is(.admin-nav, .nav-laterale) :is(a:not(.nav-resume), button.groupe-menu-titre):is(:hover, :focus-visible) { background: var(--accent-clair); border-color: var(--accent);
   box-shadow: 0 2px 0 var(--accent); color: var(--accent-texte); }
 :is(.admin-nav, .nav-laterale) :is(a.active:not(.nav-resume), a[aria-current="page"]:not(.nav-resume), button.groupe-menu-titre.groupe-actif) { background: var(--bronze-fond);
-  border-color: var(--bronze); color: var(--bronze); box-shadow: inset 3px 0 0 var(--ambre), 0 2px 0 var(--bronze); }
+  border-color: var(--bronze-selection); color: var(--bronze-selection); box-shadow: inset 3px 0 0 var(--ambre), 0 2px 0 var(--bronze-selection-bord); }
 /* Onglets d'un écran (menu horizontal des écrans) : filet bas de 3 px comme ombre ; actif : bronze, filet bas ambre */
 .onglets-ecran a[href] { border-color: var(--accent); color: var(--accent-texte); }
 .onglets-ecran a[href]:is(:hover, :focus-visible) { background: var(--accent-clair); border-color: var(--accent); }
-.onglets-ecran :is(a.actif[href], a[href][aria-current="page"]) { background: var(--bronze-fond); border-color: var(--bronze); border-bottom-color: var(--ambre); color: var(--bronze); }
+.onglets-ecran :is(a.actif[href], a[href][aria-current="page"]) { background: var(--bronze-fond); border-color: var(--bronze-selection); border-bottom-color: var(--ambre); color: var(--bronze-selection); }
 /* Menu du haut, sur l'en-tête vert : texte blanc gardé (charte), relief en blanc translucide (filet et ombre basse de 2 px) ; domaine
    ouvert : filet et ombre en ambre (le bronze serait illisible sur le vert de l'en-tête) */
 .entete .nav :is(a, .nav-bouton) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sur-accent) 28%, transparent), 0 2px 0 color-mix(in srgb, var(--sur-accent) 28%, transparent); border-radius: 8px; }
@@ -2626,18 +2641,18 @@ td.nombre.ecart-positif { color: var(--accent-texte); }
 .ligne-patient > .etiquette-caisse:not(.exige)[aria-expanded="true"],
 .puce:not(:disabled):is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]),
 .choix-regle .puce:has(input:checked),
-.suggestions-caisse button.puce[aria-pressed="true"] { background: var(--bronze-fond); border-color: var(--bronze); color: var(--bronze); box-shadow: 0 2px 0 var(--bronze); }
+.suggestions-caisse button.puce[aria-pressed="true"] { background: var(--bronze-fond); border-color: var(--bronze-selection); color: var(--bronze-selection); box-shadow: 0 2px 0 var(--bronze-selection-bord); }
 :is(.btn, .etiquette-caisse):not(.btn-principal, .btn-danger, .exige, :disabled):is([aria-pressed="true"], [aria-expanded="true"], [aria-current="page"], [aria-current="true"]):is(:hover, :focus-visible),
 .puce:not(:disabled):is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]):is(:hover, :focus-visible),
 .suggestions-caisse button.puce[aria-pressed="true"]:is(:hover, :focus-visible) {
-  background: var(--bronze-fond); border-color: var(--bronze); color: var(--bronze); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bronze) 28%, transparent); }
+  background: var(--bronze-fond); border-color: var(--bronze-selection); color: var(--bronze-selection); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bronze-selection-bord) 28%, transparent); }
 /* Onglets des domaines (barre accrochée au filet vert de 3 px) : filet vert et texte vert, sans ombre (l'onglet repose sur la barre) ;
    onglet affiché : bronze (fond --bronze-fond, filet et texte --bronze), trait ambre en bas gardé. 2e niveau (.puces-ecran) : texte bronze */
 .onglets-ecran.onglets-domaine :is(a[href], button[role="tab"]) { border-color: var(--accent); color: var(--accent-texte); }
 .onglets-ecran.onglets-domaine :is(a.active[href], a[href][aria-current="page"], button[role="tab"][aria-selected="true"]) { background: var(--bronze-fond);
-  border-color: var(--bronze); color: var(--bronze); box-shadow: inset 0 -3px 0 var(--ambre); }
+  border-color: var(--bronze-selection); color: var(--bronze-selection); box-shadow: inset 0 -3px 0 var(--ambre); }
 .onglets-ecran.onglets-domaine :is(a.active[href], button[role="tab"][aria-selected="true"]) .compteur { background: var(--surface); }
-.puces-ecran a.active[href] { color: var(--bronze); }
+.puces-ecran a.active[href] { color: var(--bronze-selection); }
 /* Libellé de la zone produit écrit comme le libellé « Patient » (demande du titulaire du 2026-12-14) : vert --accent-texte, 15 px, gras
    (700), picto boîte de la même couleur ; rappels de touches (F7, 3 *, + −) et message de renvoi gardent leur style */
 .entete-scan label[for="scan"] { font-size: 15px; font-weight: 700; color: var(--accent-texte); line-height: 18px; }
@@ -2652,7 +2667,7 @@ td.nombre.ecart-positif { color: var(--accent-texte); }
 .puces-ecran a[href] { background: var(--menu-entree); border: 1px solid var(--accent); border-radius: 8px; box-shadow: 0 2px 0 var(--accent); color: var(--accent-texte); }
 .puces-ecran a[href]:not(.active):is(:hover, :focus-visible) { background: var(--accent-clair); color: var(--accent-texte); }
 .puces-ecran a[href]:not(.active):active { transform: translateY(1px); box-shadow: 0 1px 0 var(--accent); }
-.puces-ecran a.active[href] { background: var(--bronze-fond); border-color: var(--bronze); color: var(--bronze); border-radius: 8px; }
+.puces-ecran a.active[href] { background: var(--bronze-fond); border-color: var(--bronze-selection); color: var(--bronze-selection); border-radius: 8px; }
 @media (max-width: 1480px) { .puces-ecran:has(> :nth-child(8)) { gap: 6px; } }
 /* ==== Accueil des Réglages (/admin) sans défilement (décision du titulaire du 2026-12-14) : 10 cartes en 3 colonnes faisaient 4 rangées
    (24 px de défilement à 1 536 × 890, 62 px à 1 366 × 768). Quatre colonnes, picto de 32 px à gauche du titre, description et nombre
@@ -2716,7 +2731,7 @@ td.nombre.ecart-positif { color: var(--accent-texte); }
    Filet de 4 px à gauche (comme le filet des bandeaux) et de 3 px en bas, en ombres intérieures : aucune mesure ne change entre repos
    et sélection, le texte ne bouge pas ; haut et droite gardent le filet fin --bronze. Fond et texte bronze inchangés.
    Menu du haut, sur l'en-tête vert : même principe en AMBRE (le bronze y serait illisible). */
-:root { --filet-choisi: inset 4px 0 0 var(--bronze), inset 0 -3px 0 var(--bronze); }
+:root { --filet-choisi: inset 4px 0 0 var(--bronze-selection-bord), inset 0 -3px 0 var(--bronze-selection-bord); }
 :is(.admin-nav, .nav-laterale) :is(a.active:not(.nav-resume), a[aria-current="page"]:not(.nav-resume), button.groupe-menu-titre.groupe-actif),
 .onglets-ecran :is(a.actif[href], a[href][aria-current="page"]),
 .onglets-ecran.onglets-domaine :is(a.active[href], a[href][aria-current="page"], button[role="tab"][aria-selected="true"]),
@@ -2726,14 +2741,14 @@ td.nombre.ecart-positif { color: var(--accent-texte); }
 .ligne-patient > .etiquette-caisse:not(.exige)[aria-expanded="true"],
 .puce:not(:disabled):is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]),
 .choix-regle .puce:has(input:checked),
-.suggestions-caisse button.puce[aria-pressed="true"] { border-color: var(--bronze); box-shadow: var(--filet-choisi); }
-.onglets-ecran :is(a.actif[href], a[href][aria-current="page"]) { border-bottom-color: var(--bronze); }
+.suggestions-caisse button.puce[aria-pressed="true"] { border-color: var(--bronze-selection); box-shadow: var(--filet-choisi); }
+.onglets-ecran :is(a.actif[href], a[href][aria-current="page"]) { border-bottom-color: var(--bronze-selection); }
 :is(.btn, .etiquette-caisse):not(.btn-principal, .btn-danger, .exige, :disabled):is([aria-pressed="true"], [aria-expanded="true"], [aria-current="page"], [aria-current="true"]):is(:hover, :focus-visible),
 .entete-scan .actions-attente > .btn:not(:disabled)[aria-expanded="true"]:is(:hover, :focus-visible),
 .ligne-patient > .etiquette-caisse:not(.exige)[aria-expanded="true"]:is(:hover, :focus-visible),
 .puce:not(:disabled):is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]):is(:hover, :focus-visible),
 .suggestions-caisse button.puce[aria-pressed="true"]:is(:hover, :focus-visible) {
-  box-shadow: var(--filet-choisi), 0 0 0 3px color-mix(in srgb, var(--bronze) 28%, transparent); }
+  box-shadow: var(--filet-choisi), 0 0 0 3px color-mix(in srgb, var(--bronze-selection-bord) 28%, transparent); }
 .entete .nav :is(a.active, a[aria-current="page"], .nav-bouton.active, .nav-bouton[aria-expanded="true"]) {
   box-shadow: inset 0 0 0 1px var(--ambre), inset 4px 0 0 var(--ambre), inset 0 -3px 0 var(--ambre); }
 /* ==== Sélectionné : seul le texte passe en bronze, le fond reste celui du repos (précision du titulaire du 2026-12-14 : « le clic sur
@@ -2746,32 +2761,32 @@ td.nombre.ecart-positif { color: var(--accent-texte); }
 .puces-ecran a.active[href],
 .entete-scan .actions-attente > .btn:not(:disabled)[aria-expanded="true"],
 .ligne-patient > :is(.etiquette-caisse:not(.exige), .btn:not(.btn-principal, .btn-danger, :disabled))[aria-expanded="true"] {
-  background: var(--menu-entree); color: var(--bronze); }
+  background: var(--menu-entree); color: var(--bronze-selection); }
 :is(.admin-nav, .nav-laterale) :is(a.active:not(.nav-resume), a[aria-current="page"]:not(.nav-resume), button.groupe-menu-titre.groupe-actif):is(:hover, :focus-visible, :active),
 .onglets-ecran :is(a.actif[href], a[href][aria-current="page"]):is(:hover, :focus-visible, :active),
 .onglets-ecran.onglets-domaine :is(a.active[href], a[href][aria-current="page"], button[role="tab"][aria-selected="true"]):is(:hover, :focus-visible, :active),
 .puces-ecran a.active[href]:is(:hover, :focus-visible, :active),
 .entete-scan .actions-attente > .btn:not(:disabled)[aria-expanded="true"]:is(:hover, :focus-visible, :active),
 .ligne-patient > :is(.etiquette-caisse:not(.exige), .btn:not(.btn-principal, .btn-danger, :disabled))[aria-expanded="true"]:is(:hover, :focus-visible, :active) {
-  background: var(--menu-entree); color: var(--bronze); }
+  background: var(--menu-entree); color: var(--bronze-selection); }
 :is(.btn, .etiquette-caisse):not(.btn-principal, .btn-danger, .exige, :disabled):is([aria-pressed="true"], [aria-expanded="true"], [aria-current="page"], [aria-current="true"]):not(.entete-scan *, .ligne-patient > *),
 :is(.btn, .etiquette-caisse):not(.btn-principal, .btn-danger, .exige, :disabled):is([aria-pressed="true"], [aria-expanded="true"], [aria-current="page"], [aria-current="true"]):not(.entete-scan *, .ligne-patient > *):is(:hover, :focus-visible, :active),
 .puce:not(:disabled):is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]),
 .puce:not(:disabled):is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]):is(:hover, :focus-visible, :active),
 .choix-regle .puce:has(input:checked), .choix-regle .puce:has(input:checked):is(:hover, :focus-within),
 .suggestions-caisse button.puce[aria-pressed="true"], .suggestions-caisse button.puce[aria-pressed="true"]:is(:hover, :focus-visible, :active) {
-  background: var(--menu-entree); color: var(--bronze); }
+  background: var(--menu-entree); color: var(--bronze-selection); }
 :is(.admin-nav, .nav-laterale) :is(a.active, a[aria-current="page"], button.groupe-menu-titre.groupe-actif) :is(.icone-nav, .chevron-menu),
-.puces-ecran a.active[href] .icone-nav, .onglets-ecran :is(a.active, a.actif) .icone-nav { color: var(--bronze); }
+.puces-ecran a.active[href] .icone-nav, .onglets-ecran :is(a.active, a.actif) .icone-nav { color: var(--bronze-selection); }
 /* ==== Menu du haut : domaine ouvert = contour seul en bronze (décisions du titulaire du 2026-12-14 : « il ne faut pas changer le texte,
    que le contour des boutons » ; « garde le contour des boutons du menu principal bronze ») ====
    Texte blanc et fond du repos inchangés ; filet fin et bords gauche 4 px et bas 3 px en --bronze (même bronze que le menu vertical) ;
-   pastille du compteur inchangée ; aucune mesure ne bouge. Contraste mesuré du contour sur le vert --accent : 1,08 en clair, 2,62 en
-   sombre : choix confirmé du titulaire. */
+   pastille du compteur inchangée ; aucune mesure ne bouge. Contour en --bronze-selection-entete (2026-12-15) : 2,62 sur le vert
+   --accent en clair comme en sombre (1,08 auparavant en clair). */
 .entete .nav :is(a.active, a[aria-current="page"], .nav-bouton.active, .nav-bouton[aria-expanded="true"]),
 .entete .nav :is(a.active, a[aria-current="page"], .nav-bouton.active, .nav-bouton[aria-expanded="true"]):is(:hover, :focus-visible, :active) {
   background: none; color: var(--sur-accent);
-  box-shadow: inset 0 0 0 1px var(--bronze), inset 4px 0 0 var(--bronze), inset 0 -3px 0 var(--bronze); }
+  box-shadow: inset 0 0 0 1px var(--bronze-selection-entete), inset 4px 0 0 var(--bronze-selection-entete), inset 0 -3px 0 var(--bronze-selection-entete); }
 /* ==== Bouton « Réglages » de l'en-tête au style des domaines du menu du haut (demande du titulaire du 2026-12-14 : « le bouton Réglages
    est à aligner comme les autres boutons : style, couleur et filet bronze ») ====
    Picto à gauche du libellé (les domaines n'ont pas de picto au-dessus), libellé en majuscules grasses 14 px, texte blanc à 90 %,
@@ -2784,7 +2799,7 @@ td.nombre.ecart-positif { color: var(--accent-texte); }
 .entete .nav-icone.avec-libelle:is(.active, [aria-current="page"]),
 .entete .nav-icone.avec-libelle:is(.active, [aria-current="page"]):is(:hover, :focus-visible, :active) {
   background: none; color: var(--sur-accent);
-  box-shadow: inset 0 0 0 1px var(--bronze), inset 4px 0 0 var(--bronze), inset 0 -3px 0 var(--bronze); }
+  box-shadow: inset 0 0 0 1px var(--bronze-selection-entete), inset 4px 0 0 var(--bronze-selection-entete), inset 0 -3px 0 var(--bronze-selection-entete); }
 /* ==== Filet de la zone active à la caisse (décision du titulaire du 2026-12-14, remplace le filet ambre fixe de la zone produit :
    « le trait vertical de patient et produit doit changer de couleur selon l'action de clic ») ====
    La zone qui a le curseur (:focus-within) ou dont un panneau est ouvert (ligne patient .panneau-ouvert) a son filet gauche en bronze,
@@ -2792,7 +2807,7 @@ td.nombre.ecart-positif { color: var(--accent-texte); }
    Seule la couleur change (épaisseur de 4 px fixe) : aucun saut de mise en page ; transition de 120 ms. */
 .caisse-a > .ligne-patient, .caisse-a .ligne-scan { transition: border-left-color 120ms ease; }
 .caisse-a > .ligne-patient:is(:focus-within, .panneau-ouvert),
-.caisse-a:not(:has(> .ligne-patient.panneau-ouvert)) .ligne-scan:focus-within { border-left-color: var(--bronze); }
+.caisse-a:not(:has(> .ligne-patient.panneau-ouvert)) .ligne-scan:focus-within { border-left-color: var(--bronze-selection-bord); }
 /* ==== Groupes de boutons et d'onglets : même relief et même sélection partout (demande du titulaire du 2026-12-14 : « le style du
    bouton est à mettre à jour », Patients › Ordonnances Qarib ; la règle vaut pour tous les groupes de boutons du poste) ====
    Concernés : rubriques en boutons (.groupe-rubriques : Ordonnances Qarib, Échanges, Réseau de stock), boutons bascule
@@ -2832,9 +2847,9 @@ td.nombre.ecart-positif { color: var(--accent-texte); }
 .onglets-connexion button.actif, .onglets-connexion button.actif:is(:hover, :focus-visible, :active),
 .ligne-niveau .niveaux button[aria-pressed="true"], .ligne-niveau .niveaux button[aria-pressed="true"]:is(:hover, :focus-visible, :active),
 .carte-role[aria-pressed="true"], .carte-role[aria-pressed="true"]:is(:hover, :focus-visible, :active) {
-  background: var(--menu-entree); border-color: var(--bronze); color: var(--bronze); box-shadow: var(--filet-choisi); }
+  background: var(--menu-entree); border-color: var(--bronze-selection); color: var(--bronze-selection); box-shadow: var(--filet-choisi); }
 .carte-role[aria-pressed="true"] { border-width: 1px; padding: 12px 14px; }
-.carte-role[aria-pressed="true"] :is(b, small) { color: var(--bronze); }
+.carte-role[aria-pressed="true"] :is(b, small) { color: var(--bronze-selection); }
 /* Menu de la caisse (entrées à 44 px, deux groupes dépliés) : sous 800 px de haut, le lien d'aide partage la bande du bouton « « »
    (lui à gauche, le bouton fixé à droite) au lieu de réserver 52 px sous lui : le menu tient sans défiler à 1 366 × 768 */
 @media (max-height: 800px) {

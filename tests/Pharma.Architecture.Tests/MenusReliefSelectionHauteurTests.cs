@@ -38,7 +38,7 @@ public class MenusReliefSelectionHauteurTests
         var css = Css;
         var domaine = Regles(Bloc(css, Debuts[6]));
         Assert.Contains("background: none; color: var(--sur-accent);", domaine);
-        Assert.Contains("box-shadow: inset 0 0 0 1px var(--bronze), inset 4px 0 0 var(--bronze), inset 0 -3px 0 var(--bronze); }", domaine);
+        Assert.Contains("box-shadow: inset 0 0 0 1px var(--bronze-selection-entete), inset 4px 0 0 var(--bronze-selection-entete), inset 0 -3px 0 var(--bronze-selection-entete); }", domaine);
         Assert.DoesNotContain("--bronze-clair-entete", css);
         Assert.DoesNotContain("color-mix", domaine);
         Assert.DoesNotContain("--ambre", domaine);
@@ -97,13 +97,13 @@ public class MenusReliefSelectionHauteurTests
     {
         var css = Css;
         var contours = Regles(Bloc(css, Debuts[3]));
-        Assert.Contains(":root { --filet-choisi: inset 4px 0 0 var(--bronze), inset 0 -3px 0 var(--bronze); }", contours);
+        Assert.Contains(":root { --filet-choisi: inset 4px 0 0 var(--bronze-selection-bord), inset 0 -3px 0 var(--bronze-selection-bord); }", contours);
         Assert.Contains("box-shadow: inset 0 0 0 1px var(--ambre), inset 4px 0 0 var(--ambre), inset 0 -3px 0 var(--ambre); }", contours);
         Assert.DoesNotContain("padding", contours);
         Assert.DoesNotContain("border-left:", contours);
         var texte = Regles(Bloc(css, Debuts[4]));
-        Assert.Contains("background: var(--menu-entree); color: var(--bronze); }", texte);
-        Assert.DoesNotContain("background: var(--surface); color: var(--bronze); }", texte);
+        Assert.Contains("background: var(--menu-entree); color: var(--bronze-selection); }", texte);
+        Assert.DoesNotContain("background: var(--surface); color: var(--bronze-selection); }", texte);
         Assert.DoesNotContain("--bronze-fond", texte);
     }
 
@@ -113,7 +113,7 @@ public class MenusReliefSelectionHauteurTests
         var css = Css;
         var bloc = Regles(Bloc(css, Debuts[5]));
         Assert.Contains(".caisse-a > .ligne-patient:is(:focus-within, .panneau-ouvert),", bloc);
-        Assert.Contains(".caisse-a:not(:has(> .ligne-patient.panneau-ouvert)) .ligne-scan:focus-within { border-left-color: var(--bronze); }", bloc);
+        Assert.Contains(".caisse-a:not(:has(> .ligne-patient.panneau-ouvert)) .ligne-scan:focus-within { border-left-color: var(--bronze-selection-bord); }", bloc);
         Assert.Contains("transition: border-left-color 120ms ease;", bloc);
         // Au repos : les deux zones au filet vert
         Assert.Contains(".caisse-a > .ligne-patient { border-left: 4px solid var(--accent-texte);", css);
@@ -130,5 +130,29 @@ public class MenusReliefSelectionHauteurTests
             Assert.DoesNotMatch(@"#[0-9A-Fa-f]{3,8}\b", bloc);
             Assert.DoesNotContain("rgb(", bloc);
         }
+    }
+
+    // Bronze de la sélection plus clair, thème clair seulement (décision du titulaire du 2026-12-15) ; le rendu de monnaie garde --bronze
+    [Fact]
+    public void Selection_en_bronze_plus_clair_en_theme_clair_rendu_de_monnaie_inchange()
+    {
+        var css = Css;
+        Assert.Contains("--bronze-selection: #9C6327; --bronze-selection-bord: #B5762F; --bronze-selection-entete: #E3A869;", css);
+        Assert.Equal(2, css.Split("--bronze-selection: #E3A869; --bronze-selection-bord: #E3A869; --bronze-selection-entete: #E3A869;").Length - 1);
+        Assert.Contains("--bronze: #8A5A24; --bronze-fond: #F5EADB;", css);
+        Assert.Contains(".rendu-vente { color: var(--bronze);", css);
+        var fin = css[css.IndexOf("/* ==== Relief commun des menus et des boutons", StringComparison.Ordinal)..];
+        Assert.DoesNotContain("var(--bronze)", fin);
+        Assert.Contains(".ligne-scan:focus-within { border-left-color: var(--bronze-selection-bord); }", fin);
+    }
+
+    // Contour de focus (décision du titulaire du 2026-12-15) : ambre de 3 px partout, 2 px décalé de 1 px sur les champs de saisie
+    [Fact]
+    public void Focus_ambre_3_px_partout_2_px_sur_les_champs_de_saisie()
+    {
+        var css = Css;
+        Assert.Contains(":focus-visible:not(.palette-recherche input) { outline: 3px solid var(--ambre) !important; outline-offset: 2px; }", css);
+        Assert.Contains("select, textarea):focus-visible:not(.palette-recherche input) {\n  outline-width: 2px !important; outline-offset: 1px; }", css);
+        Assert.Contains("input:not([type=\"checkbox\"], [type=\"radio\"], [type=\"button\"], [type=\"submit\"]", css);
     }
 }

@@ -19,6 +19,15 @@ avant le lot (commit 8bf52edf : 308 px sans patient, 528 px avec patient à 1 53
 quand un patient est choisi (formulaire ouvert, toléré) ; l'écran lui-même ne défile pas.
 **Reste** :
 - SMS avec le vrai modem non essayé ; réception de l'e-mail de relais dans la boîte de test à confirmer par le titulaire.
+- Fiche patient (2026-12-15, « GO » du titulaire) : fait et essayé en réel (titre corrigé, coordonnée requise affichée tout de suite,
+  canaux contrôlés avant tout enregistrement, corps seul qui défile, test Razor). Reste : deux écritures successives (pas une seule
+  transaction) [À CONFIRMER] ; vider le numéro sans toucher aux cases n'est pas contrôlé (choix gardé, signalé en orange), à trancher.
+- Bronze plus clair de la sélection en thème clair (2026-12-15) : fait (jetons --bronze-selection*, charte à jour), mesuré sur la caisse,
+  /admin, Patients en attente et la fiche patient (0 défilement, 0 rangée de hauteurs mélangées).
+- Contour de focus des champs plus fin (2026-12-15) : fait (2 px décalé de 1 px, boutons 3 px), mesuré sur caisse, patients et attente,
+  clair et sombre, hauteurs inchangées. [À CONFIRMER] l'ambre clair #E08A1E ne fait que 2,45 sur --surface (seuil 3), déjà le cas avant.
+- Formulaires « Nouveau patient » (2026-12-15, caisse et Patients › Fichier) : étiquette visible au-dessus de chaque champ, sans texte
+  grisé à la place ; fait, mesuré clair et sombre à 1 536 × 890 et 1 366 × 768 (0 px de défilement, champs de 44 px, Créer et Annuler visibles).
 - Texte du formulaire d'accord « par message » à valider par le titulaire / ANPDP [À VÉRIFIER].
 - Format des numéros fixes à vérifier (ARPCE) [À VÉRIFIER].
 - Points [À CONFIRMER] de `regles-metier.md` (revérification du choix, fixe sur la fiche, réglage « bons par e-mail » par grossiste,

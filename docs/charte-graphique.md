@@ -51,7 +51,7 @@ du raccourci, affichée au survol, se place tout en bas du bouton). **Domaine ou
 « garde le contour des boutons du menu principal bronze ») : **contour seul en `--bronze`**, même bronze que l'entrée ouverte du menu
 de gauche : filet fin et bords gauche 4 px et bas 3 px ; texte blanc et fond du repos inchangés ; pastille du compteur inchangée ; aucune
 mesure ne bouge. Contraste mesuré du contour sur le vert `--accent` : 1,08 en clair, 2,62 en sombre : choix confirmé du titulaire du
-2026-12-14 malgré ce contraste (ambre 2,04 / 2,56 et bronze clair 4,61 proposés, écartés par lui). Règle générale : menu du haut (fond
+2026-12-14 malgré ce contraste (ambre 2,04 / 2,56 et bronze clair 4,61 proposés, écartés par lui). **2026-12-15 (décision du titulaire)** : contour en `--bronze-selection-entete` `#E3A869`, 2,62 sur le vert en clair comme en sombre. Règle générale : menu du haut (fond
 vert) = contour seul en bronze ; menus et boutons sur fond clair = texte, picto et bords en `--bronze`, fond inchangé.
 **Bouton « Réglages »** (décision du titulaire du 2026-12-14 : « à aligner comme les autres boutons : style, couleur et filet
 bronze ») : style des domaines (44 px, majuscules grasses 14 px, texte blanc à 90 %, même relief) ; picto ⚙ à gauche du libellé (décision du titulaire du 2026-12-14 ; les
@@ -666,11 +666,11 @@ onglets, aux sous-menus, aux boutons de la ligne produit et aux étiquettes et b
 | Repos | `--menu-entree` | `--accent-texte` | filet fin `--accent` en haut et à droite ; bord gauche 4 px et bord bas 3 px `--accent` (ombres intérieures) |
 | Survol, focus | `--accent-clair` | `--accent-texte` | mêmes bords |
 | Clic | inchangé | inchangé | mêmes bords, aucun déplacement |
-| Sélectionné (entrée ouverte, onglet affiché, `aria-pressed`, `aria-expanded`, `aria-current`, `aria-selected`, `aria-checked`, radio cochée) | **inchangé** (fond du repos, aussi au survol) | `--bronze` | filet fin `--bronze` ; bord gauche 4 px et bord bas 3 px `--bronze` |
+| Sélectionné (entrée ouverte, onglet affiché, `aria-pressed`, `aria-expanded`, `aria-current`, `aria-selected`, `aria-checked`, radio cochée) | **inchangé** (fond du repos, aussi au survol) | `--bronze-selection` | filet fin `--bronze-selection` ; bord gauche 4 px et bord bas 3 px `--bronze-selection-bord` (2026-12-15) |
 
 Seule la couleur change entre les états : aucune mesure ni position de texte ne bouge (mesuré : 0 décalage). Boutons et puces hors de
 ces menus : au repos, leur règle propre (`.btn`, `.puce`) ; sélectionnés : fond du repos (`--surface`), texte et bords gauche et bas en
-bronze. Contraste du texte `--bronze` : 5,36 en clair et 7,04 en sombre sur `--menu-entree`, 5,36 / 7,75 sur `--surface`. Jamais touchés :
+bronze. Contraste du texte `--bronze-selection` : 4,52 en clair sur `--surface` (2026-12-15 ; `--bronze` donnait 5,36), 7,75 en sombre. Jamais touchés :
 boutons principaux, rouges, désactivés (pointillés), étiquette « médecin exigé ». **Groupes de boutons et d'onglets** (décision du titulaire du 2026-12-14 : « le style du bouton est à mettre à jour ») : même relief au repos
 et même sélection (texte et bords gauche et bas en `--bronze`, fond du repos) pour les rubriques en boutons (`.groupe-rubriques` :
 Ordonnances Qarib, Échanges, Réseau de stock ; l'onglet affiché porte `aria-current="page"` ou `aria-pressed="true"`, plus de
@@ -679,6 +679,16 @@ Ordonnances Qarib, Échanges, Réseau de stock ; l'onglet affiché porte `aria-c
 les cartes de rôle (`.carte-role`). 44 px, coins 8 px, 8 px entre deux. Plus aucune sélection pleine (vert foncé, texte blanc).
 Restent à leur règle : cases à cocher, boutons radio et interrupteurs (contrôles natifs, pas des boutons) ; puces de `.choix-regle`
 (36 px, choix dans une ligne de réglage) ; boutons principaux, rouges et désactivés.
+
+**Bronze de la sélection plus clair, thème clair seulement** (décision du titulaire du 2026-12-15) : jetons propres à la sélection,
+déclarés en tête d'`app.css` ; la règle commune de fin de fichier n'emploie que ces jetons. Le rendu de monnaie à la caisse (`--bronze`
+`#8A5A24`, `--rendu-*`) ne change pas ; le thème sombre garde ses valeurs (`#E3A869` pour les trois jetons).
+
+| Jeton (thème clair) | Valeur | Emploi | Contraste |
+| --- | --- | --- | --- |
+| `--bronze-selection` | `#9C6327` | texte, picto et filet fin de la sélection (menus, onglets, sous-menus, boutons, puces, cartes de rôle) | 4,52 sur `--surface` `#F7F4EE` |
+| `--bronze-selection-bord` | `#B5762F` | bord gauche 4 px et bord bas 3 px de la sélection (`--filet-choisi`), filet de la zone active de la caisse (patient ou produit) | 3,42 sur `--surface` |
+| `--bronze-selection-entete` | `#E3A869` | contour (filet fin, bords gauche et bas) du domaine ouvert du menu du haut et du bouton « Réglages » | 2,62 sur le vert `--accent` (1,08 avant) |
 
 **Listes ouvertes : même rendu que les propositions pendant la frappe** (décision du titulaire du 2026-11-30, poste et central, règles
 communes dans les deux `app.css`, aucun écran modifié) :
@@ -710,6 +720,13 @@ communes dans les deux `app.css`, aucun écran modifié) :
 - **Focus visible** : contour ambre (`--ambre`) de 3 px, décalé de 2 px, sur tout élément cliquable (boutons, liens, onglets, champs,
   cases), clair et sombre. Exceptions : l'en-tête vert garde un contour blanc (l'ambre y est trop peu contrasté) et le champ de la
   palette de recherche (cadre déjà marqué).
+  **Champs de saisie** (décision du titulaire du 2026-12-15 : « le contour des inputs lors du clic, rends-le un peu fin ») : même ambre,
+  **2 px décalé de 1 px** (champs texte, nombre, date, recherche, téléphone, e-mail, listes déroulantes, zones de texte) ; boutons,
+  liens, onglets, cases et radios gardent 3 px (navigation au clavier). Contour (`outline`), pas bordure : aucune hauteur ne change.
+  Contraste de `--ambre` mesuré : clair `#E08A1E` 2,45 sur `--surface`, 2,22 sur `--fond`, 2,26 sur `--surface-2` (sous le seuil de 3
+  pour un contour, déjà le cas à 3 px) ; sombre `#F0A040` 7,54 / 8,27 / 6,86.
+- **Formulaires « Nouveau patient »** (décision du titulaire du 2026-12-15, caisse et Patients › Fichier) : étiquette visible au-dessus de
+  chaque champ, sans texte grisé à la place.
 - **Cases à cocher et boutons radio** : zone de clic de 32 × 32 px (`input[type=checkbox|radio]`, tracé de 18 px au centre, bordure
   `--texte-2`, coche blanche sur `--accent`). La zone déborde par une marge de −7 px : elle ne pousse rien, aucune hauteur de ligne
   ne change. Une étiquette `.case` fait au moins 32 × 32 px et se clique en entier.
@@ -1182,7 +1199,7 @@ laissaient ≈ 154 px au champ du produit à 1 536 et presque rien à 1 366 ; co
   Ordonnance, « médecin exigé »), boutons et puces de la caisse ; plus de pilules. Hauteur 44 px (sauf « Encaisser », 52 px).
 - **Deux bandeaux de même habillage** : ligne patient et ligne produit (libellé, boutons et champ) : fond `--surface-2`, bordure
   `--bordure`, coins 12 px, marges 6 × 14 px (4 px en hauteur sous 800 px), filet gauche de 4 px.
-- **Filet gauche de la zone active** : bronze (`--bronze`) sur la zone qui a le curseur (`:focus-within`) ou dont un panneau est ouvert
+- **Filet gauche de la zone active** : bronze (`--bronze-selection-bord` `#B5762F` en clair depuis le 2026-12-15, décision du titulaire ; `--bronze` auparavant) sur la zone qui a le curseur (`:focus-within`) ou dont un panneau est ouvert
   (ligne patient `.panneau-ouvert`, décision du titulaire du 2026-12-14) ; vert `--accent-texte` sur l'autre ; les deux en vert sans curseur dans aucune. Seule la couleur
   change (transition 120 ms), aucune mesure ne bouge. Vérifié en vrai (copie m108) : F6 ou clic patient → patient bronze ; F7, clic ou
   code produit renvoyé de la zone patient → produit bronze ; panneau « Type de vente » ouvert → patient bronze ; curseur ramené dans
