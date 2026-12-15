@@ -95,6 +95,11 @@
         "Path": "src\\Pharma.Vitrine\\Pharma.Vitrine.csproj",
         "Action": "Start",
         "DebugTarget": "Vitrine (dev réelle)"
+      },
+      {
+        "Path": "src\\Pharma.Patient\\Pharma.Patient.csproj",
+        "Action": "Start",
+        "DebugTarget": "Qarib (dev réelle)"
       }
     ]
   },

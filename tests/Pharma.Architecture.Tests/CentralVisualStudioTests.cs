@@ -191,6 +191,43 @@ public partial class CentralVisualStudioTests
             profils["API + Poste client"].EnumerateArray().Select(p => p.GetProperty("Path").GetString()).ToList());
     }
 
+    /// <summary>
+    /// 2026-12-15 : service patient pour la vitrine « Vitrine (dev réelle) » (https://localhost:5096) : premières demandes ouvertes et
+    /// origine https de la vitrine. Réglages du profil de lancement seulement : en production, Patient:Ouvert et Patient:Demandes:Ouvertes restent fermés.
+    /// </summary>
+    [Fact]
+    public void Le_profil_Qarib_dev_reelle_ouvre_les_demandes_pour_la_vitrine_https()
+    {
+        var racine = RacineDepot();
+        var texte = File.ReadAllText(Path.Combine(racine, "src", "Pharma.Patient", "Properties", "launchSettings.json"));
+        using var doc = JsonDocument.Parse(texte);
+        var profil = doc.RootElement.GetProperty("profiles").GetProperty("Qarib (dev réelle)");
+        Assert.Equal("http://localhost:5098", profil.GetProperty("applicationUrl").GetString());
+        var env = profil.GetProperty("environmentVariables");
+        Assert.Equal("Development", env.GetProperty("ASPNETCORE_ENVIRONMENT").GetString());
+        Assert.Equal("true", env.GetProperty("Patient__Ouvert").GetString());
+        Assert.Equal("true", env.GetProperty("Patient__Demandes__Ouvertes").GetString());
+        Assert.Equal("https://localhost:5096", env.GetProperty("Patient__OriginesAutorisees__0").GetString());
+        Assert.DoesNotMatch(@"(?i)password|mot_de_passe|ConnectionStrings", texte);
+
+        // La vitrine « dev réelle » renvoie /api/patient/ au service patient sur 5098 (adresse par défaut de Vitrine:PatientEssaiAdresse)
+        using var vitrine = JsonDocument.Parse(File.ReadAllText(Path.Combine(racine, "src", "Pharma.Vitrine", "Properties", "launchSettings.json")));
+        var v = vitrine.RootElement.GetProperty("profiles").GetProperty("Vitrine (dev réelle)");
+        Assert.Equal("https://localhost:5096", v.GetProperty("applicationUrl").GetString());
+        Assert.Equal("reel", v.GetProperty("environmentVariables").GetProperty("Vitrine__PatientEssai").GetString());
+        Assert.Contains("\"http://127.0.0.1:5098\"", File.ReadAllText(Path.Combine(racine, "src", "Pharma.Vitrine", "OptionsVitrine.cs")));
+
+        // La configuration de démarrage multiple « dev réelle » lance aussi le service patient avec ce profil
+        using var lancement = JsonDocument.Parse(File.ReadAllText(Path.Combine(racine, "PharmaOfficine.slnLaunch")));
+        var config = lancement.RootElement.EnumerateArray().Single(c => c.GetProperty("Name").GetString() == "API + Poste + Central + Vitrine (dev réelle)");
+        Assert.Contains(config.GetProperty("Projects").EnumerateArray(), p =>
+            p.GetProperty("Path").GetString() == @"src\Pharma.Patient\Pharma.Patient.csproj" && p.GetProperty("DebugTarget").GetString() == "Qarib (dev réelle)");
+
+        // Les fichiers livrés gardent les deux verrous fermés
+        foreach (var f in Directory.GetFiles(Path.Combine(racine, "src", "Pharma.Patient"), "appsettings*.json"))
+            Assert.DoesNotMatch(@"""Ouvertes""\s*:\s*true", File.ReadAllText(f));
+    }
+
     [Fact]
     public void Les_documents_sont_relies()
     {

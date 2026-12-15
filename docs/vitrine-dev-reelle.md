@@ -94,7 +94,17 @@ La dernière valeur affichée est l'**empreinte SHA-256** du certificat : le cen
 | `Vitrine__Publication__EmpreinteServeur` | empreinte de l'étape 4 |
 
 Le mot de passe du PFX client est lu dans `TRACODEX_VITRINE_CLIENT_MDP`, celui du certificat TLS dans `TRACODEX_VITRINE_CERTIFICAT_MDP`.
-Configuration de démarrage multiple : « API + Poste + Central + Vitrine (dev réelle) » (`PharmaOfficine.slnLaunch`).
+**Service patient** (profil « Qarib (dev réelle) » de `Pharma.Patient`, port 5098, où la vitrine renvoie `/api/patient/`) :
+
+| Variable | Valeur |
+|---|---|
+| `Patient__Ouvert` | `true` (développement seulement) |
+| `Patient__Demandes__Ouvertes` | `true` : page de première demande `https://localhost:5096/demande.html` utilisable (développement seulement) |
+| `Patient__OriginesAutorisees__0` | `https://localhost:5096` (la vitrine dev réelle est servie en https) |
+
+Base et clés lues dans les variables utilisateur `PHARMA_QARIB_CONNEXION`, `PHARMA_CLOUD_CONNEXION`, `PHARMA_QARIB_CLE_CHIFFREMENT`, `PHARMA_QARIB_CLE_EMPREINTE`. En production les deux verrous restent fermés tels que livrés.
+
+Configuration de démarrage multiple : « API + Poste + Central + Vitrine (dev réelle) » (`PharmaOfficine.slnLaunch`), service patient compris (2026-12-15). Sans lui, la page de demande affiche « Les demandes sont fermées pour le moment ».
 
 ## 6. Vérifier l'envoi
 
