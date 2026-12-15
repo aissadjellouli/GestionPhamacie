@@ -51,7 +51,7 @@
                     <option value="">Tous</option><option value="expires_ou_bientot">Expirés ou bientôt expirés</option>
                     <option value="expires">Expirés</option><option value="bientot">Bientôt expirés</option>
                 </select></div>
-            <div class="champ" style="flex: 0 1 120px"><label for="fp-sms">Accord SMS</label>
+            <div class="champ" style="flex: 0 1 120px"><label for="fp-sms" title="Accord pour être prévenu par message (SMS ou e-mail)">Accord message</label>
                 <select id="fp-sms" data-champ="sms" @bind="filtreSms" @bind:after="() => ChargerAsync(1, taille)">
                     <option value="">Tous</option><option value="oui">Oui</option><option value="non">Non</option>
                 </select></div>
@@ -60,7 +60,7 @@
         <div class="tableau-cadre">
             <table class="tableau">
                 <thead><tr><th scope="col">Patient</th><th scope="col">Téléphone</th><th scope="col">Organisme</th><th scope="col">N° d’assuré</th>
-                    <th scope="col">Droits jusqu’au</th><th scope="col">Chronique</th><th scope="col">Accord SMS</th>
+                    <th scope="col">Droits jusqu’au</th><th scope="col">Chronique</th><th scope="col" title="Accord pour être prévenu par message (SMS ou e-mail)">Accord message</th>
                     @if (VoitCredit) { <th scope="col" class="nombre">Dette</th> }</tr></thead>
                 <tbody>
                     @if (liste is null) { <tr><td colspan="@Colonnes"><Chargement /></td></tr> }

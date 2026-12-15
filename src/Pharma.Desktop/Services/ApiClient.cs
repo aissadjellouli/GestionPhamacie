@@ -2045,14 +2045,16 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         GetAsync<AlertesDisponibiliteDto?>("api/caisse/demandes-patients/alertes", null);
     public Task<(long, string?)> CreerDemandePatientAsync(NouvelleDemandePatientRequete r) =>
         PostAsync<NouvelleDemandePatientRequete, long>("api/caisse/demandes-patients", r);
-    public Task<(string?, string?)> PrevenirPatientAsync(long id, bool parSms) =>
-        PostAsync<PrevenirPatientRequete, string>($"api/caisse/demandes-patients/{id}/prevenir", new(parSms));
+    /// <param name="mode">« prevenir » (SMS puis relais), « comptoir », « appel_fait ».</param>
+    public Task<(ResultatPrevenirDto?, string?)> PrevenirPatientAsync(long id, string mode) =>
+        PostAsync<PrevenirPatientRequete, ResultatPrevenirDto>($"api/caisse/demandes-patients/{id}/prevenir", new(mode));
     public async Task<string?> CloturerDemandePatientAsync(long id, bool servie) =>
         (await EnvoyerCorpsAsync<CloturerDemandeRequete, object>(HttpMethod.Post, $"api/caisse/demandes-patients/{id}/cloturer", new(servie))).Item2;
     public Task<(ConsentementSmsDto?, string?)> ConsentementSmsAsync(long patientId) =>
         GetAsync<ConsentementSmsDto?>($"api/patients/{patientId}/consentement-sms", null);
-    public async Task<string?> EnregistrerConsentementSmsAsync(long patientId, bool accord) =>
-        (await EnvoyerCorpsAsync<ConsentementSmsDto, object>(HttpMethod.Put, $"api/patients/{patientId}/consentement-sms", new(accord, null))).Item2;
+    /// <summary>Canaux choisis par le patient ; coordonnée saisie sur place (null : celle de la fiche). Refus : rien n'est enregistré.</summary>
+    public async Task<string?> EnregistrerChoixPrevenirAsync(long patientId, ChoixPrevenirRequete choix) =>
+        (await EnvoyerCorpsAsync<ChoixPrevenirRequete, object>(HttpMethod.Put, $"api/patients/{patientId}/consentement-sms", choix)).Item2;
     // Formulaire d'accord SMS (2026-11-16, script 123)
     public Task<(byte[]?, string?, string?)> FormulaireAccordSmsPdfAsync(long patientId) =>
         FichierAsync(HttpMethod.Get, $"api/patients/{patientId}/formulaire-sms.pdf", $"accord_sms_{patientId}.pdf");

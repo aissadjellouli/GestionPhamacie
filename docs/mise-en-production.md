@@ -754,7 +754,7 @@ Les publications étant autonomes (.NET inclus), Windows Update ne corrige **pas
     ```
     - Publication de l'API et du poste, et nettoyage de la copie livrée (voir 4.1).
   - Copier `<dossier de livraison>` (les scripts numérotés y sont **à plat** dans `Api\database\`, l'init dans `Api\database\init\officine\` : `Pharma.Api.csproj`), dossier `scripts` de la livraison compris, sur la clé USB (plus le dossier `scripts` du dépôt). Les scripts d'administrateur (`111b`, `163b`, `166b`, `245b`) sont dans `Api\database\init\officine\` du dossier publié : rien à copier à part.
-  - **Attendu** : `Api\Tracodex.Api.exe`, le **dernier script numéroté** dans `Api\database\` (`253_carnet_destinataires_extrait_violations_donnees.sql` à ce jour : le numéro le plus haut de `database\migration\officine` du dépôt), `Api\database\init\officine\04_111b_roles_integrite.sql` et `Poste\Tracodex.exe` sont présents sur la clé.
+  - **Attendu** : `Api\Tracodex.Api.exe`, le **dernier script numéroté** dans `Api\database\` (`254_prevenir_patient_canaux_relais.sql` à ce jour : le numéro le plus haut de `database\migration\officine` du dépôt), `Api\database\init\officine\04_111b_roles_integrite.sql` et `Poste\Tracodex.exe` sont présents sur la clé.
 - [ ] **2.** Si l'officine est synchronisée avec le serveur central : **mettre le serveur central à jour d'abord** (parcours E, étape 10), puis l'officine.
 - [ ] **3.** Arrêter le service. **Où** : PC serveur. **Compte** : administrateur Windows. Le script de l'étape 4 refuse de travailler si le service tourne.
   ```powershell

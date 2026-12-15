@@ -5,30 +5,61 @@
 @* Patients › Patients en attente (lot 7, M3b ; écran patients/attente depuis le 2026-11-18, auparavant onglet d'Achats ; aussi en
    fenêtre de la Caisse) : « Prévenir quand disponible » (patient + produit), file des demandes (paginée,
    filtrée), produits redevenus disponibles (stock reçu ou grossiste qui le déclare disponible) mis en avant, et produits dus des
-   ventes en attente (motif « produit manquant »). SMS « Votre commande est disponible » par le modem GSM local, seulement avec
-   l'accord du patient enregistré sur sa fiche (case et date). Écran fixe : saisie à gauche (panneau défilant), file à droite. *@
+   ventes en attente (motif « produit manquant »). Prévenir le patient (2026-12-15) : il choisit SMS et/ou e-mail et/ou appel, chaque
+   canal exige sa coordonnée valable au moment du choix (champ sur place qui l'enregistre sur sa fiche) ; un seul bouton « Prévenir » :
+   SMS, sinon relais e-mail / appel, et le vendeur est toujours informé du relais (message et ligne). Écran fixe : saisie à gauche
+   (panneau défilant), file à droite. *@
 <div class="achats-grille" style="@StyleGrille">
     <section class="panneau cadre-defilant" aria-labelledby="t-prevenir">
         <h2 id="t-prevenir">Prévenir quand disponible</h2>
         @if (erreur is not null) { <div class="erreur" role="alert" style="margin: 0">@erreur</div> }
+        else if (relaisMessage is not null) { <div class="avertissement" role="status" data-champ="message_relais" style="margin: 0">@relaisMessage</div> }
         else if (message is not null) { <div class="succes" role="status" style="margin: 0">@message</div> }
         @* Patient : propositions pendant la frappe (ChoixPatient, 2026-11-18), choix affiché avec « Changer » *@
         <ChoixPatient Id="pa-patient" Contexte="attente" Libelle="Patient" Requis="true" data-champ="patient" ComplementAucun=" : créez sa fiche (Patients) d’abord"
                       Choix="@(patient is null ? null : ChoixPatient.Nom(patient))" OnChoisi="ChoisirPatientAsync" OnEfface="EffacerPatient" />
-        @if (patientId != 0 && consentement is not null)
+        @if (patientId != 0 && consentement is { } c && choix is { } ch)
         {
-            <label style="display: flex; gap: 8px; align-items: center">
-                <input type="checkbox" checked="@consentement.Accord" disabled="@enCours" @onchange="e => ConsentirAsync(e.Value is true)" />
-                Le patient accepte d’être prévenu par SMS
-            </label>
-            <p class="detail" style="margin: 0">@(consentement.Le is { } le ? $"{(consentement.Accord ? "Accord" : "Retrait")} enregistré le {Libelles.DateLocale(le)}." : "Aucun accord enregistré.")
-                Texte envoyé : « Votre commande est disponible à la pharmacie… » (aucun nom de produit).</p>
-            @* Formulaire papier d'accord (2026-11-16) : imprimé, signé au comptoir, réception notée avec la date *@
+            @* Comment prévenir le patient (2026-12-15) : un canal n'est enregistré qu'avec sa coordonnée valable (contrôle du serveur au choix) *@
+            <p class="detail" style="margin: 0">Le patient veut être prévenu par :</p>
+            <div style="display: flex; gap: 16px; flex-wrap: wrap; align-items: center">
+                <label class="case"><input type="checkbox" data-champ="prevenir_sms" checked="@ch.Sms" disabled="@enCours" @onchange="e => ch.Sms = e.Value is true" /> SMS</label>
+                <label class="case"><input type="checkbox" data-champ="prevenir_email" checked="@ch.Email" disabled="@enCours" @onchange="e => ch.Email = e.Value is true" /> E-mail</label>
+                <label class="case"><input type="checkbox" data-champ="prevenir_appel" checked="@ch.Appel" disabled="@enCours" @onchange="e => ch.Appel = e.Value is true" /> Appel</label>
+            </div>
+            @if (ChampTelephone(ch) is { } libelleTel)
+            {
+                <div class="champ">
+                    <label for="pa-tel" class="etiquette-champ requis">@libelleTel</label>
+                    <input id="pa-tel" data-champ="telephone" type="tel" maxlength="30" @bind="ch.Telephone" @bind:event="oninput" />
+                    @if (RaisonTelephone(ch) is { } rt) { <span class="detail texte-attention">@rt</span> }
+                </div>
+            }
+            @if (ch.Email && !FormatsCoordonnees.EstEmail(c.AdresseEmail))
+            {
+                <div class="champ">
+                    <label for="pa-mail" class="etiquette-champ requis">Adresse e-mail</label>
+                    <input id="pa-mail" data-champ="email" type="email" maxlength="120" @bind="ch.AdresseEmail" @bind:event="oninput" />
+                    @if (!FormatsCoordonnees.EstEmail(ch.AdresseEmail)) { <span class="detail texte-attention">@(string.IsNullOrWhiteSpace(ch.AdresseEmail) ? "Adresse manquante : saisissez-la pour choisir l’e-mail." : "Adresse invalide (nom@domaine.dz).")</span> }
+                </div>
+            }
+            @* Ancien accord SMS sans numéro de mobile (décision 4) : gardé, signalé en orange, SMS bloqué tant que le numéro manque *@
+            @if (c.Accord && c.Sms && !c.TelephoneMobile)
+            {
+                <p style="margin: 0"><span class="pastille attention" data-champ="numero_manquant">@(string.IsNullOrWhiteSpace(c.Telephone) ? "numéro manquant" : "pas un mobile")</span>
+                    <span class="detail">SMS bloqué tant qu’un numéro de mobile n’est pas saisi.</span></p>
+            }
+            <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap">
+                <button type="button" class="btn" data-champ="enregistrer_choix" disabled="@(enCours || !ChoixModifie(c, ch))" @onclick="EnregistrerChoixAsync">Enregistrer le choix</button>
+                <span class="detail">@(c.Le is { } le ? $"{(c.Accord ? "Accord par message" : "Retrait de l’accord")} enregistré le {Libelles.DateLocale(le)}." : "Aucun accord par message enregistré.")</span>
+            </div>
+            <p class="detail" style="margin: 0">SMS et e-mail : « Votre commande est disponible à la pharmacie… » (aucun nom de produit). Appel : la demande passe « À appeler ».</p>
+            @* Formulaire papier d'accord (2026-11-16 ; SMS et e-mail depuis le 2026-12-15) : imprimé, signé au comptoir, réception notée avec la date *@
             <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap">
                 <button type="button" class="btn" data-champ="imprimer_formulaire_sms" disabled="@enCours" @onclick="ImprimerFormulaireAsync">Imprimer le formulaire d’accord</button>
                 <label style="display: flex; gap: 8px; align-items: center">
-                    <input type="checkbox" data-champ="formulaire_sms_recu" checked="@consentement.FormulaireRecu" disabled="@enCours" @onchange="e => FormulaireRecuAsync(e.Value is true)" />
-                    Formulaire signé reçu@(consentement.FormulaireRecu && consentement.FormulaireRecuLe is { } fl ? $" le {Libelles.DateLocale(fl)}" : "")
+                    <input type="checkbox" data-champ="formulaire_sms_recu" checked="@c.FormulaireRecu" disabled="@enCours" @onchange="e => FormulaireRecuAsync(e.Value is true)" />
+                    Formulaire signé reçu@(c.FormulaireRecu && c.FormulaireRecuLe is { } fl ? $" le {Libelles.DateLocale(fl)}" : "")
                 </label>
             </div>
         }
@@ -62,6 +93,7 @@
                 <select id="pa-statut" @bind="statut" @bind:after="() => ChargerAsync(1, taille)">
                     <option value="ouvertes">En cours</option>
                     <option value="en_attente">À prévenir</option>
+                    <option value="a_appeler">À appeler</option>
                     <option value="prevenu">Prévenus</option>
                     <option value="servie">Servies</option>
                     <option value="annulee">Annulées</option>
@@ -83,17 +115,29 @@
                         var ouverte = d.Statut is "en_attente" or "prevenu";
                         <tr>
                             <td>@Libelles.DateLocale(d.CreeLe)</td>
-                            <td>@d.Patient<br /><span class="detail">@(d.ConsentementSms ? "SMS accepté" : "pas d’accord SMS")</span></td>
+                            <td>@d.Patient<br /><span class="detail">@Canaux(d)</span>
+                                @if (d.CoordonneeManquante is { } cm) { <br /><span class="pastille attention" title="@cm">@CourtManque(d)</span> }</td>
                             <td>@d.Produit (@d.Quantite)</td>
                             <td>@if (d.Disponible) { <span class="pastille info">Disponible</span><br /><span class="detail">@(d.StockOfficine > 0 ? $"stock {d.StockOfficine}" : "chez un grossiste")</span> }
                                 else { <span class="pastille urgent">Rupture</span> }</td>
-                            <td>@Etat(d)@if (d.SmsErreur is { } se) { <br /><span class="detail">SMS non parti : @se</span> }</td>
+                            <td>@if (d.AppelAFaire) { <span class="pastille attention">À appeler</span> <span data-champ="numero_a_appeler">@d.Telephone</span>@if (d.Statut == "prevenu") { <br />@Etat(d) } }
+                                else { @Etat(d) }
+                                @if (d.Relais is { } re) { <br /><span class="detail" data-champ="relais">@re</span> }
+                                else if (d.SmsErreur is { } se && d.Statut == "en_attente") { <br /><span class="detail">SMS non parti : @se</span> }</td>
                             <td>
                                 @if (ouverte)
                                 {
                                     <div style="display: flex; gap: 4px; flex-wrap: wrap">
-                                        <button type="button" class="btn" disabled="@enCours" title="Prévenu au comptoir ou par téléphone" @onclick="() => PrevenirAsync(d, false)">Prévenu</button>
-                                        <button type="button" class="btn" disabled="@(enCours || !d.ConsentementSms)" title="@(d.ConsentementSms ? "SMS par le modem de la pharmacie" : "Le patient n’a pas donné son accord pour les SMS")" @onclick="() => PrevenirAsync(d, true)">SMS</button>
+                                        @* Un seul bouton « Prévenir » : SMS, sinon relais e-mail / appel selon le choix du patient (2026-12-15) *@
+                                        @if (d.AppelAFaire) { <button type="button" class="btn" data-champ="appel_fait" disabled="@enCours" @onclick='() => PrevenirAsync(d, "appel_fait")'>Appel fait</button> }
+                                        @if (d.PrevenirSms || d.PrevenirEmail || d.PrevenirAppel)
+                                        {
+                                            <button type="button" class="btn" data-champ="prevenir" disabled="@enCours" @onclick='() => PrevenirAsync(d, "prevenir")'>Prévenir</button>
+                                        }
+                                        @if (!(d.PrevenirSms || d.PrevenirEmail || d.PrevenirAppel) || (d.Statut == "en_attente" && d.Relais is not null && !d.AppelAFaire))
+                                        {
+                                            <button type="button" class="btn" data-champ="prevenu_comptoir" disabled="@enCours" title="Patient prévenu de vive voix" @onclick='() => PrevenirAsync(d, "comptoir")'>Au comptoir</button>
+                                        }
                                         <button type="button" class="btn" disabled="@enCours" @onclick="() => CloturerAsync(d, true)">Servie</button>
                                         <button type="button" class="btn" disabled="@enCours" @onclick="() => CloturerAsync(d, false)">Annuler</button>
                                     </div>
@@ -117,6 +161,18 @@
     private List<DemandePatientDto> demandes = [];
     private AlertesDisponibiliteDto? alertes;
     private ConsentementSmsDto? consentement;
+    private SaisieChoix? choix;
+    private string? relaisMessage;
+
+    /// <summary>Choix en cours de saisie (gardé tel quel après un refus : la saisie n'est jamais vidée).</summary>
+    private sealed class SaisieChoix
+    {
+        public bool Sms { get; set; }
+        public bool Email { get; set; }
+        public bool Appel { get; set; }
+        public string? Telephone { get; set; }
+        public string? AdresseEmail { get; set; }
+    }
     private ProduitDto? produit;
     private string? recherche, erreur, message;
     private string statut = "ouvertes";
@@ -185,34 +241,74 @@
     private static string Etat(DemandePatientDto d) => d.Statut switch
     {
         "en_attente" => "À prévenir",
-        "prevenu" => $"Prévenu{(d.PrevenuCanal == "sms" ? " par SMS" : "")}{(d.PrevenuLe is { } le ? " le " + Libelles.DateLocale(le) : "")}",
+        "prevenu" => $"Prévenu{d.PrevenuCanal switch { "sms" => " par SMS", "email" => " par e-mail", "appel" => " par appel", "comptoir" => " au comptoir", _ => "" }}"
+                     + (d.PrevenuLe is { } le ? " le " + Libelles.DateLocale(le) : ""),
         "servie" => "Servie",
         "annulee" => "Annulée",
         _ => d.Statut
     };
 
+    /// <summary>Canaux choisis par le patient, en clair (colonne Patient).</summary>
+    private static string Canaux(DemandePatientDto d)
+    {
+        var c = new List<string>();
+        if (d.PrevenirSms) c.Add("SMS");
+        if (d.PrevenirEmail) c.Add("e-mail");
+        if (d.PrevenirAppel) c.Add("appel");
+        return c.Count == 0 ? "aucun canal choisi" : "prévenir par " + string.Join(", ", c);
+    }
+
+    /// <summary>Pastille orange d'un canal choisi sans sa coordonnée (ancien accord SMS sans numéro…).</summary>
+    private static string CourtManque(DemandePatientDto d) =>
+        d.CoordonneeManquante is { } m && m.StartsWith("e-mail", StringComparison.Ordinal) ? "adresse manquante"
+        : d.CoordonneeManquante is { } n && n.Contains("ne peut pas", StringComparison.Ordinal) ? "pas un mobile"
+        : "numéro manquant";
+
+    /// <summary>Champ « numéro » à afficher : SMS choisi sans mobile, ou appel choisi sans numéro valable (fiche). Null : aucun.</summary>
+    private string? ChampTelephone(SaisieChoix ch) =>
+        ch.Sms && !(consentement?.TelephoneMobile ?? false) ? "N° de mobile (SMS)"
+        : ch.Appel && !(consentement?.TelephoneValide ?? false) ? "N° de téléphone (appel)"
+        : null;
+
+    /// <summary>Indication pendant la frappe (le serveur reste seul juge, contrôle commun).</summary>
+    private static string? RaisonTelephone(SaisieChoix ch) =>
+        string.IsNullOrWhiteSpace(ch.Telephone) ? "Numéro manquant : saisissez-le pour choisir ce canal."
+        : ch.Sms && !FormatsCoordonnees.EstMobile(ch.Telephone) ? "Ce numéro ne peut pas recevoir de SMS : mobile 05, 06 ou 07 attendu."
+        : ch.Appel && !FormatsCoordonnees.EstTelephone(ch.Telephone) ? "Numéro invalide."
+        : null;
+
+    private static bool ChoixModifie(ConsentementSmsDto c, SaisieChoix ch) =>
+        c.Sms != ch.Sms || c.Email != ch.Email || c.Appel != ch.Appel
+        || (ch.Telephone ?? "").Trim() != (c.Telephone ?? "").Trim() || (ch.AdresseEmail ?? "").Trim() != (c.AdresseEmail ?? "").Trim();
+
     private async Task ChoisirPatientAsync(PatientDto p)
     {
-        (patient, patientId, consentement, erreur, message) = (p, p.Id, null, null, null);
+        (patient, patientId, consentement, choix, erreur, message, relaisMessage) = (p, p.Id, null, null, null, null, null);
         await ChargerConsentementAsync();
     }
 
-    private void EffacerPatient() => (patient, patientId, consentement) = (null, 0, null);
+    private void EffacerPatient() => (patient, patientId, consentement, choix) = (null, 0, null, null);
 
     private async Task ChargerConsentementAsync()
     {
-        consentement = null;
+        (consentement, choix) = (null, null);
         if (patientId == 0) return;
         (consentement, var e) = await Api.ConsentementSmsAsync(patientId);
         erreur = e;
+        if (consentement is { } c)
+            choix = new SaisieChoix { Sms = c.Accord && c.Sms, Email = c.Accord && c.Email, Appel = c.Appel, Telephone = c.Telephone, AdresseEmail = c.AdresseEmail };
     }
 
-    private async Task ConsentirAsync(bool accord) => await Executer(async () =>
+    private async Task EnregistrerChoixAsync() => await Executer(async () =>
     {
-        var e = await Api.EnregistrerConsentementSmsAsync(patientId, accord);
+        if (consentement is not { } c || choix is not { } ch) return null;
+        // Coordonnées envoyées seulement si elles changent ; refus : la saisie reste à l'écran
+        var tel = (ch.Telephone ?? "").Trim() == (c.Telephone ?? "").Trim() ? null : ch.Telephone;
+        var mail = (ch.AdresseEmail ?? "").Trim() == (c.AdresseEmail ?? "").Trim() ? null : ch.AdresseEmail;
+        var e = await Api.EnregistrerChoixPrevenirAsync(patientId, new ChoixPrevenirRequete(ch.Sms, ch.Email, ch.Appel, tel, mail));
         if (e is not null) return e;
         await ChargerConsentementAsync();
-        message = accord ? "Accord SMS enregistré sur la fiche du patient." : "Accord SMS retiré.";
+        message = "Choix enregistré sur la fiche du patient.";
         await ChargerAsync(page, taille);
         return null;
     });
@@ -245,12 +341,18 @@
         return null;
     });
 
-    private async Task PrevenirAsync(DemandePatientDto d, bool parSms) => await Executer(async () =>
+    /// <summary>
+    /// Prévenir (SMS puis relais), au comptoir ou appel fait. Le vendeur est toujours informé : relais (e-mail, appel) en orange,
+    /// personne joint en rouge, SMS ou comptoir en vert.
+    /// </summary>
+    private async Task PrevenirAsync(DemandePatientDto d, string mode) => await Executer(async () =>
     {
-        var (_, e) = await Api.PrevenirPatientAsync(d.Id, parSms);
-        if (e is not null) { await ChargerAsync(page, taille); return e; }
-        message = parSms ? "SMS envoyé au patient." : "Patient noté comme prévenu.";
+        var (r, e) = await Api.PrevenirPatientAsync(d.Id, mode);
+        if (e is not null || r is null) { await ChargerAsync(page, taille); return e ?? "Réponse vide du serveur."; }
         await RafraichirAsync();
+        if (!(r.Canal is not null || r.AppelAFaire)) return $"{d.Patient} : {r.Message}";
+        if (r.Message.Contains("Relais", StringComparison.Ordinal)) relaisMessage = $"{d.Patient} : {r.Message}";
+        else message = $"{d.Patient} : {r.Message}";
         return null;
     });
 
@@ -265,7 +367,7 @@
 
     private async Task Executer(Func<Task<string?>> action)
     {
-        (enCours, erreur, message) = (true, null, null);
+        (enCours, erreur, message, relaisMessage) = (true, null, null, null);
         try { erreur = await action(); }
         finally { enCours = false; }
     }

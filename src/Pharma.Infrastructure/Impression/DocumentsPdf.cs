@@ -921,7 +921,8 @@ public sealed partial class DocumentsPdf : IDocumentsPdf, Pharma.Application.Rap
     /// <summary>Document MigraDoc du formulaire (lu par les tests avant rendu).</summary>
     public static Document DocumentFormulaireAccordSms(Pharma.Application.Achats.ContenuFormulaireAccordSms f)
     {
-        const string titre = "Accord pour être prévenu par SMS";
+        // Accord unique « par message » : SMS et e-mail nommés (2026-12-15) [À VÉRIFIER : texte à valider par le titulaire / ANPDP]
+        const string titre = "Accord pour être prévenu par message (SMS ou e-mail)";
         var ph = f.Pharmacie;
         var doc = NouveauDocument(titre, ph?.Nom);
         var section = doc.LastSection;
@@ -939,7 +940,8 @@ public sealed partial class DocumentsPdf : IDocumentsPdf, Pharma.Application.Rap
         patient.Format.SpaceAfter = Unit.FromPoint(12);
         patient.AddText("Patient : ");
         patient.AddFormattedText(f.Patient, TextFormat.Bold);
-        patient.AddText($"\nN° de téléphone : {(string.IsNullOrWhiteSpace(f.Telephone) ? "____________________" : f.Telephone)}");
+        patient.AddText($"\nN° de mobile (SMS) : {(string.IsNullOrWhiteSpace(f.Telephone) ? "____________________" : f.Telephone)}");
+        patient.AddText($"\nAdresse e-mail : {(string.IsNullOrWhiteSpace(f.Email) ? "________________________________" : f.Email)}");
         foreach (var ligne in f.Texte.Split('\n'))
         {
             var p = section.AddParagraph(ligne.TrimEnd('\r'));

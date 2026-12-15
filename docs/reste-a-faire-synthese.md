@@ -1,5 +1,30 @@
 # Reste à faire : synthèse
 
+## Prévenir le patient par SMS, e-mail ou appel ; coordonnées vérifiées (lots A à D du 2026-12-15) : codés, non commités
+
+Décisions du titulaire du 2026-12-15 ; règles : `docs/regles-metier.md` « Coordonnée exigée pour choisir un canal », « Prévenir le
+patient : SMS, e-mail, appel et relais », notifications (lot C) et grossistes (lot D).
+Fait : contrôle commun des coordonnées (`ControleCoordonnees`, lot A) ; canaux choisis par le patient avec la coordonnée sur place,
+accord unique « par message », bouton « Prévenir » avec relais e-mail et « À appeler », message au vendeur, canal noté (lot B,
+script officine 254) ; relais e-mail des alertes du titulaire, sinon bandeau (lot C) ; e-mail du confrère vérifié, bon par e-mail
+seulement vers une adresse valable, fiche patient qui signale un numéro sans SMS (lot D).
+Script 254 passé (tests en transaction annulée puis aller) sur `pharmacie_dev`, `pharmacie_test`, `pharmacie_test_m108_essai`
+(sauvegardes `*_avant_254_20261215_0140.dump` dans `C:\MesAtlassian\sauvegardes-bd`) ; init officine à jour ; aucun script central.
+Essai réel sur le poste m108 (2026-12-15) : patient sans mobile refusé pour le SMS, saisie gardée, mobile saisi sur place accepté ;
+sans modem, « Prévenir » passe la demande « À appeler » avec le numéro et le dit au vendeur, « Appel fait » note le canal « appel »
+et la ligne ne montre plus que « Prévenu par appel le … » ; sans modem avec SMS et e-mail choisis, l'e-mail de relais est parti par le
+SMTP de la copie d'essai vers l'adresse de test donnée par le titulaire (un seul envoi, accepté par le serveur), ligne « Prévenu par
+e-mail le … », fiche du patient d'essai remise sans adresse ensuite. Panneau de gauche de « Patients en attente » : il défilait déjà
+avant le lot (commit 8bf52edf : 308 px sans patient, 528 px avec patient à 1 536 × 890) ; le choix des canaux ajoute environ 110 px
+quand un patient est choisi (formulaire ouvert, toléré) ; l'écran lui-même ne défile pas.
+**Reste** :
+- SMS avec le vrai modem non essayé ; réception de l'e-mail de relais dans la boîte de test à confirmer par le titulaire.
+- Texte du formulaire d'accord « par message » à valider par le titulaire / ANPDP [À VÉRIFIER].
+- Format des numéros fixes à vérifier (ARPCE) [À VÉRIFIER].
+- Points [À CONFIRMER] de `regles-metier.md` (revérification du choix, fixe sur la fiche, réglage « bons par e-mail » par grossiste,
+  bandeau du SMS non relayé toujours actif).
+- Commit sur demande.
+
 ## Carnet des opérations, loi 25-11 (lot du 2026-12-14) : sous-lot 1 et second volet du poste codés, commités le 2026-12-14
 
 Décisions C1 à C6 du 2026-12-13 ; étude et état écart par écart : `docs/etude-carnet-registre-loi-25-11.md` § 9 ; règles :

@@ -64,13 +64,46 @@ public static class StatutDemandePatient
     public const string Annulee = "annulee";
 }
 
-/// <summary>Demande « Prévenir quand disponible ». DisponibleGrossiste : au moins un grossiste le déclare disponible.</summary>
+/// <summary>
+/// Demande « Prévenir quand disponible ». DisponibleGrossiste : au moins un grossiste le déclare disponible. ConsentementSms : accord
+/// unique du patient « être prévenu par message (SMS ou e-mail) » (script 254) ; PrevenirSms/Email/Appel : canaux qu'il a choisis
+/// (fiche du patient) ; AppelAFaire : relais par appel en attente de l'employé ; Relais : ce qui a pris la suite du SMS et pourquoi.
+/// </summary>
 public sealed record DemandePatient(
     long Id, long PatientId, string Patient, string? Telephone, bool ConsentementSms, DateTime? ConsentementSmsLe,
     long ProduitId, string Produit, int Quantite, DateTime CreeLe, string Statut, DateTime? PrevenuLe, string? PrevenuCanal, string? SmsErreur,
-    int StockOfficine, bool DisponibleGrossiste)
+    int StockOfficine, bool DisponibleGrossiste, bool PrevenirSms = false, bool PrevenirEmail = false, bool PrevenirAppel = false,
+    string? Email = null, bool AppelAFaire = false, string? Relais = null)
 {
     public bool Disponible => RegleDemandesPatients.Disponible(StockOfficine, DisponibleGrossiste);
+
+    /// <summary>Canaux choisis par le patient (l'accord « par message » couvre SMS et e-mail ; l'appel n'en demande pas).</summary>
+    public bool SmsChoisi => ConsentementSms && PrevenirSms;
+    public bool EmailChoisi => ConsentementSms && PrevenirEmail;
+
+    /// <summary>Canal choisi dont la coordonnée manque ou ne convient pas (ancien accord SMS sans numéro, par exemple) : null si aucun.</summary>
+    public string? CoordonneeManquante =>
+        SmsChoisi && ControleCoordonnees.Manque(CanalContact.Sms, Telephone, Email) is { } s ? $"SMS : {s}"
+        : EmailChoisi && ControleCoordonnees.Manque(CanalContact.Email, Telephone, Email) is { } e ? $"e-mail : {e}"
+        : PrevenirAppel && ControleCoordonnees.Manque(CanalContact.Appel, Telephone, Email) is { } a ? $"appel : {a}"
+        : null;
+}
+
+/// <summary>
+/// Canaux par lesquels le patient veut être prévenu (fiche du patient, script 254) et ses coordonnées. Accord : accord unique « être
+/// prévenu par message (SMS ou e-mail) », daté (Le) ; FormulaireRecu : formulaire papier signé reçu.
+/// </summary>
+public sealed record ChoixPrevenir(bool Accord, DateTime? Le, bool Sms, bool Email, bool Appel, string? Telephone, string? AdresseEmail,
+    bool FormulaireRecu = false, DateTime? FormulaireRecuLe = null);
+
+/// <summary>
+/// Résultat du bouton « Prévenir », montré au vendeur : Canal réellement utilisé (null : personne n'a encore été joint), appel à faire
+/// (relais « appel », numéro affiché), et Message qui dit quel canal a pris la suite et pourquoi.
+/// </summary>
+public sealed record ResultatPrevenir(string Statut, string? Canal, bool AppelAFaire, string Message)
+{
+    /// <summary>Le patient a été joint (SMS, e-mail, comptoir ou appel), ou l'appel attend l'employé.</summary>
+    public bool Traite => Canal is not null || AppelAFaire;
 }
 
 /// <summary>Produit dû d'une vente en attente (motif « produit manquant », script 094) : sans patient enregistré.</summary>
@@ -99,16 +132,35 @@ public interface IDemandesPatients
     Task<IReadOnlyList<DemandePatient>> DisponiblesAsync(CancellationToken ct = default);
     /// <summary>Produits dus des ventes en attente devenus disponibles.</summary>
     Task<IReadOnlyList<ProduitDuEnAttente>> ProduitsDusDisponiblesAsync(CancellationToken ct = default);
-    Task MarquerPrevenuAsync(long id, string canal, long utilisateurId, DateTime quandUtc, CancellationToken ct = default);
+    /// <summary>Statut « prévenu » par le canal réellement utilisé ; appelAFaire : un appel de relais reste à faire (« ou les deux »).</summary>
+    Task MarquerPrevenuAsync(long id, string canal, long utilisateurId, DateTime quandUtc, bool appelAFaire = false, string? relais = null,
+        CancellationToken ct = default);
     Task NoterEchecSmsAsync(long id, string erreur, CancellationToken ct = default);
+    /// <summary>Personne n'a été joint : la demande reste « en attente » ; appelAFaire : elle passe « À appeler ».</summary>
+    Task NoterRelaisAsync(long id, bool appelAFaire, string relais, CancellationToken ct = default);
+    /// <summary>Appel de relais coché par l'employé : prévenu (canal « appel » s'il n'avait pas déjà été joint), plus d'appel à faire.</summary>
+    Task<bool> MarquerAppelFaitAsync(long id, long utilisateurId, DateTime quandUtc, CancellationToken ct = default);
     Task<bool> CloturerAsync(long id, string statut, long utilisateurId, DateTime quandUtc, CancellationToken ct = default);
-    Task<(bool Accord, DateTime? Le)?> ConsentementAsync(long patientId, CancellationToken ct = default);
-    Task EnregistrerConsentementAsync(long patientId, bool accord, DateTime quandUtc, CancellationToken ct = default);
+    /// <summary>Canaux choisis et coordonnées du patient ; null s'il n'existe pas.</summary>
+    Task<ChoixPrevenir?> ChoixAsync(long patientId, CancellationToken ct = default);
+    /// <summary>
+    /// Enregistre les canaux choisis, l'accord « par message » (daté s'il change) et les coordonnées saisies sur place (null : inchangées).
+    /// </summary>
+    Task EnregistrerChoixAsync(long patientId, bool sms, bool email, bool appel, string? telephone, string? adresseEmail, DateTime quandUtc,
+        CancellationToken ct = default);
 }
 
 public static class RegleDemandesPatients
 {
     public const int QuantiteMax = 1000;
+
+    /// <summary>
+    /// Relais montré sur la ligne : seulement tant que la demande attend (le vendeur sait ce qui a pris la suite du SMS et pourquoi) ;
+    /// une fois le patient prévenu (e-mail parti, appel fait, comptoir), la ligne ne montre plus que « Prévenu par … le … ».
+    /// Le relais reste gardé sur la demande et dans le journal.
+    /// </summary>
+    public static string? RelaisAffiche(string statut, string? relais) =>
+        statut == StatutDemandePatient.EnAttente && !string.IsNullOrWhiteSpace(relais) ? relais : null;
 
     /// <summary>Le produit redevient disponible : du stock vendable reçu à l'officine, OU un grossiste le déclare disponible.</summary>
     public static bool Disponible(int stockOfficine, bool disponibleGrossiste) => stockOfficine > 0 || disponibleGrossiste;
@@ -124,11 +176,27 @@ public static class RegleDemandesPatients
 
     private static string TexteSms_Preparer(string t) => Pharma.Domain.Notifications.TexteSms.Preparer(t);
 
-    /// <summary>SMS possible : accord du patient enregistré, numéro connu, modem configuré. Null si oui, sinon la raison.</summary>
-    public static string? RefusSms(bool consentement, string? telephone, bool modemConfigure) =>
-        !consentement ? "Le patient n’a pas donné son accord pour recevoir un SMS : prévenez-le au comptoir ou par téléphone, ou enregistrez son accord."
-        : string.IsNullOrWhiteSpace(telephone) ? "Aucun numéro de téléphone sur la fiche du patient."
-        : !modemConfigure ? "Modem GSM non configuré (Administration › Notifications) : aucun SMS possible."
+    /// <summary>Objet de l'e-mail au patient : aucune donnée de santé.</summary>
+    public const string ObjetEmail = "Votre commande est disponible";
+
+    /// <summary>
+    /// Texte de l'e-mail au patient (décision du 2026-12-15) : le même que le SMS, aucune donnée de santé (ni produit, ni patient), nom de
+    /// la pharmacie (ici avec ses accents : l'e-mail n'a pas la limite du jeu de caractères GSM).
+    /// </summary>
+    public static string TexteEmail(string? pharmacie) =>
+        string.IsNullOrWhiteSpace(pharmacie)
+            ? "Votre commande est disponible à la pharmacie."
+            : $"Votre commande est disponible à la pharmacie {pharmacie.Trim()}.";
+
+    /// <summary>
+    /// Pourquoi le SMS ne peut pas partir (texte montré au vendeur, sans la coordonnée), ou null s'il peut partir : choix du patient,
+    /// numéro de mobile, modem configuré et présent sur le PC serveur.
+    /// </summary>
+    public static string? SmsImpossible(bool choisi, string? telephone, bool modemConfigure, bool modemPresent) =>
+        !choisi ? "SMS non choisi par le patient"
+        : ControleCoordonnees.Manque(CanalContact.Sms, telephone, null) is { } manque ? $"SMS impossible : {manque}"
+        : !modemConfigure ? "SMS impossible : modem non configuré"
+        : !modemPresent ? "SMS impossible : modem absent"
         : null;
 }
 
@@ -160,42 +228,148 @@ public sealed class ConsulterDemandesPatients(IDemandesPatients demandes)
         new(await demandes.DisponiblesAsync(ct), await demandes.ProduitsDusDisponiblesAsync(ct));
 }
 
+/// <summary>Ce que l'employé demande sur une ligne de la file : prévenir (SMS puis relais), prévenu au comptoir, appel de relais fait.</summary>
+public static class ModePrevenir
+{
+    public const string Prevenir = "prevenir";
+    public const string Comptoir = "comptoir";
+    public const string AppelFait = "appel_fait";
+}
+
 /// <summary>
-/// Prévenir le patient : au comptoir (de vive voix, par téléphone) ou par SMS. Le SMS n'est envoyé qu'avec l'accord du patient
-/// enregistré sur sa fiche, par le modem GSM local, et ne contient aucune donnée de santé. SMS en échec : la demande reste « en
-/// attente », l'erreur est notée.
+/// Bouton « Prévenir » (décisions du titulaire du 2026-12-15) : SMS si le patient l'a choisi et qu'il est possible (mobile, modem
+/// configuré et présent) ; si le SMS n'est pas choisi, impossible ou en échec, RELAIS selon le choix du patient : e-mail envoyé tout de
+/// suite par le serveur d'envoi de la pharmacie, appel (la demande passe « À appeler », numéro affiché, l'employé coche après l'appel),
+/// ou les deux. Le vendeur est toujours informé : le message dit quel canal a pris la suite et pourquoi, et la ligne le garde (relais).
+/// SMS et e-mail : accord « par message » du patient, aucune donnée de santé (ni produit, ni patient), nom de la pharmacie. Canal
+/// réellement utilisé noté : comptoir, sms, email, appel. Journal : canal et motifs seulement, jamais de coordonnée.
 /// </summary>
 public sealed class PrevenirPatient(IDemandesPatients demandes, INotificationsDepot reglages, IEnvoiSms sms, Administration.IPharmacie pharmacie,
-    IPermissionService droits, IJournal journal, IHorloge horloge)
+    IPermissionService droits, IJournal journal, IHorloge horloge, IEnvoiEmail? email = null, IProtectionSecret? secrets = null)
 {
-    public async Task<string> ExecuterAsync(long demandeId, bool parSms, long utilisateurId, CancellationToken ct = default)
+    public async Task<ResultatPrevenir> ExecuterAsync(long demandeId, string? mode, long utilisateurId, CancellationToken ct = default)
     {
         await droits.ExigerAsync(utilisateurId, Permissions.CaisseVendre, "prévenir un patient", ct);
         var d = await demandes.LireAsync(demandeId, ct) ?? throw new RegleMetierException("Demande introuvable.");
         if (d.Statut is not (StatutDemandePatient.EnAttente or StatutDemandePatient.Prevenu))
             throw new RegleMetierException("Cette demande est close (servie ou annulée).");
-        var canal = "comptoir";
-        if (parSms)
+        var maintenant = horloge.MaintenantUtc;
+
+        switch (mode ?? ModePrevenir.Prevenir)
         {
-            var r = await reglages.ReglagesAsync(ct);
-            if (RegleDemandesPatients.RefusSms(d.ConsentementSms, d.Telephone, r.SmsActifs) is { } refus) throw new RegleMetierException(refus);
-            var texte = RegleDemandesPatients.TexteSms((await pharmacie.LireAsync(ct)).Nom);
+            case ModePrevenir.Comptoir:
+                await demandes.MarquerPrevenuAsync(demandeId, "comptoir", utilisateurId, maintenant, ct: ct);
+                await JournaliserAsync("comptoir", false, null);
+                return new ResultatPrevenir(StatutDemandePatient.Prevenu, "comptoir", false, "Patient noté comme prévenu au comptoir.");
+            case ModePrevenir.AppelFait:
+                if (!d.AppelAFaire) throw new RegleMetierException("Aucun appel n’est à faire pour cette demande.");
+                if (!await demandes.MarquerAppelFaitAsync(demandeId, utilisateurId, maintenant, ct))
+                    throw new RegleMetierException("Demande introuvable ou déjà close.");
+                await JournaliserAsync(d.PrevenuCanal ?? "appel", false, null, appelFait: true);
+                return new ResultatPrevenir(StatutDemandePatient.Prevenu, d.PrevenuCanal ?? "appel", false, "Appel noté : le patient est prévenu.");
+            case ModePrevenir.Prevenir:
+                break;
+            default:
+                throw new RegleMetierException("Action inconnue : prévenir, comptoir ou appel fait.");
+        }
+
+        var r = await reglages.ReglagesAsync(ct);
+        var nomPharmacie = (await pharmacie.LireAsync(ct)).Nom;
+
+        // 1. SMS
+        var modemPresent = r.SmsActifs && (sms is not IPresenceModem presence || presence.PortPresent(r.ModemPort!));
+        var raisonSms = RegleDemandesPatients.SmsImpossible(d.SmsChoisi, d.Telephone, r.SmsActifs, modemPresent);
+        if (raisonSms is null)
+        {
             try
             {
-                await sms.EnvoyerAsync(r.ModemPort!, d.Telephone!.Trim(), texte, ct);
+                await sms.EnvoyerAsync(r.ModemPort!, d.Telephone!.Trim(), RegleDemandesPatients.TexteSms(nomPharmacie), ct);
+                await demandes.MarquerPrevenuAsync(demandeId, "sms", utilisateurId, maintenant, ct: ct);
+                await JournaliserAsync("sms", false, null);
+                return new ResultatPrevenir(StatutDemandePatient.Prevenu, "sms", false, $"SMS envoyé au {d.Telephone!.Trim()}.");
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 await demandes.NoterEchecSmsAsync(demandeId, ex.Message, ct);
-                throw new RegleMetierException($"Le SMS n’est pas parti ({ex.Message}). Prévenez le patient par téléphone ou réessayez.");
+                raisonSms = $"SMS en échec ({ex.Message})";
             }
-            canal = "sms";
         }
-        await demandes.MarquerPrevenuAsync(demandeId, canal, utilisateurId, horloge.MaintenantUtc, ct);
-        await journal.EcrireAsync(utilisateurId, "demande_patient_prevenue", "demande_patient", demandeId,
-            new Dictionary<string, object?> { ["canal"] = canal }, Permissions.CaisseVendre, ct);
-        return canal;
+
+        // 2. Relais selon le choix du patient : e-mail, appel, ou les deux. « parties » : pour le vendeur (avec la coordonnée) ;
+        // « ligne » : gardé sur la demande, sans coordonnée ni détail d'erreur (le numéro s'affiche depuis la fiche du patient)
+        var parties = new List<string>();
+        var ligne = new List<string>();
+        var emailParti = false;
+        if (d.EmailChoisi)
+        {
+            if (await EnvoyerEmailAsync(d, r, nomPharmacie, ct) is { } echec) { parties.Add(echec); ligne.Add(MotifSansDetail(echec)); }
+            else { emailParti = true; parties.Add($"e-mail envoyé à {d.Email!.Trim()}"); ligne.Add("e-mail envoyé"); }
+        }
+        var appel = false;
+        if (d.PrevenirAppel)
+        {
+            if (ControleCoordonnees.Manque(CanalContact.Appel, d.Telephone, null) is { } manque)
+            {
+                parties.Add($"appel impossible : {manque}");
+                ligne.Add($"appel impossible : {manque}");
+            }
+            else { appel = true; parties.Add($"appel à faire au {d.Telephone!.Trim()}"); ligne.Add("appel à faire"); }
+        }
+        if (!d.EmailChoisi && !d.PrevenirAppel)
+        {
+            parties.Add("aucun relais choisi par le patient (e-mail ou appel)");
+            ligne.Add("aucun relais choisi");
+        }
+
+        var message = $"{raisonSms}. Relais : {string.Join(" ; ", parties)}.";
+        var relais = Limiter($"{MotifSansDetail(raisonSms)}. Relais : {string.Join(" ; ", ligne)}.");
+        if (emailParti)
+        {
+            await demandes.MarquerPrevenuAsync(demandeId, "email", utilisateurId, maintenant, appel, relais, ct);
+            await JournaliserAsync("email", appel, raisonSms);
+            return new ResultatPrevenir(StatutDemandePatient.Prevenu, "email", appel, message);
+        }
+        await demandes.NoterRelaisAsync(demandeId, appel, relais, ct);
+        await JournaliserAsync(null, appel, raisonSms);
+        return new ResultatPrevenir(d.Statut, d.Statut == StatutDemandePatient.Prevenu ? d.PrevenuCanal : null, appel,
+            appel ? message : $"{message} Le patient n’est pas encore prévenu : prévenez-le au comptoir à son passage, ou complétez ses choix.");
+
+        Task JournaliserAsync(string? canal, bool appelAFaire, string? motifRelais, bool appelFait = false) =>
+            // Identifiants, canal et motif seulement : ni nom, ni numéro, ni adresse
+            journal.EcrireAsync(utilisateurId, "demande_patient_prevenue", "demande_patient", demandeId,
+                new Dictionary<string, object?>
+                {
+                    ["canal"] = canal, ["appel_a_faire"] = appelAFaire, ["appel_fait"] = appelFait,
+                    ["relais"] = motifRelais is null ? null : MotifSansDetail(motifRelais)
+                }, Permissions.CaisseVendre, ct);
     }
+
+    /// <summary>Envoi immédiat de l'e-mail au patient : null s'il est parti, sinon la raison (texte court pour le vendeur).</summary>
+    private async Task<string?> EnvoyerEmailAsync(DemandePatient d, ReglagesNotification r, string? nomPharmacie, CancellationToken ct)
+    {
+        if (ControleCoordonnees.Manque(CanalContact.Email, null, d.Email) is { } manque) return $"e-mail impossible : {manque}";
+        if (!r.SmtpConfigure || email is null || secrets is null) return "e-mail impossible : serveur d’envoi des e-mails non configuré";
+        try
+        {
+            var chiffre = await reglages.MotDePasseChiffreAsync(ct);
+            var connexion = new ConnexionSmtp(r.SmtpServeur!, r.SmtpPort, r.SmtpTls, r.SmtpExpediteur!, r.SmtpIdentifiant,
+                chiffre is null ? null : secrets.Dechiffrer(chiffre), NomOfficine: nomPharmacie);
+            var texte = RegleDemandesPatients.TexteEmail(nomPharmacie);
+            var signature = string.IsNullOrWhiteSpace(nomPharmacie) ? null : nomPharmacie.Trim();
+            await email.EnvoyerAsync(connexion, d.Email!.Trim(), RegleDemandesPatients.ObjetEmail,
+                signature is null ? texte : $"{texte}\n\n{signature}", NotificationService.HtmlAlerte(RegleDemandesPatients.ObjetEmail, texte, signature), ct);
+            return null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return $"e-mail en échec ({ex.Message})";
+        }
+    }
+
+    /// <summary>Motif du relais pour le journal : la partie avant la parenthèse (le détail d'une erreur peut citer une coordonnée).</summary>
+    private static string MotifSansDetail(string motif) => motif.Split(" (")[0];
+
+    private static string Limiter(string s) => s.Length <= 500 ? s : s[..500];
 }
 
 /// <summary>Demande servie (produit remis) ou annulée : elle sort de la file.</summary>
@@ -212,18 +386,47 @@ public sealed class CloturerDemandePatient(IDemandesPatients demandes, IPermissi
     }
 }
 
-/// <summary>Accord du patient pour le SMS « commande disponible » : case enregistrée sur sa fiche avec la date.</summary>
-public sealed class ConsentementSmsPatient(IDemandesPatients demandes, IPermissionService droits, IJournal journal, IHorloge horloge)
-{
-    public async Task<(bool Accord, DateTime? Le)> LireAsync(long patientId, CancellationToken ct = default) =>
-        await demandes.ConsentementAsync(patientId, ct) ?? throw new RegleMetierException("Patient introuvable.");
 
-    public async Task EnregistrerAsync(long patientId, bool accord, long utilisateurId, CancellationToken ct = default)
+/// <summary>
+/// Choix du patient pour être prévenu (décisions du titulaire du 2026-12-15) : SMS et/ou e-mail et/ou appel. Un canal n'est enregistré
+/// qu'avec sa coordonnée valable, vérifiée AU MOMENT DU CHOIX (contrôle commun) : si elle manque, la saisie sur place l'enregistre sur la
+/// fiche ; sans elle, le choix est refusé et rien n'est enregistré. Le contrôle porte sur chaque canal nouvellement choisi, et sur un canal
+/// gardé dont la coordonnée change ; un ancien accord SMS sans numéro reste tel quel (affiché « numéro manquant », SMS bloqué).
+/// L'accord unique « par message » (SMS ou e-mail) suit les cases SMS et e-mail, daté à chaque changement ; l'appel seul n'en demande pas.
+/// Journal : canaux choisis et « coordonnée modifiée » seulement, jamais la coordonnée.
+/// </summary>
+public sealed class ChoixPrevenirPatient(IDemandesPatients demandes, IPermissionService droits, IJournal journal, IHorloge horloge)
+{
+    public async Task<ChoixPrevenir> LireAsync(long patientId, CancellationToken ct = default) =>
+        await demandes.ChoixAsync(patientId, ct) ?? throw new RegleMetierException("Patient introuvable.");
+
+    /// <param name="telephone">Numéro saisi sur place (null ou vide : celui de la fiche).</param>
+    /// <param name="adresseEmail">Adresse saisie sur place (null ou vide : celle de la fiche).</param>
+    public async Task EnregistrerAsync(long patientId, bool sms, bool email, bool appel, string? telephone, string? adresseEmail, long utilisateurId,
+        CancellationToken ct = default)
     {
-        await droits.ExigerAsync(utilisateurId, Permissions.CaisseVendre, "enregistrer l’accord SMS d’un patient", ct);
-        if (await demandes.ConsentementAsync(patientId, ct) is null) throw new RegleMetierException("Patient introuvable.");
-        await demandes.EnregistrerConsentementAsync(patientId, accord, horloge.MaintenantUtc, ct);
+        await droits.ExigerAsync(utilisateurId, Permissions.CaisseVendre, "enregistrer comment prévenir un patient", ct);
+        var actuel = await demandes.ChoixAsync(patientId, ct) ?? throw new RegleMetierException("Patient introuvable.");
+
+        // Coordonnées saisies sur place : format contrôlé (comme la fiche), enregistrées seulement si elles changent
+        var telSaisi = Contacts.RegleContact.Telephone(telephone);
+        var mailSaisi = Contacts.RegleContact.Email(adresseEmail);
+        var telChange = telSaisi is not null && telSaisi != actuel.Telephone?.Trim();
+        var mailChange = mailSaisi is not null && !string.Equals(mailSaisi, actuel.AdresseEmail?.Trim(), StringComparison.OrdinalIgnoreCase);
+        var tel = telChange ? telSaisi : actuel.Telephone;
+        var mail = mailChange ? mailSaisi : actuel.AdresseEmail;
+
+        if (sms && (!(actuel.Accord && actuel.Sms) || telChange)) ControleCoordonnees.Exiger(CanalContact.Sms, tel, mail);
+        if (email && (!(actuel.Accord && actuel.Email) || mailChange)) ControleCoordonnees.Exiger(CanalContact.Email, tel, mail);
+        if (appel && (!actuel.Appel || telChange)) ControleCoordonnees.Exiger(CanalContact.Appel, tel, mail);
+
+        await demandes.EnregistrerChoixAsync(patientId, sms, email, appel, telChange ? telSaisi : null, mailChange ? mailSaisi : null,
+            horloge.MaintenantUtc, ct);
         await journal.EcrireAsync(utilisateurId, "consentement_sms_patient", "patient", patientId,
-            new Dictionary<string, object?> { ["accord"] = accord }, Permissions.CaisseVendre, ct);
+            new Dictionary<string, object?>
+            {
+                ["accord"] = sms || email, ["sms"] = sms, ["email"] = email, ["appel"] = appel,
+                ["telephone_modifie"] = telChange, ["email_modifie"] = mailChange
+            }, Permissions.CaisseVendre, ct);
     }
 }

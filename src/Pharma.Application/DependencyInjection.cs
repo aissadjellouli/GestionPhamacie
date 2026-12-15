@@ -141,7 +141,7 @@ public static class DependencyInjection
         services.AddScoped<Achats.ConsulterDemandesPatients>();
         services.AddScoped<Achats.PrevenirPatient>();
         services.AddScoped<Achats.CloturerDemandePatient>();
-        services.AddScoped<Achats.ConsentementSmsPatient>();
+        services.AddScoped<Achats.ChoixPrevenirPatient>();
         services.AddScoped<Achats.FormulaireAccordSmsPatient>();
         services.AddScoped<Catalogue.ConsulterParametreSubstitution>();
         services.AddScoped<Catalogue.ModifierParametreSubstitution>();

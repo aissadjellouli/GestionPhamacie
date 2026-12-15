@@ -20,7 +20,7 @@ public class RetraitQaribDroitEtPrixTests
         var seed = Lire("database", "init", "officine", "03_seed_referentiel.sql");
         Assert.Contains("('vendeur', 'patients.retirer')", seed);
         Assert.Contains("('stagiaire', 'patients.retirer')", seed);
-        Assert.Contains("001 à 253", Lire("database", "init", "officine", "01_schema.sql"));   // le 215 (stock réservé) est passé depuis
-        Assert.Contains("001 à 253", seed);
+        Assert.Contains("001 à 254", Lire("database", "init", "officine", "01_schema.sql"));   // le 215 (stock réservé) est passé depuis
+        Assert.Contains("001 à 254", seed);
     }
 }

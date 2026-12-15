@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/officine/001 à 253 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/officine/001 à 254 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration/officine depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,8 @@
 --
 -- Puis : database/init/officine/03_seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 233 (233 à 253 ajoutés à la main, en fin de fichier) ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 233 (233 à 253 ajoutés à la main, en fin de fichier ; 254 reporté à la main à sa place dans le dump : colonnes,
+-- contraintes, commentaires et index de patient et demande_patient, fonction patients_inactifs_anonymiser) ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -9293,10 +9294,35 @@ CREATE TABLE public.demande_patient (
     cloture_le timestamp with time zone,
     cloture_par bigint,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
-    CONSTRAINT demande_patient_prevenu_canal_check CHECK (((prevenu_canal IS NULL) OR (prevenu_canal = ANY (ARRAY['comptoir'::text, 'sms'::text])))),
+    appel_a_faire boolean DEFAULT false NOT NULL,
+    appel_fait_le timestamp with time zone,
+    relais text,
+    CONSTRAINT demande_patient_prevenu_canal_check CHECK (((prevenu_canal IS NULL) OR (prevenu_canal = ANY (ARRAY['comptoir'::text, 'sms'::text, 'email'::text, 'appel'::text])))),
     CONSTRAINT demande_patient_quantite_check CHECK (((quantite >= 1) AND (quantite <= 1000))),
+    CONSTRAINT demande_patient_relais_longueur CHECK (((relais IS NULL) OR (length(relais) <= 500))),
     CONSTRAINT demande_patient_statut_check CHECK ((statut = ANY (ARRAY['en_attente'::text, 'prevenu'::text, 'servie'::text, 'annulee'::text])))
 );
+
+
+--
+-- Name: COLUMN demande_patient.appel_a_faire; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.demande_patient.appel_a_faire IS 'Relais par appel en attente de l''employé (« À appeler »), script 254';
+
+
+--
+-- Name: COLUMN demande_patient.appel_fait_le; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.demande_patient.appel_fait_le IS 'Appel de relais coché par l''employé, script 254';
+
+
+--
+-- Name: COLUMN demande_patient.relais; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.demande_patient.relais IS 'Ce qui a pris la suite du SMS et pourquoi, montré au vendeur (sans donnée de santé ni coordonnée), script 254';
 
 
 --
@@ -12396,6 +12422,9 @@ CREATE TABLE public.patient (
     formulaire_sms_recu boolean DEFAULT false NOT NULL,
     formulaire_sms_recu_le timestamp with time zone,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
+    prevenir_sms boolean DEFAULT false NOT NULL,
+    prevenir_email boolean DEFAULT false NOT NULL,
+    prevenir_appel boolean DEFAULT false NOT NULL,
     CONSTRAINT ck_patient_assure_principal CHECK ((assure_principal_id <> id)),
     CONSTRAINT ck_patient_lien CHECK ((lien = ANY (ARRAY['assure'::text, 'conjoint'::text, 'enfant'::text, 'ascendant'::text, 'autre'::text])))
 );
@@ -12441,6 +12470,34 @@ COMMENT ON COLUMN public.patient.date_fin_droit IS 'Fin des droits Chifa (saisie
 --
 
 COMMENT ON COLUMN public.patient.centre_payeur_id IS 'Centre payeur habituel, proposé aux ventes Chifa du patient (script 100)';
+
+
+--
+-- Name: COLUMN patient.consentement_sms; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.patient.consentement_sms IS 'Accord unique du patient pour être prévenu par message (SMS ou e-mail), date dans consentement_sms_le (scripts 116 et 254)';
+
+
+--
+-- Name: COLUMN patient.prevenir_sms; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.patient.prevenir_sms IS 'Le patient choisit d''être prévenu par SMS (mobile vérifié au choix ; anciens accords repris, script 254)';
+
+
+--
+-- Name: COLUMN patient.prevenir_email; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.patient.prevenir_email IS 'Le patient choisit d''être prévenu par e-mail (adresse vérifiée au choix, script 254)';
+
+
+--
+-- Name: COLUMN patient.prevenir_appel; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.patient.prevenir_appel IS 'Le patient choisit d''être prévenu par un appel de la pharmacie (numéro vérifié au choix, fixe accepté, script 254)';
 
 
 --
@@ -20571,6 +20628,13 @@ CREATE INDEX idx_dci_nom_trgm ON public.dci USING gin (nom public.gin_trgm_ops);
 
 
 --
+-- Name: idx_demande_patient_a_appeler; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_demande_patient_a_appeler ON public.demande_patient USING btree (cree_le) WHERE appel_a_faire;
+
+
+--
 -- Name: idx_demande_patient_ouverte; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -27948,7 +28012,8 @@ BEGIN
         IF NOT p_simulation THEN
             UPDATE patient SET nom = 'Patient anonymisé', prenom = NULL, date_naissance = NULL, telephone = NULL, num_assure = NULL,
                                email = NULL, lien = NULL, assure_principal_id = NULL, date_fin_droit = NULL, centre_payeur_id = NULL,
-                               consentement_sms = false, consentement_sms_le = NULL, formulaire_sms_recu = false, formulaire_sms_recu_le = NULL
+                               consentement_sms = false, consentement_sms_le = NULL, formulaire_sms_recu = false, formulaire_sms_recu_le = NULL,
+                               prevenir_sms = false, prevenir_email = false, prevenir_appel = false
             WHERE id = c.patient_id;
             INSERT INTO patient_anonymisation (patient_id, dernier_passage, anonymise_par) VALUES (c.patient_id, c.dernier_passage, p_utilisateur);
         END IF;

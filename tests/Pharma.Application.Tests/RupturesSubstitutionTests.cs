@@ -7,28 +7,38 @@ using Pharma.Domain.Commun;
 
 namespace Pharma.Application.Tests;
 
-/// <summary>Patients en attente en mémoire (lot 7) : aucun SMS réel, le modem est une doublure.</summary>
+/// <summary>Patients en attente en mémoire (lot 7 ; canaux et relais, 2026-12-15) : aucun SMS ni e-mail réel, envois en doublure.</summary>
 internal sealed class DemandesPatientsEnMemoire : IDemandesPatients
 {
     public List<DemandePatient> Demandes { get; } = [];
     public List<ProduitDuEnAttente> ProduitsDus { get; } = [];
-    public Dictionary<long, (bool Accord, DateTime? Le)> Consentements { get; } = [];
+    /// <summary>Fiche du patient : accord « par message », canaux choisis et coordonnées.</summary>
+    public Dictionary<long, ChoixPrevenir> Choix { get; } = [];
     public string? ErreurSms { get; private set; }
 
-    public Task<bool> PatientExisteAsync(long patientId, CancellationToken ct = default) => Task.FromResult(Consentements.ContainsKey(patientId));
+    /// <summary>Patient avec ses canaux et coordonnées (accord « par message » si SMS ou e-mail).</summary>
+    public void Patient(long id, bool sms = false, bool email = false, bool appel = false, string? telephone = "0550000000", string? adresse = null) =>
+        Choix[id] = new ChoixPrevenir(sms || email, sms || email ? new DateTime(2026, 11, 1) : null, sms, email, appel, telephone, adresse);
+
+    public Task<bool> PatientExisteAsync(long patientId, CancellationToken ct = default) => Task.FromResult(Choix.ContainsKey(patientId));
     public Task<bool> ProduitExisteAsync(long produitId, CancellationToken ct = default) => Task.FromResult(produitId > 0);
     public Task<long?> DemandeOuverteAsync(long patientId, long produitId, CancellationToken ct = default) =>
         Task.FromResult(Demandes.FirstOrDefault(d => d.PatientId == patientId && d.ProduitId == produitId && d.Statut is "en_attente" or "prevenu")?.Id);
     public Task<long> CreerAsync(long patientId, long produitId, int quantite, long utilisateurId, CancellationToken ct = default)
     {
         var id = Demandes.Count + 1L;
-        Demandes.Add(Demande(id, patientId, produitId, stock: 0, grossiste: false, consentement: Consentements[patientId].Accord) with { Quantite = quantite });
+        Demandes.Add(Demande(id, patientId, produitId, stock: 0, grossiste: false, consentement: Choix[patientId].Accord) with { Quantite = quantite });
         return Task.FromResult(id);
     }
-    // Comme la requête SQL : l'accord SMS est lu sur la fiche du patient au moment de la lecture (pas copié dans la demande)
+    // Comme la requête SQL : accord, canaux et coordonnées lus sur la fiche du patient au moment de la lecture (pas copiés dans la demande)
     public Task<DemandePatient?> LireAsync(long id, CancellationToken ct = default) =>
-        Task.FromResult(Demandes.FirstOrDefault(d => d.Id == id) is { } d && Consentements.TryGetValue(d.PatientId, out var c)
-            ? d with { ConsentementSms = c.Accord, ConsentementSmsLe = c.Le } : Demandes.FirstOrDefault(d => d.Id == id));
+        Task.FromResult(Demandes.FirstOrDefault(d => d.Id == id) is { } d && Choix.TryGetValue(d.PatientId, out var c)
+            ? d with
+            {
+                ConsentementSms = c.Accord, ConsentementSmsLe = c.Le, PrevenirSms = c.Sms, PrevenirEmail = c.Email, PrevenirAppel = c.Appel,
+                Telephone = c.Telephone, Email = c.AdresseEmail
+            }
+            : Demandes.FirstOrDefault(d => d.Id == id));
     public Task<Page<DemandePatient>> PageAsync(string? recherche, string? statut, DemandePage page, CancellationToken ct = default) =>
         throw new NotSupportedException();
     // Même définition que la requête SQL : demande non encore prévenue dont le produit est disponible
@@ -36,30 +46,62 @@ internal sealed class DemandesPatientsEnMemoire : IDemandesPatients
         Task.FromResult<IReadOnlyList<DemandePatient>>(Demandes.Where(d => d.Statut == StatutDemandePatient.EnAttente && d.Disponible).ToList());
     public Task<IReadOnlyList<ProduitDuEnAttente>> ProduitsDusDisponiblesAsync(CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<ProduitDuEnAttente>>(ProduitsDus.Where(p => p.Disponible).ToList());
-    public Task MarquerPrevenuAsync(long id, string canal, long utilisateurId, DateTime quandUtc, CancellationToken ct = default)
+    public Task MarquerPrevenuAsync(long id, string canal, long utilisateurId, DateTime quandUtc, bool appelAFaire = false, string? relais = null,
+        CancellationToken ct = default)
     {
         var i = Demandes.FindIndex(d => d.Id == id);
-        Demandes[i] = Demandes[i] with { Statut = StatutDemandePatient.Prevenu, PrevenuCanal = canal, PrevenuLe = quandUtc };
+        Demandes[i] = Demandes[i] with { Statut = StatutDemandePatient.Prevenu, PrevenuCanal = canal, PrevenuLe = quandUtc, AppelAFaire = appelAFaire, Relais = relais };
         return Task.CompletedTask;
     }
     public Task NoterEchecSmsAsync(long id, string erreur, CancellationToken ct = default) { ErreurSms = erreur; return Task.CompletedTask; }
-    public Task<bool> CloturerAsync(long id, string statut, long utilisateurId, DateTime quandUtc, CancellationToken ct = default) => Task.FromResult(true);
-    public Task<(bool Accord, DateTime? Le)?> ConsentementAsync(long patientId, CancellationToken ct = default) =>
-        Task.FromResult(Consentements.TryGetValue(patientId, out var c) ? c : ((bool, DateTime?)?)null);
-    public Task EnregistrerConsentementAsync(long patientId, bool accord, DateTime quandUtc, CancellationToken ct = default)
+    public Task NoterRelaisAsync(long id, bool appelAFaire, string relais, CancellationToken ct = default)
     {
-        Consentements[patientId] = (accord, quandUtc);
+        var i = Demandes.FindIndex(d => d.Id == id);
+        Demandes[i] = Demandes[i] with { AppelAFaire = appelAFaire, Relais = relais };
+        return Task.CompletedTask;
+    }
+    public Task<bool> MarquerAppelFaitAsync(long id, long utilisateurId, DateTime quandUtc, CancellationToken ct = default)
+    {
+        var i = Demandes.FindIndex(d => d.Id == id && d.AppelAFaire);
+        if (i < 0) return Task.FromResult(false);
+        Demandes[i] = Demandes[i] with
+        {
+            Statut = StatutDemandePatient.Prevenu, PrevenuCanal = Demandes[i].PrevenuCanal ?? "appel", PrevenuLe = Demandes[i].PrevenuLe ?? quandUtc, AppelAFaire = false
+        };
+        return Task.FromResult(true);
+    }
+    public Task<bool> CloturerAsync(long id, string statut, long utilisateurId, DateTime quandUtc, CancellationToken ct = default) => Task.FromResult(true);
+    public Task<ChoixPrevenir?> ChoixAsync(long patientId, CancellationToken ct = default) =>
+        Task.FromResult(Choix.TryGetValue(patientId, out var c) ? c : null);
+    public Task EnregistrerChoixAsync(long patientId, bool sms, bool email, bool appel, string? telephone, string? adresseEmail, DateTime quandUtc,
+        CancellationToken ct = default)
+    {
+        var c = Choix[patientId];
+        var accord = sms || email;
+        Choix[patientId] = c with
+        {
+            Sms = sms, Email = email, Appel = appel, Accord = accord, Le = accord != c.Accord ? quandUtc : c.Le,
+            Telephone = telephone ?? c.Telephone, AdresseEmail = adresseEmail ?? c.AdresseEmail
+        };
         return Task.CompletedTask;
     }
 
     public static DemandePatient Demande(long id, long patient, long produit, int stock, bool grossiste, bool consentement, string? telephone = "0550000000") =>
         new(id, patient, "Patient " + patient, telephone, consentement, consentement ? new DateTime(2026, 11, 1) : null, produit, "Produit " + produit, 1,
-            new DateTime(2026, 11, 10), StatutDemandePatient.EnAttente, null, null, null, stock, grossiste);
+            new DateTime(2026, 11, 10), StatutDemandePatient.EnAttente, null, null, null, stock, grossiste, PrevenirSms: consentement);
 }
 
 internal sealed class SmsEnPanneLot7 : Pharma.Application.Notifications.IEnvoiSms
 {
     public Task EnvoyerAsync(string port, string numero, string texte, CancellationToken ct = default) => throw new InvalidOperationException("modem absent");
+}
+
+/// <summary>Modem configuré mais port série absent de ce PC (IPresenceModem).</summary>
+internal sealed class SmsSansPort : Pharma.Application.Notifications.IEnvoiSms, Pharma.Application.Notifications.IPresenceModem
+{
+    public int Essais { get; private set; }
+    public bool PortPresent(string portSerie) => false;
+    public Task EnvoyerAsync(string port, string numero, string texte, CancellationToken ct = default) { Essais++; return Task.CompletedTask; }
 }
 
 internal sealed class SubstitutionEnMemoire(bool exactSeulement) : ISubstitution
@@ -119,7 +161,7 @@ public class RupturesSubstitutionTests
     public async Task Demande_notee_une_seule_fois_par_patient_et_produit_sans_donnee_personnelle_au_journal()
     {
         var depot = new DemandesPatientsEnMemoire();
-        depot.Consentements[10] = (false, null);
+        depot.Patient(10);
         var journal = new JournalEspion();
         var cas = new DemanderPrevenirPatient(depot, new DroitsFactices("caisse.vendre"), journal);
 
@@ -130,106 +172,271 @@ public class RupturesSubstitutionTests
         await Assert.ThrowsAsync<RegleMetierException>(() => cas.ExecuterAsync(99, 100, 1, 1));   // patient inconnu
     }
 
-    // ---- SMS : consentement requis -----------------------------------------------------
+    // ---- Prévenir : SMS, puis relais e-mail / appel (décisions du 2026-12-15) -----------
 
-    private static PrevenirPatient Prevenir(DemandesPatientsEnMemoire depot, Pharma.Application.Notifications.IEnvoiSms sms, NotificationsEnMemoire? reglages = null)
+    private static PrevenirPatient Prevenir(DemandesPatientsEnMemoire depot, Pharma.Application.Notifications.IEnvoiSms sms,
+        NotificationsEnMemoire? reglages = null, EmailEspion? email = null, JournalEspion? journal = null)
     {
         var pharmacie = new PharmacieEnMemoire();
         pharmacie.EnregistrerAsync(new IdentitePharmacie("Pharmacie El Amel", null, null, null, null, null, "fr")).GetAwaiter().GetResult();
         return new PrevenirPatient(depot, reglages ?? new NotificationsEnMemoire(), sms, pharmacie, new DroitsFactices("caisse.vendre"),
-            new JournalEspion(), new HorlogeFixe(Jour));
+            journal ?? new JournalEspion(), new HorlogeFixe(Jour), email ?? new EmailEspion(), new SecretsFactices());
+    }
+
+    private static NotificationsEnMemoire SansModem() => new() { Reglages = new NotificationsEnMemoire().Reglages with { ModemPort = null } };
+
+    private static DemandesPatientsEnMemoire UneDemande(bool sms = false, bool email = false, bool appel = false, string? telephone = "0550000000",
+        string? adresse = "patient@exemple.dz")
+    {
+        var depot = new DemandesPatientsEnMemoire();
+        depot.Patient(10, sms, email, appel, telephone, adresse);
+        depot.Demandes.Add(DemandesPatientsEnMemoire.Demande(1, 10, 100, stock: 2, grossiste: false, consentement: sms || email, telephone));
+        return depot;
     }
 
     [Fact]
-    public async Task Sms_refuse_sans_consentement_du_patient()
+    public async Task Sms_choisi_et_possible_part_sans_donnee_de_sante()
     {
-        var depot = new DemandesPatientsEnMemoire();
-        depot.Demandes.Add(DemandesPatientsEnMemoire.Demande(1, 10, 100, stock: 2, grossiste: false, consentement: false));
+        var depot = UneDemande(sms: true, email: true);
         var sms = new SmsEspion();
+        var email = new EmailEspion();
 
-        var ex = await Assert.ThrowsAsync<RegleMetierException>(() => Prevenir(depot, sms).ExecuterAsync(1, parSms: true, 1));
+        var r = await Prevenir(depot, sms, email: email).ExecuterAsync(1, "prevenir", 1);
 
-        Assert.Contains("accord", ex.Message);
-        Assert.Empty(sms.Envoyes);
-        Assert.Equal(StatutDemandePatient.EnAttente, depot.Demandes[0].Statut);
-        // Prévenu au comptoir : toujours possible
-        Assert.Equal("comptoir", await Prevenir(depot, sms).ExecuterAsync(1, parSms: false, 1));
-        Assert.Empty(sms.Envoyes);
-    }
-
-    [Fact]
-    public async Task Sms_avec_consentement_sans_donnee_de_sante()
-    {
-        var depot = new DemandesPatientsEnMemoire();
-        depot.Demandes.Add(DemandesPatientsEnMemoire.Demande(1, 10, 100, stock: 2, grossiste: false, consentement: true));
-        var sms = new SmsEspion();
-
-        Assert.Equal("sms", await Prevenir(depot, sms).ExecuterAsync(1, parSms: true, 1));
-
+        Assert.Equal(("sms", false), (r.Canal, r.AppelAFaire));
         var (numero, texte) = Assert.Single(sms.Envoyes);
         Assert.Equal("0550000000", numero);
         Assert.Equal("Votre commande est disponible a la pharmacie Pharmacie El Amel.", texte);
         Assert.DoesNotContain("Produit", texte);
+        Assert.Empty(email.Envoyes);   // le SMS a suffi : pas de relais
         Assert.Equal((StatutDemandePatient.Prevenu, "sms"), (depot.Demandes[0].Statut, depot.Demandes[0].PrevenuCanal));
     }
 
     [Fact]
-    public async Task Sms_refuse_sans_modem_et_echec_note_sans_prevenir()
+    public async Task Sans_modem_relais_email_et_appel_et_le_vendeur_est_informe()
     {
-        var depot = new DemandesPatientsEnMemoire();
-        depot.Demandes.Add(DemandesPatientsEnMemoire.Demande(1, 10, 100, stock: 2, grossiste: false, consentement: true));
-        var sansModem = new NotificationsEnMemoire { Reglages = new NotificationsEnMemoire().Reglages with { ModemPort = null } };
-        await Assert.ThrowsAsync<RegleMetierException>(() => Prevenir(depot, new SmsEspion(), sansModem).ExecuterAsync(1, true, 1));
+        var depot = UneDemande(sms: true, email: true, appel: true);
+        var email = new EmailEspion();
+        var journal = new JournalEspion();
 
-        await Assert.ThrowsAsync<RegleMetierException>(() => Prevenir(depot, new SmsEnPanneLot7()).ExecuterAsync(1, true, 1));
-        Assert.Equal("modem absent", depot.ErreurSms);
-        Assert.Equal(StatutDemandePatient.EnAttente, depot.Demandes[0].Statut);
+        var r = await Prevenir(depot, new SmsEspion(), SansModem(), email, journal).ExecuterAsync(1, "prevenir", 1);
+
+        Assert.Equal(("email", true), (r.Canal, r.AppelAFaire));
+        Assert.Contains("SMS impossible : modem non configuré", r.Message);
+        Assert.Contains("e-mail envoyé à patient@exemple.dz", r.Message);
+        Assert.Contains("appel à faire au 0550000000", r.Message);
+        Assert.Equal(("patient@exemple.dz", "Votre commande est disponible"), Assert.Single(email.Envoyes));
+        var d = depot.Demandes[0];
+        Assert.Equal((StatutDemandePatient.Prevenu, "email", true), (d.Statut, d.PrevenuCanal, d.AppelAFaire));
+        // Ligne : le relais est gardé, sans coordonnée ; journal : canal et motif, jamais de coordonnée
+        Assert.Contains("Relais : e-mail envoyé ; appel à faire", d.Relais);
+        Assert.DoesNotContain("0550", d.Relais);
+        Assert.DoesNotContain(journal.Details.SelectMany(x => x.Values), v => v is string s && (s.Contains("0550") || s.Contains('@')));
     }
 
-    // ---- 2026-11-16 : accès depuis la Caisse (caisse.vendre sans droit achats) et accord SMS de la fiche patient ----
+    [Fact]
+    public async Task Modem_absent_du_pc_relais_appel_seul_demande_a_appeler_puis_appel_fait()
+    {
+        var depot = UneDemande(sms: true, appel: true);
+        var sms = new SmsSansPort();
+
+        var r = await Prevenir(depot, sms).ExecuterAsync(1, "prevenir", 1);
+
+        Assert.Equal(0, sms.Essais);   // port absent : aucun essai
+        Assert.Equal((null, true), (r.Canal, r.AppelAFaire));
+        Assert.Contains("SMS impossible : modem absent", r.Message);
+        Assert.Contains("appel à faire au 0550000000", r.Message);
+        Assert.Equal((StatutDemandePatient.EnAttente, true), (depot.Demandes[0].Statut, depot.Demandes[0].AppelAFaire));
+
+        var fait = await Prevenir(depot, sms).ExecuterAsync(1, "appel_fait", 1);
+        Assert.Equal("appel", fait.Canal);
+        Assert.Equal((StatutDemandePatient.Prevenu, "appel", false), (depot.Demandes[0].Statut, depot.Demandes[0].PrevenuCanal, depot.Demandes[0].AppelAFaire));
+        await Assert.ThrowsAsync<RegleMetierException>(() => Prevenir(depot, sms).ExecuterAsync(1, "appel_fait", 1));   // plus d'appel à faire
+    }
 
     [Fact]
-    public async Task Caissier_sans_droit_achats_note_previent_et_enregistre_l_accord()
+    public async Task Relais_montre_tant_que_la_demande_attend_puis_plus_rien_apres_l_appel_fait()
+    {
+        var depot = UneDemande(sms: true, appel: true);
+        var sms = new SmsSansPort();
+        await Prevenir(depot, sms).ExecuterAsync(1, "prevenir", 1);
+        var d = depot.Demandes[0];
+        Assert.Equal("SMS impossible : modem absent. Relais : appel à faire.", RegleDemandesPatients.RelaisAffiche(d.Statut, d.Relais));
+
+        await Prevenir(depot, sms).ExecuterAsync(1, "appel_fait", 1);
+        d = depot.Demandes[0];
+        Assert.NotNull(d.Relais);   // gardé sur la demande (trace)
+        Assert.Null(RegleDemandesPatients.RelaisAffiche(d.Statut, d.Relais));   // la ligne ne montre plus que « Prévenu par appel le … »
+        Assert.Null(RegleDemandesPatients.RelaisAffiche(StatutDemandePatient.Servie, "x"));
+        Assert.Null(RegleDemandesPatients.RelaisAffiche(StatutDemandePatient.EnAttente, " "));
+    }
+
+    [Fact]
+    public async Task Sms_en_echec_relais_email_et_erreur_notee()
+    {
+        var depot = UneDemande(sms: true, email: true);
+
+        var r = await Prevenir(depot, new SmsEnPanneLot7()).ExecuterAsync(1, "prevenir", 1);
+
+        Assert.Equal("email", r.Canal);
+        Assert.Contains("SMS en échec (modem absent)", r.Message);
+        Assert.Equal("modem absent", depot.ErreurSms);
+        Assert.Equal("SMS en échec. Relais : e-mail envoyé.", depot.Demandes[0].Relais);
+    }
+
+    [Fact]
+    public async Task Sms_non_choisi_relais_par_email_directement()
+    {
+        var depot = UneDemande(email: true);
+        var sms = new SmsEspion();
+
+        var r = await Prevenir(depot, sms).ExecuterAsync(1, "prevenir", 1);
+
+        Assert.Empty(sms.Envoyes);
+        Assert.Equal("email", r.Canal);
+        Assert.StartsWith("SMS non choisi par le patient. Relais : e-mail envoyé", r.Message);
+    }
+
+    [Fact]
+    public async Task Ancien_accord_sms_sans_numero_bloque_le_sms_et_personne_n_est_prevenu_sans_relais()
+    {
+        var depot = UneDemande(sms: true, telephone: null);
+        var sms = new SmsEspion();
+
+        var r = await Prevenir(depot, sms).ExecuterAsync(1, "prevenir", 1);
+
+        Assert.Empty(sms.Envoyes);
+        Assert.False(r.Traite);
+        Assert.Contains("SMS impossible : numéro de mobile manquant", r.Message);
+        Assert.Contains("aucun relais choisi", r.Message);
+        Assert.Equal(StatutDemandePatient.EnAttente, depot.Demandes[0].Statut);
+        Assert.Equal("SMS : numéro de mobile manquant", (await depot.LireAsync(1))!.CoordonneeManquante);
+        // Prévenu au comptoir : toujours possible
+        Assert.Equal("comptoir", (await Prevenir(depot, sms).ExecuterAsync(1, "comptoir", 1)).Canal);
+    }
+
+    [Fact]
+    public async Task Email_en_echec_relais_appel()
+    {
+        var depot = UneDemande(email: true, appel: true);
+
+        var r = await Prevenir(depot, new SmsEspion(), email: new EmailEspion(enPanne: true)).ExecuterAsync(1, "prevenir", 1);
+
+        Assert.Equal((null, true), (r.Canal, r.AppelAFaire));
+        Assert.Contains("e-mail en échec", r.Message);
+        Assert.Equal("SMS non choisi par le patient. Relais : e-mail en échec ; appel à faire.", depot.Demandes[0].Relais);
+    }
+
+    [Fact]
+    public async Task Email_sans_serveur_d_envoi_configure_relais_impossible()
+    {
+        var depot = UneDemande(email: true);
+        var sansSmtp = new NotificationsEnMemoire { Reglages = new NotificationsEnMemoire().Reglages with { SmtpServeur = null } };
+
+        var r = await Prevenir(depot, new SmsEspion(), sansSmtp).ExecuterAsync(1, "prevenir", 1);
+
+        Assert.False(r.Traite);
+        Assert.Contains("e-mail impossible : serveur d’envoi des e-mails non configuré", r.Message);
+    }
+
+    [Fact]
+    public void Email_au_patient_meme_texte_que_le_sms_sans_donnee_de_sante()
+    {
+        Assert.Equal("Votre commande est disponible à la pharmacie El Amel.", RegleDemandesPatients.TexteEmail(" El Amel "));
+        Assert.Equal("Votre commande est disponible", RegleDemandesPatients.ObjetEmail);
+    }
+
+    // ---- Choix du patient : coordonnée vérifiée au moment du choix --------------------
+
+    private static ChoixPrevenirPatient Choix(DemandesPatientsEnMemoire depot, JournalEspion? journal = null) =>
+        new(depot, new DroitsFactices("caisse.vendre"), journal ?? new JournalEspion(), new HorlogeFixe(Jour));
+
+    [Fact]
+    public async Task Sms_refuse_sans_mobile_et_rien_n_est_enregistre()
     {
         var depot = new DemandesPatientsEnMemoire();
-        depot.Consentements[10] = (false, null);
+        depot.Patient(10, telephone: null);
+
+        var ex = await Assert.ThrowsAsync<RegleMetierException>(() => Choix(depot).EnregistrerAsync(10, true, false, true, null, null, 1));
+        Assert.Contains("numéro de mobile manquant", ex.Message);
+        Assert.Equal("telephone", ex.Champ);
+        Assert.False(depot.Choix[10].Sms);
+        Assert.False(depot.Choix[10].Appel);   // tout ou rien
+
+        // Fixe : appel accepté, SMS refusé
+        var fixe = await Assert.ThrowsAsync<RegleMetierException>(() => Choix(depot).EnregistrerAsync(10, true, false, false, "021 23 45 67", null, 1));
+        Assert.Contains("ne peut pas recevoir de SMS", fixe.Message);
+        await Choix(depot).EnregistrerAsync(10, false, false, true, "021 23 45 67", null, 1);
+        Assert.Equal((true, "021 23 45 67", false), (depot.Choix[10].Appel, depot.Choix[10].Telephone, depot.Choix[10].Accord));
+    }
+
+    [Fact]
+    public async Task Coordonnee_saisie_sur_place_enregistree_sur_la_fiche_et_accord_date()
+    {
+        var depot = new DemandesPatientsEnMemoire();
+        depot.Patient(10, telephone: null, adresse: null);
+        var journal = new JournalEspion();
+
+        await Choix(depot, journal).EnregistrerAsync(10, true, true, false, "0661 23 45 12", "patient@exemple.dz", 1);
+
+        var c = depot.Choix[10];
+        Assert.Equal((true, true, true, "0661 23 45 12", "patient@exemple.dz"), (c.Accord, c.Sms, c.Email, c.Telephone, c.AdresseEmail));
+        Assert.NotNull(c.Le);
+        // Journal : canaux et « coordonnée modifiée » seulement
+        Assert.DoesNotContain(journal.Details.SelectMany(x => x.Values), v => v is string s && (s.Contains("0661") || s.Contains('@')));
+        Assert.Contains(journal.Details, x => x.TryGetValue("telephone_modifie", out var t) && t is true);
+
+        // Adresse invalide : refusée, rien ne change
+        await Assert.ThrowsAsync<RegleMetierException>(() => Choix(depot).EnregistrerAsync(10, true, true, false, null, "pas-une-adresse", 1));
+        Assert.Equal("patient@exemple.dz", depot.Choix[10].AdresseEmail);
+    }
+
+    [Fact]
+    public async Task Ancien_accord_sms_sans_numero_garde_quand_on_ajoute_un_autre_canal()
+    {
+        var depot = new DemandesPatientsEnMemoire();
+        depot.Patient(10, sms: true, telephone: null, adresse: "patient@exemple.dz");
+
+        await Choix(depot).EnregistrerAsync(10, true, true, false, null, null, 1);   // SMS gardé tel quel, e-mail ajouté
+
+        Assert.Equal((true, true), (depot.Choix[10].Sms, depot.Choix[10].Email));
+    }
+
+    [Fact]
+    public async Task Caissier_sans_droit_achats_note_previent_et_enregistre_le_choix()
+    {
+        var depot = new DemandesPatientsEnMemoire();
+        depot.Patient(10);
         var caissier = new DroitsFactices("caisse.vendre");   // aucun droit achats.*
         var journal = new JournalEspion();
 
         var id = await new DemanderPrevenirPatient(depot, caissier, journal).ExecuterAsync(10, 100, 1, 1);
-        await new ConsentementSmsPatient(depot, caissier, journal, new HorlogeFixe(Jour)).EnregistrerAsync(10, true, 1);
-        Assert.Equal("comptoir", await new PrevenirPatient(depot, new NotificationsEnMemoire(), new SmsEspion(), new PharmacieEnMemoire(), caissier,
-            journal, new HorlogeFixe(Jour)).ExecuterAsync(id, false, 1));
+        await new ChoixPrevenirPatient(depot, caissier, journal, new HorlogeFixe(Jour)).EnregistrerAsync(10, true, false, false, null, null, 1);
+        Assert.Equal("sms", (await Prevenir(depot, new SmsEspion()).ExecuterAsync(id, "prevenir", 1)).Canal);
         await new CloturerDemandePatient(depot, caissier, journal, new HorlogeFixe(Jour)).ExecuterAsync(id, true, 1);
 
         // Droit achats seul, sans caisse.vendre : refusé
         var acheteur = new DroitsFactices("achats.commander");
         await Assert.ThrowsAnyAsync<Exception>(() => new DemanderPrevenirPatient(depot, acheteur, journal).ExecuterAsync(10, 101, 1, 1));
+        await Assert.ThrowsAnyAsync<Exception>(() => new ChoixPrevenirPatient(depot, acheteur, journal, new HorlogeFixe(Jour)).EnregistrerAsync(10, false, false, false, null, null, 1));
     }
 
     [Fact]
-    public async Task Accord_sms_coche_sur_la_fiche_patient_permet_l_envoi_et_son_retrait_le_bloque()
+    public async Task Retrait_de_l_accord_bloque_sms_et_email()
     {
-        var depot = new DemandesPatientsEnMemoire();
-        depot.Demandes.Add(DemandesPatientsEnMemoire.Demande(1, 10, 100, stock: 2, grossiste: false, consentement: false));
-        depot.Consentements[10] = (false, null);
-        var journal = new JournalEspion();
-        var fiche = new ConsentementSmsPatient(depot, new DroitsFactices("caisse.vendre"), journal, new HorlogeFixe(Jour));
-
-        await fiche.EnregistrerAsync(10, true, 1);   // case cochée sur la fiche patient
-        var (accord, le) = await fiche.LireAsync(10);
-        Assert.True(accord);
-        Assert.NotNull(le);
+        var depot = UneDemande(sms: true, email: true);
+        await Choix(depot).EnregistrerAsync(10, false, false, false, null, null, 1);
         var sms = new SmsEspion();
-        Assert.Equal("sms", await Prevenir(depot, sms).ExecuterAsync(1, parSms: true, 1));
-        Assert.Single(sms.Envoyes);
+        var email = new EmailEspion();
 
-        // Décochée : plus de SMS ; journal sans donnée personnelle (identifiant et accord seulement)
-        depot.Demandes[0] = depot.Demandes[0] with { Statut = StatutDemandePatient.EnAttente };
-        await fiche.EnregistrerAsync(10, false, 1);
-        await Assert.ThrowsAsync<RegleMetierException>(() => Prevenir(depot, new SmsEspion()).ExecuterAsync(1, parSms: true, 1));
-        Assert.DoesNotContain(journal.Details.SelectMany(d => d.Values), v => v is string s && (s.Contains("Patient") || s.Contains("0550")));
+        var r = await Prevenir(depot, sms, email: email).ExecuterAsync(1, "prevenir", 1);
+
+        Assert.False(r.Traite);
+        Assert.Empty(sms.Envoyes);
+        Assert.Empty(email.Envoyes);
+        Assert.False(depot.Choix[10].Accord);
     }
+
 
     private sealed class FormulaireEnMemoire : IFormulaireAccordSmsDepot
     {

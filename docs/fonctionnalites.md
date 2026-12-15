@@ -2,7 +2,7 @@
 
 Inventaire complet des fonctionnalités du logiciel, mis à jour à chaque modification.
 
-Mis à jour le 2026-12-01.
+Mis à jour le 2026-12-15 (prévenir le patient par SMS, e-mail ou appel ; coordonnées vérifiées ; relais e-mail des alertes du titulaire : +4 lignes « Fait »).
 
 **Mise à jour du 2026-11-23** (revue complète, non commitée) : écran de connexion avec les deux onglets toujours proposés
 (dernier choix retenu sur le poste) ; ressaisie du mot de passe pour l'export de la clé de scellement, les notifications,
@@ -25,13 +25,13 @@ Légende des états :
 
 | État | Nombre de fonctions |
 | --- | --- |
-| Fait | 341 |
+| Fait | 345 |
 | En cours | 1 |
 | En attente | 44 |
 | Bloqué | 10 |
 | Non proposé | 2 |
 | À vérifier | 0 |
-| **Total** | **398** |
+| **Total** | **402** |
 
 Recompté le 2026-12-01 à partir des lignes ci-dessous (375 lignes des tableaux « Fonction | État » : les compteurs précédents, 307 « Fait » sur 359, étaient en retard de plusieurs lignes ; dont la ligne du retour à la caisse et du message de reprise fermable, et celles du lot Chifa et de l'équivalent en stock (script 202) ; une ligne sans état lisible, hors total ; « Fait en local » compté dans « Fait » ; « Non proposé » compte aussi la ligne « Abandonné ») ; « En cours » : démonstration cloud (Docker absent du poste).
 
@@ -182,6 +182,7 @@ Recompté le 2026-12-01 à partir des lignes ci-dessous (375 lignes des tableaux
 | --- | --- | --- |
 | Bons de commande par grossiste (brouillon, saisie assistée du produit : liste du catalogue sous le champ dès la première lettre, flèches et Entrée, stock affiché, dernier prix d’achat repris, suggestions des ruptures et stocks critiques, émission en PDF, annulation) | Fait | Achats › Commandes |
 | Multi-grossistes : catalogues et disponibilités importés (Excel ou CSV, colonnes réglées par grossiste), comparaison des prix par produit, grossiste proposé, commande répartie (un bon par grossiste), envoi du bon par e-mail | Fait (formats réels des grossistes à vérifier) | Achats › Commander ; Catalogues des grossistes |
+| Bon envoyé par e-mail seulement vers une adresse valable du grossiste (bouton grisé, refus avant émission) (2026-12-15) | Fait (2026-12-15, non commité) | Achats › Commander |
 | Ruptures chez les grossistes (historique noté à chaque import) | Fait | Achats › Ruptures |
 | Réception avec ou sans commande : lots, péremption, prix facturé, lecture des Data Matrix (GTIN, lot, péremption, série), refus du périmé, dette du grossiste augmentée du TTC ; lot unique par produit, n° de lot, grossiste et péremption (le même lot relivré complète le lot existant ; chaque boîte garde le prix d’achat de sa livraison) ; date différente ou lot bloqué : choix de l’utilisateur ; une étiquette interne créée et imprimée pour chaque boîte sans Data Matrix, réimpression par livraison ; chaque boîte garde son bon de livraison | Fait | Achats › Réceptions |
 | Facture d’achat : remise de ligne, TVA, timbre, SHP par liste (contrôlé), unités gratuites (à 0 DA ou réparties), marge affichée | Fait | Achats › Réceptions |
@@ -254,6 +255,8 @@ Recompté le 2026-12-01 à partir des lignes ci-dessous (375 lignes des tableaux
 | Correction d’une dette (titulaire), relevé de dette jamais modifié | Fait | Caisse |
 | Fiche contact (patient, grossiste, entreprise, organisme, employé) | Fait | Partout |
 | Prévenir un patient quand un produit redevient disponible (SMS avec accord enregistré, formulaire papier d’accord) | Fait (à essayer avec le vrai modem) | Patients › Patients en attente (déplacé d’Achats le 2026-11-18) ; aussi en fenêtre depuis la Caisse et par le lien « Patients en attente » de la colonne de la Caisse ; accessible avec le seul `caisse.vendre` (produit choisi par la recherche du comptoir, 2026-11-20) |
+| Prévenir le patient par SMS, e-mail ou appel (2026-12-15, script 254) : canaux choisis par le patient, chacun avec sa coordonnée vérifiée (champ sur place sinon), accord unique « par message », un seul bouton « Prévenir » (SMS si possible, sinon relais e-mail immédiat et/ou « À appeler »), vendeur informé du relais, canal réellement utilisé noté ; anciens accords sans numéro signalés « numéro manquant » | Fait (2026-12-15, non commité ; relais e-mail essayé en réel ; à essayer avec le vrai modem) | Patients › Patients en attente ; fiche patient ; `regles-metier.md` « Prévenir le patient » |
+| Contrôle commun des coordonnées (2026-12-15) : aucun canal (SMS, e-mail, appel) sans mobile, numéro ou adresse valables ; fiche patient qui signale un numéro qui ne reçoit pas de SMS ; e-mail du confrère vérifié | Fait (2026-12-15, non commité ; format des fixes à vérifier ARPCE) | `ControleCoordonnees` ; fiche patient ; fiche confrère |
 | Fidélisation parapharmacie | En attente (V2) | a-faire.md « Questions pour la V2 » |
 | Historique des achats d’un patient (2026-12-06, script 219) : ventes validées de l’officine où le patient est le bénéficiaire, la plus récente d’abord, filtrées par période et paginées par le serveur ; « Avec la famille » ajoute l’assuré principal et les ayants droit de la même carte ; boîtes rendues signalées ; ordonnance scannée de la vente rouverte en fenêtre ; droit « patients.historique » (titulaire seul au départ, délégable) ; produits sous registre et leur ordonnance réservés au droit « psychotropes.registre » ; consultations inscrites au journal | Codé, compilé et testé sans base (2026-12-06) ; script 219 passé sur `pharmacie_dev` et `pharmacie_test` ; **requêtes jamais lancées sur une base, écran jamais lancé ni mesuré** | Fiche du patient › Historique des achats ; regles-metier.md « Historique des achats d’un patient » |
 | Horaires d’affluence (2026-12-06) : rubrique « Affluence » des rapports, grille jours de la semaine × heures du nombre moyen de ventes encaissées pour un jour type de la période, heure de pointe et heure creuse de chaque jour, filtres par caissier (titulaire) et par poste (2026-12-07) ; rubrique « Remises et dons » par caissier (titulaire) et par poste ; rubrique « Patients bénéficiaires » de remises ou de dons (droits « rapports.ventes » et « patients.historique », journalisée) ; aucun script de base | Codé, compilé et testé sans base (2026-12-07) ; **requêtes jamais lancées sur une base, rubriques jamais affichées** | Pilotage › Rapports › Affluence ; regles-metier.md « Horaires d’affluence » |
@@ -374,6 +377,7 @@ Recompté le 2026-12-01 à partir des lignes ci-dessous (375 lignes des tableaux
 | Notifications au titulaire (réservées au titulaire) : rapport quotidien par e-mail, SMS d’urgence par modem GSM (écart de caisse, lot bloqué, sauvegarde), destinataires vérifiés par un code reçu, e-mails signés du nom de la pharmacie, file d’attente avec nouvelles tentatives, mot de passe SMTP chiffré (DPAPI) | Fait (à essayer avec un vrai modem et un vrai compte SMTP) | Administration › Notifications |
 | File d’attente paginée et filtrée (objet, statut, période) ; mot de passe du compte d’envoi jamais réaffiché | Fait | Administration › Notifications |
 | Alerte qui n’a pas pu partir mémorisée et signalée par un bandeau de l’Accueil | Fait | Accueil |
+| Alerte du titulaire par SMS impossible (pas de modem, SMS en échec) relayée par e-mail au destinataire qui a une adresse vérifiée, sinon signalée au bandeau (2026-12-15) | Fait (2026-12-15, non commité ; à essayer avec le vrai modem) | Administration › Notifications ; Accueil |
 | E-mails de l’officine (2026-11-29) : expéditeur « Logiciel de l’officine — nom de l’officine » et première ligne « Envoyé par : le logiciel de l’officine … » ; expiration (`Expires`) à 24 h pour un code, 60 jours pour une alerte, aucune pour les autres | Fait | `Envois.cs`, `Notifications.cs` |
 
 ## Sauvegardes et GED

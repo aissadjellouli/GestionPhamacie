@@ -97,13 +97,28 @@ public static partial class RegleDestinataire
     [GeneratedRegex(@"^(0[5-7]\d{8}|\+213[5-7]\d{8})$")]
     private static partial Regex FormatMobile();
 
+    /// <summary>
+    /// Numéro algérien qu'on peut appeler (décision du 2026-12-15 : l'appel accepte un fixe) : mobile ci-dessus, ou fixe 0 suivi de
+    /// 8 chiffres commençant par 2, 3 ou 4 (indicatifs géographiques), ou +213 suivi de 8 chiffres de fixe.
+    /// [À VÉRIFIER : plan de numérotation des fixes à confirmer auprès de l'ARPCE.]
+    /// </summary>
+    [GeneratedRegex(@"^(0[5-7]\d{8}|\+213[5-7]\d{8}|0[2-4]\d{7}|\+213[2-4]\d{7})$")]
+    private static partial Regex FormatTelephone();
+
+    /// <summary>Longueur maximale d'une adresse e-mail (RFC 5321).</summary>
+    public const int LongueurEmailMax = 254;
+
     public static string NormaliserTelephone(string telephone) =>
         new string(telephone.Where(c => char.IsAsciiDigit(c) || c == '+').ToArray());
 
-    /// <summary>Numéro de mobile algérien valide (après normalisation).</summary>
+    /// <summary>Numéro de mobile algérien valide (après normalisation) : seul un mobile reçoit un SMS.</summary>
     public static bool EstMobile(string? telephone) => telephone is not null && FormatMobile().IsMatch(NormaliserTelephone(telephone));
 
-    public static bool EstEmail(string? email) => email is not null && FormatEmail().IsMatch(email.Trim());
+    /// <summary>Numéro algérien qu'on peut appeler : mobile ou fixe (après normalisation).</summary>
+    public static bool EstTelephone(string? telephone) => telephone is not null && FormatTelephone().IsMatch(NormaliserTelephone(telephone));
+
+    public static bool EstEmail(string? email) =>
+        email is not null && email.Trim() is { Length: > 0 and <= LongueurEmailMax } e && FormatEmail().IsMatch(e);
 
     /// <summary>« 0661234512 » devient « 06•••••512 » : le numéro n'est jamais affiché en entier.</summary>
     public static string MasquerTelephone(string telephone)

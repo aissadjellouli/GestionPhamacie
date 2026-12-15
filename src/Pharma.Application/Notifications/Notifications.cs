@@ -42,11 +42,14 @@ public sealed record ConnexionSmtp(string Serveur, int Port, bool Tls, string Ex
 public sealed record NouveauMessage(
     CanalNotification Canal, long DestinataireId, string Adresse, TypeNotification Type, string? Objet, string Corps, string? CorpsHtml);
 
-/// <summary>Signale : envoi en échec déjà signalé au titulaire (bandeau de l'accueil), une seule fois par message.</summary>
+/// <summary>
+/// Signale : envoi en échec déjà signalé au titulaire (bandeau de l'accueil) ou relayé par e-mail, une seule fois par message.
+/// DestinataireId : fiche du destinataire (relais par e-mail d'un SMS en échec, 2026-12-15) ; null si inconnu.
+/// </summary>
 public sealed record MessageEnFile(
     long Id, CanalNotification Canal, string Destinataire, string Adresse, TypeNotification Type, string? Objet, string Corps,
     string? CorpsHtml, string Statut, int Tentatives, DateTime? ProchaineTentative, string? DerniereErreur, DateTime CreeLe, DateTime? EnvoyeLe,
-    bool Signale = false);
+    bool Signale = false, long? DestinataireId = null);
 
 /// <summary>Contenu d'une notification : texte détaillé pour l'e-mail, texte court pour le SMS (null = pas de SMS).</summary>
 public sealed record ContenuNotification(TypeNotification Type, string Objet, string TexteEmail, string? HtmlEmail, string? TexteSms);
@@ -130,7 +133,8 @@ public sealed record DonneesRapportQuotidien(
 
 // ---- Mise en file -------------------------------------------------------------
 
-public sealed class NotificationService(INotificationsDepot depot, Administration.IPharmacie? pharmacie = null) : INotificationService
+public sealed class NotificationService(INotificationsDepot depot, Administration.IPharmacie? pharmacie = null,
+    IAlertesNonEnvoyees? nonEnvoyees = null, ITraceErreurs? trace = null) : INotificationService
 {
     /// <summary>Signature des e-mails : le nom de la pharmacie (Administration, Langue et pharmacie), sinon « Tracodex Officine ».</summary>
     public static async Task<string> SignatureAsync(Administration.IPharmacie? pharmacie, CancellationToken ct = default) =>
@@ -139,28 +143,57 @@ public sealed class NotificationService(INotificationsDepot depot, Administratio
     public async Task<int> MettreEnFileAsync(ContenuNotification c, CancellationToken ct = default)
     {
         var reglages = await depot.ReglagesAsync(ct);
-        var messages = Construire(c, await depot.DestinatairesAsync(ct), reglages.SmsActifs, await SignatureAsync(pharmacie, ct));
+        var (messages, perdus) = ConstruireAvecRepli(c, await depot.DestinatairesAsync(ct), reglages.SmsActifs, await SignatureAsync(pharmacie, ct));
         if (messages.Count > 0) await depot.AjouterMessagesAsync(messages, ct);
+        // SMS sans modem et sans adresse e-mail vérifiée pour le relayer : signalé au bandeau de l'accueil au lieu de disparaître (2026-12-15)
+        if (perdus.Count > 0)
+            await AlerteNonEnvoyeeSignalee.NoterAsync(nonEnvoyees, trace, c.Type, $"SMS à {string.Join(", ", perdus)} : {c.Objet}",
+                SmsSansRepli("modem GSM non configuré"));
         return messages.Count;
     }
 
-    /// <summary>Un message par canal et par destinataire concerné ; pas de SMS sans modem configuré.</summary>
+    /// <summary>Raison montrée au bandeau quand un SMS n'a pu partir ni être relayé par e-mail.</summary>
+    public static string SmsSansRepli(string raison) =>
+        $"SMS impossible ({raison}) et aucune adresse e-mail vérifiée pour le relayer : complétez la fiche du destinataire (Administration › Notifications).";
+
+    /// <summary>Un message par canal et par destinataire concerné ; sans modem configuré, SMS relayé par e-mail quand c'est possible.</summary>
     /// <param name="signature">Nom de la pharmacie, en fin d'e-mail (le rapport du soir, mis en forme à part, signe lui-même).</param>
-    public static List<NouveauMessage> Construire(ContenuNotification c, IEnumerable<Destinataire> destinataires, bool smsActifs, string? signature = null)
+    public static List<NouveauMessage> Construire(ContenuNotification c, IEnumerable<Destinataire> destinataires, bool smsActifs, string? signature = null) =>
+        ConstruireAvecRepli(c, destinataires, smsActifs, signature).Messages;
+
+    /// <summary>
+    /// Comme <see cref="Construire"/>, avec le relais des alertes du titulaire (décision du 2026-12-15) : sans modem configuré, le SMS
+    /// d'un destinataire part par e-mail s'il a une adresse vérifiée (fiche validée, adresse valable) et ne reçoit pas déjà cette alerte par
+    /// e-mail ; sinon son nom est rendu dans Perdus, pour le bandeau de l'accueil (l'alerte ne disparaît plus en silence). Le message de test
+    /// n'est jamais relayé.
+    /// </summary>
+    public static (List<NouveauMessage> Messages, List<string> Perdus) ConstruireAvecRepli(ContenuNotification c, IEnumerable<Destinataire> destinataires,
+        bool smsActifs, string? signature = null)
     {
         var liste = new List<NouveauMessage>();
+        var perdus = new List<string>();
         // E-mail signé du nom de la pharmacie (version texte et version HTML)
         var texte = c.HtmlEmail is null && signature is not null ? $"{c.TexteEmail}\n\n{signature}" : c.TexteEmail;
+        var html = c.HtmlEmail ?? HtmlAlerte(c.Objet, c.TexteEmail, signature);
         foreach (var d in destinataires)
         {
-            if (d.Recoit(c.Type, CanalNotification.Email))
-                liste.Add(new NouveauMessage(CanalNotification.Email, d.Id, d.Adresse(CanalNotification.Email), c.Type, c.Objet, texte,
-                    c.HtmlEmail ?? HtmlAlerte(c.Objet, c.TexteEmail, signature)));
-            if (smsActifs && c.TexteSms is not null && d.Recoit(c.Type, CanalNotification.Sms))
+            var parEmail = d.Recoit(c.Type, CanalNotification.Email);
+            if (parEmail)
+                liste.Add(new NouveauMessage(CanalNotification.Email, d.Id, d.Adresse(CanalNotification.Email), c.Type, c.Objet, texte, html));
+            if (c.TexteSms is null || !d.Recoit(c.Type, CanalNotification.Sms)) continue;
+            if (smsActifs)
                 liste.Add(new NouveauMessage(CanalNotification.Sms, d.Id, d.Adresse(CanalNotification.Sms), c.Type, null, TexteSms.Preparer(c.TexteSms), null));
+            else if (parEmail || c.Type == TypeNotification.Test) { }
+            else if (PeutRelayerParEmail(d))
+                liste.Add(new NouveauMessage(CanalNotification.Email, d.Id, d.Email!.Trim(), c.Type, c.Objet, texte, html));
+            else
+                perdus.Add(d.Nom);
         }
-        return liste;
+        return (liste, perdus);
     }
+
+    /// <summary>Relais par e-mail possible : destinataire actif, fiche vérifiée, adresse valable (contrôle commun).</summary>
+    public static bool PeutRelayerParEmail(Destinataire d) => d.Actif && d.Valide && ControleCoordonnees.PeutRecevoirEmail(d.Email);
 
     /// <summary>E-mail d'alerte : l'objet de l'alerte en gras en tête, puis le texte (paragraphes et retours à la ligne gardés).</summary>
     public static string HtmlAlerte(string objet, string texte, string? signature = null)
@@ -223,6 +256,7 @@ public sealed class TraiterFileAttente(INotificationsDepot depot, IEnvoiEmail em
                 : null;
 
         int envoyes = 0, echecs = 0;
+        IReadOnlyList<Destinataire>? destinataires = null;   // lus une fois, au premier SMS en échec à relayer
         foreach (var m in aEnvoyer)
         {
             // Échec connu d'avance (SMTP ou modem) : noté sans essai, même règle de nouvelle tentative qu'un échec d'envoi
@@ -256,11 +290,46 @@ public sealed class TraiterFileAttente(INotificationsDepot depot, IEnvoiEmail em
         }
         return new BilanEnvoi(envoyes, echecs);
 
+        async Task RelayerSmsAsync(MessageEnFile m, string raison)
+        {
+            Destinataire? d = null;
+            try
+            {
+                destinataires ??= await depot.DestinatairesAsync(ct);
+                d = destinataires.FirstOrDefault(x => x.Id == m.DestinataireId);
+                if (d is not null && d.Recoit(m.Type, CanalNotification.Email)) { }   // il reçoit déjà cette alerte par e-mail
+                else if (d is not null && NotificationService.PeutRelayerParEmail(d))
+                {
+                    var objet = m.Objet ?? $"Alerte du logiciel de l’officine (SMS non parti)";
+                    var corps = $"{Accord.Texte(m.Corps)}\n\nCe message devait partir par SMS ; il est relayé par e-mail (SMS non parti : {raison}).";
+                    await depot.AjouterMessagesAsync([new NouveauMessage(CanalNotification.Email, d.Id, d.Email!.Trim(), m.Type, objet, corps,
+                        NotificationService.HtmlAlerte(objet, corps))], ct);
+                }
+                else
+                    await AlerteNonEnvoyeeSignalee.NoterAsync(nonEnvoyees, trace, m.Type, $"SMS à {m.Destinataire} : {Accord.Texte(m.Corps)}",
+                        NotificationService.SmsSansRepli(raison));
+                await depot.MarquerSignaleAsync(m.Id, maintenantUtc, ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                trace?.Erreur($"SMS en échec non relayé par e-mail (message {m.Id})", e);
+                await AlerteNonEnvoyeeSignalee.NoterAsync(nonEnvoyees, trace, m.Type, $"SMS à {m.Destinataire} : {Accord.Texte(m.Corps)}",
+                    NotificationService.SmsSansRepli(raison));
+            }
+        }
+
         async Task NoterEchecAsync(MessageEnFile m, string raison)
         {
             var prochaine = RegleNouvelleTentative.Prochaine(maintenantUtc, m.CreeLe, m.Tentatives + 1);
             await depot.MarquerEchecAsync(m.Id, raison, prochaine, ct);
             echecs++;
+            // SMS en échec dès le premier essai (modem absent, réseau…) : relayé par e-mail si le destinataire a une adresse vérifiée,
+            // sinon signalé au bandeau ; une seule fois par message (marqué « signalé »), les essais du SMS continuent (2026-12-15)
+            if (m.Canal == CanalNotification.Sms && m.Type != TypeNotification.Test && !m.Signale && m.Tentatives == 0)
+            {
+                await RelayerSmsAsync(m, raison);
+                return;
+            }
             // Encore en échec après un jour d'essais (ou abandonné) : signalé une fois au titulaire par le bandeau de l'accueil ;
             // les essais continuent jusqu'à la durée maximale
             if (RegleNouvelleTentative.ASignaler(maintenantUtc, m.CreeLe, m.Signale, prochaine is null))

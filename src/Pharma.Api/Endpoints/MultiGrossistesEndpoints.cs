@@ -71,7 +71,7 @@ internal static class MultiGrossistesEndpoints
 
         g.MapPost("/commander/repartir", async (RepartitionRequete r, RepartirCommande repartir, ClaimsPrincipal user, CancellationToken ct) =>
                 Results.Ok((await repartir.ExecuterAsync(r.Lignes.Select(l => new LigneRepartition(l.ProduitId, l.FournisseurId, l.Quantite)).ToList(),
-                    user.UtilisateurId(), ct)).Select(b => new BonRepartiDto(b.CommandeId, b.FournisseurId, b.Grossiste, b.Lignes)).ToList()))
+                    user.UtilisateurId(), ct)).Select(b => new BonRepartiDto(b.CommandeId, b.FournisseurId, b.Grossiste, b.Lignes, b.EmailValide)).ToList()))
            .ExigerPermission(Permissions.AchatsCommander).ExigerPack(PacksOffre.Achats);
 
         g.MapPost("/commandes/{id:long}/envoyer-email", async (long id, EnvoyerBonParEmail envoyer, ClaimsPrincipal user, CancellationToken ct) =>

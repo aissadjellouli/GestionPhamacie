@@ -327,6 +327,17 @@ public class MultiGrossistesTests
     }
 
     [Fact]
+    public async Task Envoi_email_refuse_avant_emission_si_l_adresse_n_est_pas_valable()
+    {
+        // Contrôle commun des coordonnées (2026-12-15) : l'adresse est vérifiée au choix « E-mail », avant toute émission
+        var achats = new AchatsEnMemoire { Commande = Brouillon() };
+        achats.Emails[2] = "commandes-grossiste2.dz";
+        var e = await Assert.ThrowsAsync<RegleMetierException>(() => Envoi(achats).Envoi.ExecuterAsync(3, 5));
+        Assert.Contains("n’est pas valable", e.Message);
+        Assert.Null(achats.StatutEnBase);
+    }
+
+    [Fact]
     public async Task Envoi_email_en_echec_le_bon_reste_emis_et_le_message_le_dit()
     {
         var achats = new AchatsEnMemoire { Commande = Brouillon() };

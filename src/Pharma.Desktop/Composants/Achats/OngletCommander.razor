@@ -81,7 +81,9 @@
             <span style="display: inline-flex; gap: 6px; align-items: center">
                 <span>@b.Grossiste (@b.Lignes l.)</span>
                 <button type="button" class="btn" disabled="@enCours" @onclick="() => PdfAsync(b)">PDF</button>
-                <button type="button" class="btn" disabled="@enCours" @onclick="() => EmailAsync(b)">E-mail</button>
+                @* E-mail : seulement vers une adresse valable de la fiche du grossiste (contrôle commun, 2026-12-15) ; sinon grisé, raison en infobulle *@
+                <button type="button" class="btn" disabled="@(enCours || !b.EmailValide)" title="@(b.EmailValide ? null : "Pas d’adresse e-mail valable sur la fiche du grossiste : complétez-la (Grossistes) ou envoyez le PDF")" @onclick="() => EmailAsync(b)">E-mail</button>
+                @if (!b.EmailValide) { <span class="detail">pas d’e-mail valable</span> }
                 <a class="lien" href="@($"achats?onglet=commandes&vue=bons&commande={b.CommandeId}")">Voir</a>
             </span>
         }

@@ -27,6 +27,7 @@ public sealed record ComparaisonProduitDto(long ProduitId, string Produit, strin
 
 public sealed record LigneRepartitionDto(long ProduitId, long FournisseurId, int Quantite);
 public sealed record RepartitionRequete(IReadOnlyList<LigneRepartitionDto> Lignes);
-public sealed record BonRepartiDto(long CommandeId, long FournisseurId, string Grossiste, int Lignes);
+/// <summary>EmailValide : adresse e-mail valable sur la fiche du grossiste (sinon envoi par e-mail impossible, 2026-12-15).</summary>
+public sealed record BonRepartiDto(long CommandeId, long FournisseurId, string Grossiste, int Lignes, bool EmailValide = false);
 
 public sealed record BonEnvoyeDto(string Numero, string Adresse, string NomFichier, string PdfBase64);

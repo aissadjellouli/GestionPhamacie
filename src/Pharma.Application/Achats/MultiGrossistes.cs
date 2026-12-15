@@ -369,7 +369,8 @@ public sealed class ComparerGrossistes(IAchats achats, ICatalogueGrossistes cata
 }
 
 public sealed record LigneRepartition(long ProduitId, long FournisseurId, int Quantite);
-public sealed record BonReparti(long CommandeId, long FournisseurId, string Grossiste, int Lignes);
+/// <summary>EmailValide : le grossiste a une adresse e-mail valable (contrôle commun, 2026-12-15) ; sinon le bouton « E-mail » est grisé.</summary>
+public sealed record BonReparti(long CommandeId, long FournisseurId, string Grossiste, int Lignes, bool EmailValide = false);
 
 /// <summary>
 /// Répartition d'une commande sur plusieurs grossistes : chaque ligne va au bon en brouillon de son grossiste (un bon par grossiste,
@@ -435,7 +436,8 @@ public sealed class RepartirCommande(IAchats achats, ICatalogueGrossistes catalo
         }
         var ecrits = await achats.RepartirAsync(aEcrire, utilisateurId, ct);
         var resultat = aEcrire.GroupBy(l => l.FournisseurId)
-            .Select(g => new BonReparti(ecrits[g.Key], g.Key, grossistes[g.Key].RaisonSociale, g.Count()))
+            .Select(g => new BonReparti(ecrits[g.Key], g.Key, grossistes[g.Key].RaisonSociale, g.Count(),
+                Pharma.Domain.Notifications.ControleCoordonnees.PeutRecevoirEmail(grossistes[g.Key].Email)))
             .OrderBy(b => b.Grossiste, StringComparer.CurrentCulture).ToList();
         await journal.EcrireAsync(utilisateurId, "commande_repartie", "commande_fournisseur", resultat[0].CommandeId,
             new Dictionary<string, object?> { ["bons"] = resultat.Select(b => b.CommandeId).ToList(), ["lignes"] = groupees.Count },
@@ -460,8 +462,11 @@ public sealed class EnvoyerBonParEmail(IAchats achats, ICatalogueGrossistes cata
         var c = await achats.CommandeAsync(commandeId, ct) ?? throw new RegleMetierException("Commande introuvable.");
         if (c.Entete.Statut == "annulee") throw new RegleMetierException($"La commande {c.Entete.Numero} est annulée.");
         var f = await achats.FournisseurAsync(c.Entete.FournisseurId, ct) ?? throw new RegleMetierException("Grossiste introuvable.");
+        // Choix « E-mail » : adresse obligatoire ET valable, vérifiée avant toute émission (contrôle commun, 2026-12-15)
         if (string.IsNullOrWhiteSpace(f.Email))
             throw new RegleMetierException($"{f.RaisonSociale} n’a pas d’adresse e-mail : complétez sa fiche (onglet Grossistes) ou imprimez le bon.");
+        if (!Pharma.Domain.Notifications.ControleCoordonnees.PeutRecevoirEmail(f.Email))
+            throw new RegleMetierException($"L’adresse e-mail de {f.RaisonSociale} n’est pas valable : corrigez sa fiche (onglet Grossistes) ou imprimez le bon.");
         var connecteur = connecteurs.FirstOrDefault(x => x.EnvoieCommande) ?? throw new InvalidOperationException("Aucun connecteur d’envoi.");
         if (await connecteur.IndisponibleAsync(ct) is { } raison) throw new RegleMetierException(raison);
 

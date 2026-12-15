@@ -180,9 +180,13 @@ public sealed class DemandesDroitsPersonnesSql(NpgsqlDataSource db) : IDemandesD
         }
 
         // 2. Accords
-        sections.Add(await TableauAsync(cnx, "Accords (SMS)", ["Donnée", "Valeur"], """
-            SELECT 'Accord pour être prévenu par SMS', CASE WHEN consentement_sms THEN 'oui' ELSE 'non' END
+        // Accord unique « par message » (SMS ou e-mail) et canaux choisis (script 254)
+        sections.Add(await TableauAsync(cnx, "Accords (prévenir le patient)", ["Donnée", "Valeur"], """
+            SELECT 'Accord pour être prévenu par message (SMS ou e-mail)', CASE WHEN consentement_sms THEN 'oui' ELSE 'non' END
             FROM patient WHERE id = $1
+            UNION ALL SELECT 'Prévenir par SMS', CASE WHEN prevenir_sms THEN 'oui' ELSE 'non' END FROM patient WHERE id = $1
+            UNION ALL SELECT 'Prévenir par e-mail', CASE WHEN prevenir_email THEN 'oui' ELSE 'non' END FROM patient WHERE id = $1
+            UNION ALL SELECT 'Prévenir par appel', CASE WHEN prevenir_appel THEN 'oui' ELSE 'non' END FROM patient WHERE id = $1
             UNION ALL SELECT 'Accord donné le', COALESCE(to_char(consentement_sms_le AT TIME ZONE current_setting('TimeZone'), 'DD/MM/YYYY HH24:MI'), '') FROM patient WHERE id = $1
             UNION ALL SELECT 'Formulaire papier signé reçu', CASE WHEN formulaire_sms_recu THEN 'oui' ELSE 'non' END FROM patient WHERE id = $1
             UNION ALL SELECT 'Formulaire reçu le', COALESCE(to_char(formulaire_sms_recu_le AT TIME ZONE current_setting('TimeZone'), 'DD/MM/YYYY HH24:MI'), '') FROM patient WHERE id = $1

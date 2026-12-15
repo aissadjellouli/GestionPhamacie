@@ -96,7 +96,8 @@ public sealed class DemandesPatientsSql(NpgsqlDataSource db) : IDemandesPatients
         SELECT d.id, d.patient_id, btrim(pa.nom || ' ' || COALESCE(pa.prenom, '')), pa.telephone, pa.consentement_sms, pa.consentement_sms_le,
                d.produit_id, p.nom_commercial, d.quantite, d.cree_le, d.statut, d.prevenu_le, d.prevenu_canal, d.sms_erreur,
                {string.Format(SqlDisponibilite.Stock, "d.produit_id")} AS stock_dispo,
-               {string.Format(SqlDisponibilite.Grossiste, "d.produit_id")} AS dispo_grossiste
+               {string.Format(SqlDisponibilite.Grossiste, "d.produit_id")} AS dispo_grossiste,
+               pa.prevenir_sms, pa.prevenir_email, pa.prevenir_appel, pa.email, d.appel_a_faire, d.relais
         FROM demande_patient d
         JOIN patient pa ON pa.id = d.patient_id
         JOIN produit p ON p.id = d.produit_id
@@ -106,7 +107,10 @@ public sealed class DemandesPatientsSql(NpgsqlDataSource db) : IDemandesPatients
         r.GetInt64(0), r.GetInt64(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), r.GetBoolean(4),
         r.IsDBNull(5) ? null : r.GetFieldValue<DateTime>(5), r.GetInt64(6), r.GetString(7), r.GetInt32(8), r.GetFieldValue<DateTime>(9),
         r.GetString(10), r.IsDBNull(11) ? null : r.GetFieldValue<DateTime>(11), r.IsDBNull(12) ? null : r.GetString(12),
-        r.IsDBNull(13) ? null : r.GetString(13), r.GetInt32(14), r.GetBoolean(15));
+        r.IsDBNull(13) ? null : r.GetString(13), r.GetInt32(14), r.GetBoolean(15),
+        // Canaux choisis par le patient et relais (script 254)
+        r.GetBoolean(16), r.GetBoolean(17), r.GetBoolean(18), r.IsDBNull(19) ? null : r.GetString(19), r.GetBoolean(20),
+        r.IsDBNull(21) ? null : r.GetString(21));
 
     private async Task<bool> ExisteAsync(string sql, long id, CancellationToken ct)
     {
@@ -148,11 +152,12 @@ public sealed class DemandesPatientsSql(NpgsqlDataSource db) : IDemandesPatients
 
     public async Task<Page<DemandePatient>> PageAsync(string? recherche, string? statut, DemandePage page, CancellationToken ct = default)
     {
-        // statut « ouvertes » : en attente ou prévenu (défaut de l'écran)
+        // statut « ouvertes » : en attente ou prévenu (défaut de l'écran) ; « a_appeler » : relais par appel en attente (script 254)
         await using var cmd = db.CreateCommand($"""
             SELECT x.*, count(*) OVER () FROM ({Selection}
                 WHERE ($1::text IS NULL OR p.nom_commercial ILIKE '%' || $1 || '%' OR pa.nom ILIKE '%' || $1 || '%' OR pa.prenom ILIKE '%' || $1 || '%')
-                  AND ($2::text IS NULL OR ($2 = 'ouvertes' AND d.statut IN ('en_attente', 'prevenu')) OR d.statut = $2)) x
+                  AND ($2::text IS NULL OR ($2 = 'ouvertes' AND d.statut IN ('en_attente', 'prevenu'))
+                       OR ($2 = 'a_appeler' AND d.appel_a_faire AND d.statut IN ('en_attente', 'prevenu')) OR d.statut = $2)) x
             ORDER BY x.cree_le DESC, x.id DESC
             LIMIT $3 OFFSET $4
             """);
@@ -166,7 +171,7 @@ public sealed class DemandesPatientsSql(NpgsqlDataSource db) : IDemandesPatients
         while (await r.ReadAsync(ct))
         {
             lignes.Add(Lire(r));
-            total = (int)r.GetInt64(16);
+            total = (int)r.GetInt64(22);
         }
         return new Page<DemandePatient>(lignes, total, page.Page, page.Taille);
     }
@@ -207,17 +212,49 @@ public sealed class DemandesPatientsSql(NpgsqlDataSource db) : IDemandesPatients
         return liste;
     }
 
-    public async Task MarquerPrevenuAsync(long id, string canal, long utilisateurId, DateTime quandUtc, CancellationToken ct = default)
+    public async Task MarquerPrevenuAsync(long id, string canal, long utilisateurId, DateTime quandUtc, bool appelAFaire = false, string? relais = null,
+        CancellationToken ct = default)
     {
+        // Relais (script 254) : gardé quand l'e-mail a pris la suite du SMS ; effacé quand le SMS ou le comptoir a suffi
         await using var cmd = db.CreateCommand("""
-            UPDATE demande_patient SET statut = 'prevenu', prevenu_le = $2, prevenu_par = $3, prevenu_canal = $4, sms_erreur = NULL
+            UPDATE demande_patient SET statut = 'prevenu', prevenu_le = $2, prevenu_par = $3, prevenu_canal = $4,
+                   sms_erreur = CASE WHEN $4 = 'sms' THEN NULL ELSE sms_erreur END, appel_a_faire = $5, relais = $6,
+                   appel_fait_le = CASE WHEN $5 THEN NULL ELSE appel_fait_le END
             WHERE id = $1 AND statut IN ('en_attente', 'prevenu')
             """);
         cmd.Parameters.AddWithValue(id);
         cmd.Parameters.AddWithValue(DateTime.SpecifyKind(quandUtc, DateTimeKind.Utc));
         cmd.Parameters.AddWithValue(utilisateurId);
         cmd.Parameters.AddWithValue(canal);
+        cmd.Parameters.AddWithValue(appelAFaire);
+        cmd.Parameters.Add(SqlDisponibilite.Texte(relais));
         await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task NoterRelaisAsync(long id, bool appelAFaire, string relais, CancellationToken ct = default)
+    {
+        // Personne n'a été joint : le statut ne change pas (« en attente », ou « prévenu » d'une fois précédente)
+        await using var cmd = db.CreateCommand("""
+            UPDATE demande_patient SET appel_a_faire = $2, relais = left($3, 500) WHERE id = $1 AND statut IN ('en_attente', 'prevenu')
+            """);
+        cmd.Parameters.AddWithValue(id);
+        cmd.Parameters.AddWithValue(appelAFaire);
+        cmd.Parameters.AddWithValue(relais);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task<bool> MarquerAppelFaitAsync(long id, long utilisateurId, DateTime quandUtc, CancellationToken ct = default)
+    {
+        // Canal gardé si le patient avait déjà été joint (e-mail parti et appel « les deux ») ; sinon « appel »
+        await using var cmd = db.CreateCommand("""
+            UPDATE demande_patient SET statut = 'prevenu', prevenu_canal = COALESCE(prevenu_canal, 'appel'), prevenu_le = COALESCE(prevenu_le, $2),
+                   prevenu_par = COALESCE(prevenu_par, $3), appel_a_faire = false, appel_fait_le = $2
+            WHERE id = $1 AND appel_a_faire AND statut IN ('en_attente', 'prevenu')
+            """);
+        cmd.Parameters.AddWithValue(id);
+        cmd.Parameters.AddWithValue(DateTime.SpecifyKind(quandUtc, DateTimeKind.Utc));
+        cmd.Parameters.AddWithValue(utilisateurId);
+        return await cmd.ExecuteNonQueryAsync(ct) == 1;
     }
 
     public async Task NoterEchecSmsAsync(long id, string erreur, CancellationToken ct = default)
@@ -241,24 +278,39 @@ public sealed class DemandesPatientsSql(NpgsqlDataSource db) : IDemandesPatients
         return await cmd.ExecuteNonQueryAsync(ct) == 1;
     }
 
-    public async Task<(bool Accord, DateTime? Le)?> ConsentementAsync(long patientId, CancellationToken ct = default)
+    public async Task<ChoixPrevenir?> ChoixAsync(long patientId, CancellationToken ct = default)
     {
-        await using var cmd = db.CreateCommand("SELECT consentement_sms, consentement_sms_le FROM patient WHERE id = $1");
+        await using var cmd = db.CreateCommand("""
+            SELECT consentement_sms, consentement_sms_le, prevenir_sms, prevenir_email, prevenir_appel, telephone, email,
+                   formulaire_sms_recu, formulaire_sms_recu_le
+            FROM patient WHERE id = $1
+            """);
         cmd.Parameters.AddWithValue(patientId);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         if (!await r.ReadAsync(ct)) return null;
-        return (r.GetBoolean(0), r.IsDBNull(1) ? null : r.GetFieldValue<DateTime>(1));
+        return new ChoixPrevenir(r.GetBoolean(0), r.IsDBNull(1) ? null : r.GetFieldValue<DateTime>(1), r.GetBoolean(2), r.GetBoolean(3),
+            r.GetBoolean(4), r.IsDBNull(5) ? null : r.GetString(5), r.IsDBNull(6) ? null : r.GetString(6), r.GetBoolean(7),
+            r.IsDBNull(8) ? null : r.GetFieldValue<DateTime>(8));
     }
 
-    public async Task EnregistrerConsentementAsync(long patientId, bool accord, DateTime quandUtc, CancellationToken ct = default)
+    public async Task EnregistrerChoixAsync(long patientId, bool sms, bool email, bool appel, string? telephone, string? adresseEmail, DateTime quandUtc,
+        CancellationToken ct = default)
     {
-        // Date de l'accord ou du retrait
+        // Accord « par message » (SMS ou e-mail) : daté seulement quand il change (accord ou retrait) ; coordonnées : null = inchangées
         await using var cmd = db.CreateCommand("""
-            UPDATE patient SET consentement_sms = $2, consentement_sms_le = $3 WHERE id = $1 AND consentement_sms IS DISTINCT FROM $2
+            UPDATE patient SET prevenir_sms = $2, prevenir_email = $3, prevenir_appel = $4,
+                   consentement_sms_le = CASE WHEN consentement_sms IS DISTINCT FROM ($2 OR $3) THEN $5 ELSE consentement_sms_le END,
+                   consentement_sms = ($2 OR $3),
+                   telephone = COALESCE($6, telephone), email = COALESCE($7, email)
+            WHERE id = $1
             """);
         cmd.Parameters.AddWithValue(patientId);
-        cmd.Parameters.AddWithValue(accord);
+        cmd.Parameters.AddWithValue(sms);
+        cmd.Parameters.AddWithValue(email);
+        cmd.Parameters.AddWithValue(appel);
         cmd.Parameters.AddWithValue(DateTime.SpecifyKind(quandUtc, DateTimeKind.Utc));
+        cmd.Parameters.Add(SqlDisponibilite.Texte(telephone));
+        cmd.Parameters.Add(SqlDisponibilite.Texte(adresseEmail));
         await cmd.ExecuteNonQueryAsync(ct);
     }
 }
@@ -294,6 +346,13 @@ public sealed class FormulaireAccordSmsSql(NpgsqlDataSource db) : IFormulaireAcc
         cmd.Parameters.AddWithValue(recu);
         cmd.Parameters.AddWithValue(DateTime.SpecifyKind(quandUtc, DateTimeKind.Utc));
         await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task<string?> EmailAsync(long patientId, CancellationToken ct = default)
+    {
+        await using var cmd = db.CreateCommand("SELECT email FROM patient WHERE id = $1");
+        cmd.Parameters.AddWithValue(patientId);
+        return await cmd.ExecuteScalarAsync(ct) as string;
     }
 
     public async Task<string?> TexteAsync(CancellationToken ct = default)

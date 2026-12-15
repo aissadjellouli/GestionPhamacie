@@ -230,8 +230,9 @@ public static class RegleEchanges
         if (tel is not null && !tel.All(c => char.IsDigit(c) || c is ' ' or '+' or '.' or '-' or '(' or ')'))
             throw new RegleMetierException("Téléphone : chiffres, espaces et + seulement.", "telephone");
         var email = Texte(s.Email, 200, "email", "E-mail");
-        if (email is not null && (!email.Contains('@') || email.StartsWith('@') || email.EndsWith('@') || email.Contains(' ')))
-            throw new RegleMetierException("E-mail invalide.", "email");
+        // Contrôle commun des coordonnées (2026-12-15) : une vraie adresse nom@domaine.ext, plus seulement la présence d'un « @ »
+        if (email is not null && !Pharma.Domain.Notifications.ControleCoordonnees.PeutRecevoirEmail(email))
+            throw new RegleMetierException("E-mail invalide : adresse de la forme nom@domaine.dz attendue.", "email");
         return s with
         {
             Nom = nom, Pharmacien = Texte(s.Pharmacien, 120, "pharmacien", "Pharmacien"), Adresse = Texte(s.Adresse, 300, "adresse", "Adresse"),

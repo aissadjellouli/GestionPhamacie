@@ -4,6 +4,7 @@ using Pharma.Api.Securite;
 using Pharma.Application.Achats;
 using Pharma.Application.Catalogue;
 using Pharma.Application.Commun;
+using Pharma.Domain.Notifications;
 using Pharma.Domain.Securite;
 using Pharma.Shared;
 
@@ -43,8 +44,12 @@ internal static class RupturesEndpoints
         d.MapPost("", async (NouvelleDemandePatientRequete r, DemanderPrevenirPatient demander, ClaimsPrincipal user, CancellationToken ct) =>
                 Results.Ok(await demander.ExecuterAsync(r.PatientId, r.ProduitId, r.Quantite, user.UtilisateurId(), ct)))
            .ExigerPermission(Permissions.CaisseVendre);
+        // Un seul bouton « Prévenir » (2026-12-15) : SMS puis relais selon le choix du patient ; le vendeur reçoit toujours le message
         d.MapPost("/{id:long}/prevenir", async (long id, PrevenirPatientRequete r, PrevenirPatient prevenir, ClaimsPrincipal user, CancellationToken ct) =>
-                Results.Ok(await prevenir.ExecuterAsync(id, r.ParSms, user.UtilisateurId(), ct)))
+            {
+                var res = await prevenir.ExecuterAsync(id, r.Mode, user.UtilisateurId(), ct);
+                return Results.Ok(new ResultatPrevenirDto(res.Statut, res.Canal, res.AppelAFaire, res.Message));
+            })
            .ExigerPermission(Permissions.CaisseVendre);
         d.MapPost("/{id:long}/cloturer", async (long id, CloturerDemandeRequete r, CloturerDemandePatient cloturer, ClaimsPrincipal user, CancellationToken ct) =>
             {
@@ -53,11 +58,13 @@ internal static class RupturesEndpoints
             })
            .ExigerPermission(Permissions.CaisseVendre);
 
-        api.MapGet("/patients/{id:long}/consentement-sms", async (long id, ConsentementSmsPatient c, FormulaireAccordSmsPatient f, CancellationToken ct) =>
+        // Comment prévenir le patient (2026-12-15) : accord « par message », canaux choisis, coordonnées et formats reconnus
+        api.MapGet("/patients/{id:long}/consentement-sms", async (long id, ChoixPrevenirPatient c, CancellationToken ct) =>
             {
-                var (accord, le) = await c.LireAsync(id, ct);
-                var (recu, recuLe) = await f.LireRecuAsync(id, ct);
-                return Results.Ok(new ConsentementSmsDto(accord, le, recu, recuLe));
+                var x = await c.LireAsync(id, ct);
+                return Results.Ok(new ConsentementSmsDto(x.Accord, x.Le, x.FormulaireRecu, x.FormulaireRecuLe, x.Sms, x.Email, x.Appel,
+                    x.Telephone, x.AdresseEmail, ControleCoordonnees.PeutRecevoirSms(x.Telephone), ControleCoordonnees.PeutEtreAppele(x.Telephone),
+                    ControleCoordonnees.PeutRecevoirEmail(x.AdresseEmail)));
             })
            .ExigerPermission(Permissions.CaisseVendre);
         // Formulaire d'accord SMS (2026-11-16) : impression, « formulaire signé reçu », texte réglé par le titulaire
@@ -86,9 +93,10 @@ internal static class RupturesEndpoints
                 return Results.NoContent();
             })
            .ExigerPermission(Permissions.AdminParametres);
-        api.MapPut("/patients/{id:long}/consentement-sms", async (long id, ConsentementSmsDto r, ConsentementSmsPatient c, ClaimsPrincipal user, CancellationToken ct) =>
+        // Canaux choisis : chaque canal exige sa coordonnée valable au moment du choix (saisie sur place enregistrée sur la fiche)
+        api.MapPut("/patients/{id:long}/consentement-sms", async (long id, ChoixPrevenirRequete r, ChoixPrevenirPatient c, ClaimsPrincipal user, CancellationToken ct) =>
             {
-                await c.EnregistrerAsync(id, r.Accord, user.UtilisateurId(), ct);
+                await c.EnregistrerAsync(id, r.Sms, r.Email, r.Appel, r.Telephone, r.AdresseEmail, user.UtilisateurId(), ct);
                 return Results.NoContent();
             })
            .ExigerPermission(Permissions.CaisseVendre);
@@ -138,7 +146,8 @@ internal static class RupturesEndpoints
     }
 
     private static DemandePatientDto VersDto(DemandePatient d) => new(d.Id, d.PatientId, d.Patient, d.Telephone, d.ConsentementSms, d.ConsentementSmsLe,
-        d.ProduitId, d.Produit, d.Quantite, d.CreeLe, d.Statut, d.PrevenuLe, d.PrevenuCanal, d.SmsErreur, d.StockOfficine, d.DisponibleGrossiste, d.Disponible);
+        d.ProduitId, d.Produit, d.Quantite, d.CreeLe, d.Statut, d.PrevenuLe, d.PrevenuCanal, d.SmsErreur, d.StockOfficine, d.DisponibleGrossiste, d.Disponible,
+        d.SmsChoisi, d.EmailChoisi, d.PrevenirAppel, d.AppelAFaire, RegleDemandesPatients.RelaisAffiche(d.Statut, d.Relais), d.CoordonneeManquante);
 
     private static PageDto<T> VersDto<T>(Page<T> p) => new(p.Lignes, p.Total, p.Numero, p.Taille);
 }

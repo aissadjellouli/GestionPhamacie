@@ -43,10 +43,19 @@
                         <input id="fp-naiss" data-champ="date_naissance" type="date" @bind="patient.DateNaissance" /></div>
                 </div>
                 <div class="achats-ligne">
+                    @* Contrôle commun (2026-12-15) : la fiche signale un numéro qui ne peut pas recevoir de SMS, et une adresse invalide *@
                     <div class="champ" style="flex: 1 1 180px"><label for="fp-tel">Téléphone</label>
-                        <input id="fp-tel" data-champ="telephone" type="tel" maxlength="30" @bind="patient.Telephone" /></div>
+                        <input id="fp-tel" data-champ="telephone" type="tel" maxlength="30" @bind="patient.Telephone" @bind:event="oninput" />
+                        @if (!string.IsNullOrWhiteSpace(patient.Telephone) && !FormatsCoordonnees.EstMobile(patient.Telephone))
+                        {
+                            <span class="detail texte-attention" data-champ="telephone_sans_sms">@(FormatsCoordonnees.EstTelephone(patient.Telephone) ? "Ne peut pas recevoir de SMS (fixe) : appel seulement." : "Ne peut pas recevoir de SMS : mobile 05, 06 ou 07 attendu.")</span>
+                        }</div>
                     <div class="champ" style="flex: 1 1 240px"><label for="fp-mail">E-mail</label>
-                        <input id="fp-mail" data-champ="email" type="email" maxlength="120" @bind="patient.Email" /></div>
+                        <input id="fp-mail" data-champ="email" type="email" maxlength="120" @bind="patient.Email" @bind:event="oninput" />
+                        @if (!string.IsNullOrWhiteSpace(patient.Email) && !FormatsCoordonnees.EstEmail(patient.Email))
+                        {
+                            <span class="detail texte-attention">Adresse invalide (nom@domaine.dz).</span>
+                        }</div>
                 </div>
                 <div class="achats-ligne">
                     <div class="champ" style="flex: 1 1 200px"><label for="fp-org">Organisme</label>
@@ -94,9 +103,17 @@
                 }
                 <div style="display: flex; gap: 24px; flex-wrap: wrap; align-items: center">
                     <label class="case"><input type="checkbox" @bind="patient.Chronique" /> Malade chronique</label>
-                    @* Accord SMS (2026-11-16) : même source que la case de « Patients en attente » (patient.consentement_sms et sa date) *@
-                    <label class="case"><input type="checkbox" data-champ="consentement_sms" @bind="patient.ConsentementSms" /> Accepte d’être prévenu par SMS</label>
-                    <span class="detail" data-champ="consentement_sms_le">@(patient.ConsentementSmsLe is { } le ? $"{(patient.ConsentementSmsInitial ? "Accord" : "Retrait")} enregistré le {Libelles.DateLocale(le)}" : "Aucun accord enregistré")</span>
+                    @* Prévenir le patient (2026-12-15) : même source que « Patients en attente » ; chaque canal exige sa coordonnée valable (contrôle
+                       du serveur au choix) ; l'accord unique « par message » suit les cases SMS et e-mail *@
+                    <span class="detail">Prévenir par :</span>
+                    <label class="case"><input type="checkbox" data-champ="prevenir_sms" @bind="patient.PrevenirSms" /> SMS</label>
+                    <label class="case"><input type="checkbox" data-champ="prevenir_email" @bind="patient.PrevenirEmail" /> E-mail</label>
+                    <label class="case"><input type="checkbox" data-champ="prevenir_appel" @bind="patient.PrevenirAppel" /> Appel</label>
+                    @if (patient.PrevenirSms && patient.PrevenirSmsInitial && !FormatsCoordonnees.EstMobile(patient.Telephone))
+                    {
+                        <span class="pastille attention" data-champ="numero_manquant">@(string.IsNullOrWhiteSpace(patient.Telephone) ? "numéro manquant" : "pas un mobile")</span>
+                    }
+                    <span class="detail" data-champ="consentement_sms_le">@(patient.ConsentementSmsLe is { } le ? $"{(patient.ConsentementSmsInitial ? "Accord par message" : "Retrait")} enregistré le {Libelles.DateLocale(le)}" : "Aucun accord par message")</span>
                     @* Formulaire papier d'accord (2026-11-16) : imprimé, signé, réception notée avec la date (enregistrée avec la fiche) *@
                     <button type="button" class="lien-bouton" data-champ="imprimer_formulaire_sms" disabled="@enCours" @onclick="ImprimerFormulaireSmsAsync">Imprimer le formulaire d’accord</button>
                     <label class="case"><input type="checkbox" data-champ="formulaire_sms_recu" @bind="patient.FormulaireRecu" /> Formulaire signé reçu@(patient.FormulaireRecuInitial && patient.FormulaireRecuLe is { } fl ? $" le {Libelles.DateLocale(fl)}" : "")</label>
@@ -269,7 +286,12 @@
         public string? Lien { get; set; }
         public long? AssurePrincipalId { get; set; }
         public DateOnly? DateFinDroit { get; set; }
-        public bool ConsentementSms { get; set; }
+        public bool PrevenirSms { get; set; }
+        public bool PrevenirSmsInitial { get; init; }
+        public bool PrevenirEmail { get; set; }
+        public bool PrevenirEmailInitial { get; init; }
+        public bool PrevenirAppel { get; set; }
+        public bool PrevenirAppelInitial { get; init; }
         public bool ConsentementSmsInitial { get; init; }
         public DateTime? ConsentementSmsLe { get; init; }
         public bool FormulaireRecu { get; set; }
@@ -321,10 +343,13 @@
             if (f is null) { erreurSaisie = e ?? "Patient introuvable."; return; }
             if (organismes.Count == 0) organismes = (await Api.OrganismesAsync()).Item1;
             var (accordSms, eSms) = await Api.ConsentementSmsAsync(f.Id);
-            if (accordSms is null) { erreurSaisie = eSms ?? "Accord SMS du patient illisible."; return; }
+            if (accordSms is null) { erreurSaisie = eSms ?? "Choix du patient pour être prévenu illisible."; return; }
             patient = new SaisiePatient
             {
-                ConsentementSms = accordSms.Accord, ConsentementSmsInitial = accordSms.Accord, ConsentementSmsLe = accordSms.Le,
+                PrevenirSms = accordSms.Accord && accordSms.Sms, PrevenirSmsInitial = accordSms.Accord && accordSms.Sms,
+                PrevenirEmail = accordSms.Accord && accordSms.Email, PrevenirEmailInitial = accordSms.Accord && accordSms.Email,
+                PrevenirAppel = accordSms.Appel, PrevenirAppelInitial = accordSms.Appel,
+                ConsentementSmsInitial = accordSms.Accord, ConsentementSmsLe = accordSms.Le,
                 FormulaireRecu = accordSms.FormulaireRecu, FormulaireRecuInitial = accordSms.FormulaireRecu, FormulaireRecuLe = accordSms.FormulaireRecuLe,
                 Id = f.Id, Nom = f.Nom, Prenom = f.Prenom, DateNaissance = f.DateNaissance, Telephone = f.Telephone, Email = f.Email,
                 NumAssure = f.NumAssure, OrganismeId = f.OrganismeId, Chronique = f.Chronique, PlafondCredit = f.PlafondCredit, SoldeCredit = f.SoldeCredit,
@@ -360,10 +385,12 @@
                 p.OrganismeId, p.Chronique, p.PlafondCredit, 0, string.IsNullOrEmpty(p.Lien) ? null : p.Lien,
                 p.Lien == "assure" ? null : p.AssurePrincipalId, DateFinDroit: p.DateFinDroit));
             if (e is not null) { erreurSaisie = e; return; }
-            // Accord SMS : enregistré seulement s'il change (date d'accord ou de retrait, journal sans donnée personnelle)
-            if (p.ConsentementSms != p.ConsentementSmsInitial && await Api.EnregistrerConsentementSmsAsync(p.Id, p.ConsentementSms) is { } eSms)
+            // Canaux choisis : enregistrés seulement s'ils changent, contrôlés par le serveur avec les coordonnées que la fiche vient d'enregistrer
+            // (refus : la saisie reste à l'écran ; journal sans donnée personnelle)
+            if ((p.PrevenirSms, p.PrevenirEmail, p.PrevenirAppel) != (p.PrevenirSmsInitial, p.PrevenirEmailInitial, p.PrevenirAppelInitial)
+                && await Api.EnregistrerChoixPrevenirAsync(p.Id, new ChoixPrevenirRequete(p.PrevenirSms, p.PrevenirEmail, p.PrevenirAppel)) is { } eSms)
             {
-                erreurSaisie = $"Fiche enregistrée, mais pas l’accord SMS : {eSms}";
+                erreurSaisie = $"Fiche enregistrée, mais pas le choix pour être prévenu : {eSms}";
                 return;
             }
             if (p.FormulaireRecu != p.FormulaireRecuInitial && await Api.EnregistrerFormulaireSmsRecuAsync(p.Id, p.FormulaireRecu) is { } eForm)

@@ -18,6 +18,8 @@ public interface IFormulaireAccordSmsDepot
     /// <summary>Texte réglé par le titulaire ; null = texte par défaut.</summary>
     Task<string?> TexteAsync(CancellationToken ct = default);
     Task EnregistrerTexteAsync(string? texte, long utilisateurId, CancellationToken ct = default);
+    /// <summary>Adresse e-mail de la fiche du patient (formulaire « par message », 2026-12-15) ; null : aucune.</summary>
+    Task<string?> EmailAsync(long patientId, CancellationToken ct = default) => Task.FromResult<string?>(null);
 }
 
 public interface IDocumentsAccordSms
@@ -25,16 +27,22 @@ public interface IDocumentsAccordSms
     byte[] FormulaireAccordSms(ContenuFormulaireAccordSms contenu);
 }
 
-public sealed record ContenuFormulaireAccordSms(Administration.IdentitePharmacie? Pharmacie, string Patient, string? Telephone, string Texte, DateOnly Date);
+/// <summary>Email : adresse de la fiche (le formulaire nomme les deux canaux du message : SMS et e-mail, 2026-12-15).</summary>
+public sealed record ContenuFormulaireAccordSms(Administration.IdentitePharmacie? Pharmacie, string Patient, string? Telephone, string Texte, DateOnly Date,
+    string? Email = null);
 
 public static class RegleFormulaireAccordSms
 {
     public const int LongueurMax = Pharma.Domain.Reglages.RegleFormulaireSms.LongueurMax;
 
-    /// <summary>Texte par défaut. [À VÉRIFIER : texte à faire valider par le titulaire / ANPDP]</summary>
+    /// <summary>
+    /// Texte par défaut : un seul accord « être prévenu par message », qui nomme les deux canaux (SMS et e-mail, décision du 2026-12-15).
+    /// [À VÉRIFIER : texte à valider par le titulaire / ANPDP]
+    /// </summary>
     public const string TexteParDefaut =
-        "J’accepte que la pharmacie m’envoie un SMS au numéro ci-dessus uniquement pour m’avertir que ma commande est disponible.\n" +
-        "Ce SMS ne contient ni publicité ni information sur ma santé ou mes médicaments. Aucun message n’est envoyé par WhatsApp " +
+        "J’accepte que la pharmacie me prévienne par message (SMS au numéro ci-dessus et/ou e-mail à l’adresse ci-dessus, selon mon choix) " +
+        "uniquement pour m’avertir que ma commande est disponible.\n" +
+        "Ce message ne contient ni publicité ni information sur ma santé ou mes médicaments. Aucun message n’est envoyé par WhatsApp " +
         "ou une autre messagerie.\n" +
         "Je peux retirer cet accord à tout moment, sur simple demande au comptoir de la pharmacie.\n" +
         "Mes données sont traitées conformément à la loi n° 18-07 du 10 juin 2018 relative à la protection des personnes physiques " +
@@ -52,7 +60,7 @@ public sealed class FormulaireAccordSmsPatient(IFormulaireAccordSmsDepot depot, 
         var (nom, telephone) = await depot.PatientAsync(patientId, ct) ?? throw new RegleMetierException("Patient introuvable.");
         var texte = RegleFormulaireAccordSms.Texte(await depot.TexteAsync(ct));
         var pdf = documents.FormulaireAccordSms(new ContenuFormulaireAccordSms(await pharmacie.LireAsync(ct), nom, telephone, texte,
-            horloge.Aujourdhui));
+            horloge.Aujourdhui, await depot.EmailAsync(patientId, ct)));
         // Journal : identifiant du patient seulement (ni nom ni téléphone)
         await journal.EcrireAsync(utilisateurId, "formulaire_sms_imprime", "patient", patientId, new Dictionary<string, object?>(), Permissions.CaisseVendre, ct);
         return (pdf, $"accord_sms_{patientId}.pdf");

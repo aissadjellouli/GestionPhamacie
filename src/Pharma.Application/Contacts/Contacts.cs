@@ -128,16 +128,18 @@ public static partial class RegleContact
         return t;
     }
 
-    /// <summary>E-mail : une adresse de la forme nom@domaine.ext, sans espace. Vide : aucune.</summary>
+    /// <summary>
+    /// E-mail : une adresse de la forme nom@domaine.ext, sans espace (contrôle commun ControleCoordonnees, 2026-12-15). Vide : aucune.
+    /// </summary>
     public static string? Email(string? saisi)
     {
         if (string.IsNullOrWhiteSpace(saisi)) return null;
         var e = saisi.Trim();
-        if (e.Length > LongueurMax || !EmailValide().IsMatch(e)) throw new RegleMetierException($"Adresse e-mail invalide : « {e} ».", "email");
+        if (e.Length > LongueurMax || !Pharma.Domain.Notifications.ControleCoordonnees.PeutRecevoirEmail(e))
+            throw new RegleMetierException($"Adresse e-mail invalide : « {e} ».", "email");
         return e;
     }
 
     [GeneratedRegex(@"\s+")] private static partial Regex Espaces();
     [GeneratedRegex(@"^\+?[0-9 ().\-]+$")] private static partial Regex TelephoneValide();
-    [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$")] private static partial Regex EmailValide();
 }

@@ -150,7 +150,7 @@ public sealed class NotificationsSql(NpgsqlDataSource db, TypeNotification? seul
 
     private const string SelectMessage = """
         SELECT m.id, m.canal, d.nom, m.adresse, m.type, m.objet, m.corps, m.corps_html, m.statut, m.tentatives,
-               m.prochaine_tentative, m.derniere_erreur, m.cree_le, m.envoye_le, m.signale_le IS NOT NULL
+               m.prochaine_tentative, m.derniere_erreur, m.cree_le, m.envoye_le, m.signale_le IS NOT NULL, m.destinataire_id
         FROM message_sortant m JOIN destinataire_notification d ON d.id = m.destinataire_id
         """;
 
@@ -212,8 +212,8 @@ public sealed class NotificationsSql(NpgsqlDataSource db, TypeNotification? seul
     {
         await using var r = await cmd.ExecuteReaderAsync(ct);
         var liste = new List<MessageEnFile>();
-        // SelectMessage : colonne 14 = envoi en échec déjà signalé au titulaire
-        while (await r.ReadAsync(ct)) liste.Add(LireMessage(r) with { Signale = r.GetBoolean(14) });
+        // SelectMessage : colonne 14 = envoi en échec déjà signalé au titulaire ; 15 = destinataire (relais e-mail d'un SMS, 2026-12-15)
+        while (await r.ReadAsync(ct)) liste.Add(LireMessage(r) with { Signale = r.GetBoolean(14), DestinataireId = r.GetInt64(15) });
         return liste;
     }
 
