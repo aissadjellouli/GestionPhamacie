@@ -680,6 +680,18 @@ les cartes de rôle (`.carte-role`). 44 px, coins 8 px, 8 px entre deux. Plus au
 Restent à leur règle : cases à cocher, boutons radio et interrupteurs (contrôles natifs, pas des boutons) ; puces de `.choix-regle`
 (36 px, choix dans une ligne de réglage) ; boutons principaux, rouges et désactivés.
 
+**Relief + ombre de la sélection** (décisions du titulaire du 2026-12-15 : « le bouton sélectionné avance légèrement, les autres
+reculent », option « Relief + ombre », partout ; puis « les boutons qui reculent et qui avancent doivent rester alignés ») : aucun
+déplacement, l'effet passe par le relief seul (règle commune en fin de `app.css`, jetons et `color-mix` seulement).
+- **Sélectionné** (mêmes sélecteurs que la sélection bronze) : bords bronze gardés, ombre portée `--ombre-choisi` en plus, vers le
+  bas seulement (`0 6px 8px -4px`, noir bleuté à 45 % en clair, noir à 75 % en sombre) ; fond inchangé.
+- **Les autres entrées du même groupe** : relief aplati (`--filet-plat` : bord gauche 2 px et bas 1 px en ombres intérieures, au lieu
+  de 4 et 3 px), sans ombre, texte `--accent-texte` à 85 % (`color-mix` vers transparent) : contraste mesuré 4,58 en clair et 6,12 en
+  sombre (≥ 4,5). Au survol, au focus et au clic : relief normal.
+- **Menu du haut** (fond vert) : texte blanc et contour bronze seul gardés ; seule l'ombre s'ajoute ; ses voisins ne changent pas.
+- Seul `box-shadow` change (ni `transform`, ni `margin`, ni `border-width`) : haut, bas et gauche identiques au pixel entre le
+  sélectionné et ses voisins (mesuré : 0 px d'écart). Transition de 120 ms, aucune avec `prefers-reduced-motion: reduce`.
+
 **Bronze de la sélection plus clair, thème clair seulement** (décision du titulaire du 2026-12-15) : jetons propres à la sélection,
 déclarés en tête d'`app.css` ; la règle commune de fin de fichier n'emploie que ces jetons. Le rendu de monnaie à la caisse (`--bronze`
 `#8A5A24`, `--rendu-*`) ne change pas ; le thème sombre garde ses valeurs (`#E3A869` pour les trois jetons).
@@ -717,11 +729,13 @@ communes dans les deux `app.css`, aucun écran modifié) :
   (Rapports) et au central (gardes, date et date et heure), captures clair et sombre, 0 px de défilement.
 
 **Accessibilité du poste** (revue de design n° 8, 2026-11-29 ; règles communes en fin de `app.css`, aucun style en ligne) :
-- **Focus visible** : contour ambre (`--ambre`) de 3 px, décalé de 2 px, sur tout élément cliquable (boutons, liens, onglets, champs,
-  cases), clair et sombre. Exceptions : l'en-tête vert garde un contour blanc (l'ambre y est trop peu contrasté) et le champ de la
+- **Focus visible** : contour `--focus` de 3 px, décalé de 2 px, sur tout élément cliquable (boutons, liens, onglets, champs,
+  cases), clair et sombre. **`--focus`** (décision du titulaire du 2026-12-15) : ambre plus foncé en clair, `#B86408` (contraste 3,93 sur
+  `--surface`, 3,57 sur `--fond` ; l'ambre `#E08A1E` donnait 2,45, sous le seuil de 3) ; en sombre `#F0A040` (même valeur que `--ambre`).
+  `--ambre` reste celui des filets et repères. Exceptions : l'en-tête vert garde un contour blanc (l'ambre y est trop peu contrasté) et le champ de la
   palette de recherche (cadre déjà marqué).
   **Champs de saisie** (décision du titulaire du 2026-12-15 : « le contour des inputs lors du clic, rends-le un peu fin ») : même ambre,
-  **2 px décalé de 1 px** (champs texte, nombre, date, recherche, téléphone, e-mail, listes déroulantes, zones de texte) ; boutons,
+  **1,5 px décalé de 1 px** (affiné encore le 2026-12-15 sur demande du titulaire ; 2 px auparavant) (champs texte, nombre, date, recherche, téléphone, e-mail, listes déroulantes, zones de texte) ; boutons,
   liens, onglets, cases et radios gardent 3 px (navigation au clavier). Contour (`outline`), pas bordure : aucune hauteur ne change.
   Contraste de `--ambre` mesuré : clair `#E08A1E` 2,45 sur `--surface`, 2,22 sur `--fond`, 2,26 sur `--surface-2` (sous le seuil de 3
   pour un contour, déjà le cas à 3 px) ; sombre `#F0A040` 7,54 / 8,27 / 6,86.
@@ -1363,3 +1377,118 @@ l'hébergeur du serveur d'e-mail, classe `.avertissement` de la charte, visible 
 0 px en largeur partout**. Aucun style en ligne ajouté (seules les hauteurs posées par le script des tableaux). Constaté, non lié à ce
 lot : à 1 366 × 768, dans « Envoi des codes », le bouton « Enregistrer » chevauche « Envoyer un code » (aussi sans l'avertissement).
 Outil `demo-tracodex/outils/mesure-carnet-central.mjs`.
+
+## Mêmes règles pour le central et Qarib (2026-12-15)
+**Bouton « réduire / ouvrir le menu vertical » : poignée ronde** (choix B du titulaire du 2026-12-15, sur maquette de 4 propositions) : bouton rond de 32 px (zone de clic de 44 px) à cheval sur le bord droit du menu, centré sur la première entrée, chevron ‹ (réduire) ou › (rouvrir), fond `--surface`, bord `--bordure-champ`, chevron `--accent-texte`, ombre `--ombre-poignee` ; survol et focus : fond `--accent`, chevron blanc ; appui : `--ombre-appui`. Placé par ancrage CSS sur le menu (non coupé par le défilement du menu), fixé en bas sur le bord si l'ancrage manque. Remplace le bloc vert « « » / « » » de 34 px en bas du menu. Tous les menus verticaux du poste (domaines, Réglages, caisse). Le central n'a pas de menu réductible. Mesuré sur m108 (Réglages, Stock, Caisse ; 1366 et 1536 ; clair et sombre ; ouvert et réduit) : centre de la poignée sur le bord à 0 px, 32 × 32, cliquable, aucun défilement (test `PictosMenusTests`).
+
+**Nom du compte dans l'en-tête du central** (go du titulaire du 2026-12-15) : voile blanc 6 % au repos (contraste 4,87 ; 12 % donnait 4,33), voile sombre 14 % au survol et menu ouvert (6,86 ; le voile blanc 22 % donnait 3,57). **Effet d'appui** : texte vert foncé pendant l'appui (validé le 2026-12-15 : le bronze passerait sous 4,5 sur le fond assombri), le bronze arrive au relâchement.
+
+**Pages d'accès du central** (connexion, code, mot de passe ; défaut signalé par le titulaire le 2026-12-15) : carte étroite de 420 px, `.page.connexion { max-width: 420px; }` placée après la largeur générale `.page { max-width: 1600px; }` qui l'emportait et étalait les champs sur toute la page. Mesuré : page 420 px, champ 330 px, aucun défilement, aux deux tailles, clair et sombre (test `CentralPagesAccesEtroitesTests`).
+
+
+Go du titulaire du 2026-12-15 : le style du poste de l'officine est la référence, reporté sur les écrans du central
+(`src/Pharma.Cloud.Web/wwwroot/css/app.css`) et sur Tracodex Qarib (`src/Pharma.Vitrine/wwwroot/css/qarib.css`). Règles posées en
+blocs de fin de feuille (« Style du poste repris… »), jetons et `color-mix` seulement, aucune couleur écrite en dur ; l'`app.css` du
+poste n'est pas modifiée.
+
+**Jetons communs** (mêmes noms, mêmes valeurs dans les trois feuilles, clair et sombre ; test `JetonsCommunsTroisFeuillesTests`) :
+couleurs de base (`--fond`, `--surface`, `--surface-2`, `--texte*`, `--bordure*`, `--accent*`, `--urgent*`, `--attention*`, `--info*`,
+`--avert-*`), `--ambre`, `--focus` (contour de focus, décision du titulaire du 2026-12-15 : `#B86408` en clair, contraste 3,93 sur
+`--surface` contre 2,45 pour l'ambre ; `#F0A040` en sombre ; `--ambre` reste pour les filets et repères), `--sur-accent`, `--bronze-selection` / `-bord` / `-entete` (`#9C6327`, `#B5762F`, `#E3A869` en clair ;
+`#E3A869` en sombre), `--menu-entree` (`--surface` en clair, `--surface-2` en sombre), `--menu-entree-bord`. Filets composés repris
+du poste : `--filet-repos`, `--filet-choisi`, `--filet-entete`, et `--contour-entete-choisi` (contour seul en bronze clair sur le vert).
+Coins de 8 px : écrits en clair sur `.btn`, `.puce` et les onglets (pas de jeton de rayon : il aurait fallu toucher l'`app.css` du poste).
+
+**Écrans du central — tout est repris** :
+- Menu du haut : domaines en majuscules grasses (700), 44 px, coins de 8 px, 8 px entre deux, relief en blanc translucide ; domaine
+  ouvert : contour seul en `--bronze-selection-entete`, texte blanc, fond inchangé. Bouton du compte : 44 px, coins de 8 px (plus de
+  pilule). En-tête gardé à 73 px (marges de 13 px : le menu latéral fixé à `top: 73px` en dépend).
+- Menu latéral d'un domaine (`.nav-laterale`, `.nav-domaine`) : touches de 44 px en relief vert, une ligne par entrée (libellé trop
+  long raccourci par « … », nom complet en infobulle `title`), 5 px entre deux (4 px sous 800 px de haut) ; entrée affichée : texte et
+  bords en bronze, fond du repos. « Retirer l'officine » garde son rouge (44 px, coins de 8 px).
+- Onglets (`a.puce`, dans `.onglets` ou une barre d'actions) : majuscules grasses 13 px ; puces de filtre en casse normale. Puces et
+  rubriques en boutons (`.choix-action-compte`, l'ancien vert plein `.btn-principal` de la rubrique affichée est neutralisé) : relief
+  vert, survol `--accent-clair`, sélection en bronze. Bouton bascule ou de la page courante hors groupe : sélection en bronze.
+- Hauteur commune de 44 px, champs compris : Tracodex Qarib › Délais et seuils passe de 36 à 44 px (rangée « Code reçu / Envoyer un
+  code » homogène) ; sous 800 px de haut, panneau et rangées resserrés pour tenir sans défilement.
+- Focus : `--focus` 3 px partout (règle existante, auparavant ambre), 1,5 px décalé de 1 px sur les champs ; blanc sur l'en-tête vert (hors menu déroulant).
+- Gardés : pastilles d'information rondes (`.compteur`, `.pastille`), boutons de ligne de tableau (32 px), pagination (36 px), boutons
+  « Tout cocher / Rien » d'une liste de cases (32 px), étapes « Localisation › Charte › Réseaux » (indicateur, pas un bouton).
+
+**Tracodex Qarib — repris** : coins de 8 px sur boutons, onglets, puces et champs (plus de pilules) ; relief vert au repos et
+sélection en bronze sur les onglets principaux, les puces de période des gardes et les boutons secondaires (le bouton principal reste
+plein, vert de l'accent) ; choix de la langue sur l'en-tête vert (demande d'adhésion) au style du menu du haut (relief blanc
+translucide, langue choisie : contour seul en bronze clair) ; 44 px ; focus `--focus` 3 px, 1,5 px décalé de 1 px sur les champs, blanc
+sur l'en-tête. Cache de l'application en `qarib-v14` (les téléphones reçoivent la nouvelle feuille).
+**Qarib — ce qui diffère (mise en page mobile)** : pas de menu vertical du poste ; onglets en bande sous l'en-tête, largeur selon le
+libellé, 4 px entre deux, 12 px sur mobile (13 px dès 420 px), casse normale (place sur 390 px, arabe sans majuscules), libellé
+possible sur deux lignes dans les 44 px (« Mon compte ») ; bouton dont le libellé passe à la ligne : 44 px au moins (non bloqué) ;
+pastilles d'information rondes (statut, « provisoire », avis non lus, rang) ; lignes de la liste des communes à 48 px (liste, pas
+des boutons) ; la page défile en hauteur (application mobile), jamais en largeur. Boutons des cartes (Appeler, Itinéraire,
+Détails) : libellé jamais coupé dans un mot, marges de 6 px (« Itinérair/e » sur deux lignes, 66 px, avant ce lot).
+
+**Mesures (2026-12-15, applications lancées)** — outils `demo-tracodex/outils/mesure-style-central-qarib-1215.mjs` et
+`capture-qarib-commune-1215.mjs`, captures avant et après dans `C:\MesAtlassian\demo-tracodex\outils\captures-style-central-qarib-1215\` :
+- Central d'essai (5198, copie `pharmacie_cloud_m105_essai`), éditeur (13 écrans) et titulaire (9 écrans dont une officine, entraide,
+  votes, gardes), connexion, 1 536 × 890 et 1 366 × 768, clair et sombre : **0 px de défilement de page et 0 px en largeur partout** ;
+  **toutes les commandes à 44 px** (hors tableaux et pagination) ; **0 rangée aux hauteurs mélangées** ; coins à 8 px seulement.
+  Avant : entrées du menu latéral de 61,5 à 64 px (libellés sur deux lignes), pilules (999 px), champs de Délais et seuils à 36 px
+  mêlés à un bouton de 44 px, sélections en vert plein ou fond vert d'eau avec trait ambre.
+- Qarib d'essai (5290, mode simulé, données fictives `vitrine-p1`), 390 × 844 (mobile) et 1 366 × 768, clair et sombre, accueil,
+  liste et gardes d'une commune, réglages, à propos, mon compte, demande d'adhésion : **0 px en largeur partout** ; **toutes les
+  commandes à 44 px** (avant : onglets 48 à 50 px, langues 36 px, boutons des cartes 66 px sur mobile). La bande d'onglets passe de 49
+  à 57 px de haut : +6 à +8 px de défilement vertical sur les pages déjà plus hautes que l'écran (défilement vertical admis dans Qarib).
+- [VALIDÉ par le titulaire le 2026-12-15 : gardé ainsi] Menu latéral « Officines » de l'éditeur (15 entrées) à 1 366 × 768 : il ne tient pas en hauteur (15 × 44 px) et défile
+  dans sa propre colonne, comme avant ce lot (la page ne défile pas). Recommandation : le garder ainsi, ou regrouper le matériel (7
+  entrées) dans un domaine à part.
+- [VALIDÉ par le titulaire le 2026-12-15 : majuscules] Domaines du menu du haut du central en majuscules (règle du poste), alors que la refonte du 2026-12-02 les avait mis en
+  casse normale. Recommandation : majuscules, comme le poste (mesuré sans débordement à 1 366 px).
+
+**Règle permanente (titulaire, 2026-12-15 : « homogénéise le style partout dans les 3 logiciels »)** : toute nouvelle règle de style
+validée sur le poste est reportée, dans la même modification, au central (`Cloud.Web/wwwroot/css/app.css`) et dans Qarib (`qarib.css`),
+avec les mêmes jetons (noms et valeurs, clair et sombre). Le test `JetonsCommunsTroisFeuillesTests` vérifie les jetons communs et les
+règles clés (titres, 44 px, 8 px, boutons, cases, relief de la sélection) dans les trois feuilles. Qarib garde seulement sa mise en page
+mobile (une colonne, onglets en bande, page qui défile en hauteur).
+
+**Homogénéisation du 2026-12-15 — écarts relevés avant correction** (feuilles comparées règle par règle, puis rendu mesuré) :
+- Central : texte de détail à 13,5 px (poste 13 px) ; bouton inactif à l'opacité 0,5 (poste : fond `--surface-2`, texte `--texte-2`,
+  bord en pointillé) ; cases à cocher, boutons radio et interrupteurs natifs (poste : case dessinée de 18 px dans une zone de clic de
+  32 px, interrupteur glissant) ; `.case` à coins de 6 px ; lien et rubrique inactifs d'une autre couleur ; champs d'une rangée alignés en
+  haut (poste : en bas) ; bouton bascule sans relief au repos ; pas d'effet « relief + ombre » de la sélection ; jeton `--ombre-choisi`
+  absent. Identiques au poste dès avant : titres (`h1` 26 px, `.sous-titre` 14 px, `h2` de panneau 17 px, `h3` 15 px), boutons principal
+  et danger, champs et listes de 44 px, tableaux (en-têtes, lignes, pagination), panneaux, tuiles, voile des fenêtres, messages, pastilles.
+- Qarib : `h1` à 22 px sur mobile ; boutons secondaires en `--accent-texte`, 16 px, relief vert (poste : `--texte-3` sur `--surface`,
+  14 px, sans relief hors des groupes de choix) ; principal en 600 avec survol vert foncé (poste : 500, halo) ; pas de bouton danger ;
+  inactif à l'opacité 0,5 ; champs à 6 px 12 px et 16 px (poste : 15 px, marges de 14 px, 10 px pour une liste) ; étiquette à 4 px du
+  champ (6 px) ; messages à coins de 12 px, erreur sur le fond d'urgence (poste : 8 px, `--alerte-fond` et `--alerte-bord`) ; pastilles de
+  statut à 13 px (12 px) ; panneaux à 16 px de marge et 12 px d'écart (20 et 14) ; cases à cocher natives de 22 px ; contour de focus
+  effacé par le survol d'un bouton (pas de `!important`) ; jetons `--urgent-vif`, `--texte-inactif`, `--alerte-fond`, `--alerte-bord`,
+  `--ombre-choisi` absents.
+
+**Corrigé** (blocs « Homogénéisation avec le poste » et « Relief + ombre de la sélection » en fin de feuille) : tous les écarts ci-dessus,
+rendu du poste. Effet « relief + ombre » repris à l'identique (titulaire, 2026-12-15, puis « les boutons doivent rester alignés ») :
+sélection = bords bronze et ombre `--ombre-choisi`, les autres du groupe reculent (`--filet-plat`, texte à 85 %), aucun `transform`,
+seul `box-shadow` change (120 ms, rien sous mouvement réduit). Focus des champs : 1,5 px décalé de 1 px (titulaire, 2026-12-15).
+**Gardé dans Qarib (mise en page mobile)** : panneaux à 16 px de marge sous 720 px de large ; boutons à 44 px au moins (libellé sur deux
+lignes possible) ; pagination à 44 px (poste : 36 px, souris) ; tableau des horaires sans en-tête de colonnes (jours en en-tête de ligne).
+**Gardé au central** : largeur de page (1 600 px) et menu latéral de 240 px (poste : 1 280 et 272 px), mise en page des écrans à tableaux.
+
+**Effet d'appui sur tous les boutons (titulaire, 2026-12-15 : « le click sur le bouton doit donner impression qu'on appuie : ça le fait
+reculer puis avancer en bronze, à faire sur tous les boutons »)** — poste, central et Qarib, même bloc « Effet d'appui sur tous les
+boutons » en fin de feuille. Les boutons restent alignés : aucun déplacement ni changement de taille, de marge ou de bordure.
+- Pendant l'appui (`:active`, souris, toucher, Entrée, Espace) : enfoncé. Relief aplati, ombre intérieure en haut à gauche (jeton
+  `--ombre-appui` : `inset 2px 2px 5px rgba(16, 24, 40, 0.35)` en clair, `inset 2px 2px 6px rgba(0, 0, 0, 0.8)` en sombre), fond assombri
+  de 8 % (`color-mix` sur `--menu-entree`), aucune ombre portée, texte `--accent-texte` (contraste mesuré 5,27 en clair, 8,23 en sombre ;
+  le bronze sur un fond assombri passerait sous 4,5). Bouton principal et danger : fond plein assombri (`--accent`, `--urgent-vif`),
+  texte blanc (7,33). Menu du haut et en-tête : voile noir de 16 %, texte blanc (7,09).
+- Au relâchement : l'avance en bronze (bords `--bronze-selection-bord`, `--bronze-selection-entete` sur l'en-tête, ombre `--ombre-choisi`)
+  est rejouée en 250 ms, puis le bouton revient à son état ; un bouton de sélection reste ensuite en bronze. La classe `appui-relache` est
+  posée par le script du logiciel (`poste.js`, `ecrans.js`, `theme-init.js` de Qarib ; aucun script en ligne) au `pointerup` et à Entrée
+  ou Espace, retirée à la fin de l'animation.
+- Mouvement réduit : l'état enfoncé reste, sans animation. Boutons inactifs : rien.
+- Couverture : boutons principal, secondaire, danger, menu du haut, onglets, puces, entrées des menus verticaux, tuiles cliquables,
+  boutons d'icône (✕, qui sont des `.btn` ou des `.lien-bouton`), liens présentés en bouton.
+- Vérifié en vrai le 2026-12-15 (poste m108, central 5198, Qarib 5290), en clair et en sombre : alignement à 0 px pendant l'appui, pendant
+  l'animation et après (`getBoundingClientRect` de toute la rangée) ; aucun `transform` ; ombre non coupée ; captures dans
+  `C:\MesAtlassian\demo-tracodex\outils\captures-appui-1215\`. Test : `JetonsCommunsTroisFeuillesTests` (jeton commun, règle et script
+  dans les trois logiciels).

@@ -29,7 +29,14 @@
   --accent-clair: #E3F3F0;
   --accent-trait: #99D3CB;
   --ambre: #E08A1E;          /* accent chaud : repères de navigation et soulignés, jamais pour une alerte */
+  --focus: #B86408;          /* contour de focus (2026-12-15, décision du titulaire, comme le poste) : contraste 3,93 sur --surface, 3,57 sur --fond */
+  --ombre-choisi: 0 6px 8px -4px rgba(16, 24, 40, 0.45); --ombre-appui: inset 2px 2px 5px rgba(16, 24, 40, 0.35);   /* relief + ombre de la sélection (2026-12-15, comme le poste) */
+  --ombre-interrupteur: 0 1px 2px rgba(16, 24, 40, 0.25);   /* bouton glissant de l'interrupteur (valeur du poste) */
   --bronze: #8A5A24; --bronze-fond: #F5EADB; --bronze-trait: #C99A64;   /* rendu de monnaie à la caisse (2026-11-18) */
+  /* Jetons communs au poste, au central et à Qarib (go du titulaire du 2026-12-15 : le style du poste est la référence) : mêmes noms et
+     mêmes valeurs dans les trois feuilles, clair et sombre (test JetonsCommunsTroisFeuillesTests). Sélection en bronze clair. */
+  --bronze-selection: #9C6327; --bronze-selection-bord: #B5762F; --bronze-selection-entete: #E3A869;
+  --sur-accent: #FFFFFF;   /* texte et filets posés sur la couleur d'accent (en-tête, boutons pleins) */
   --urgent: #912018;    --urgent-fond: #FEE4E2;   --urgent-vif: #B42318;
   --attention: #7A2E0E; --attention-fond: #FEF0C7;
   --info: #344054;      --info-fond: #EAECF0;
@@ -38,6 +45,7 @@
   --accent-texte: #0C655E;   /* vert du texte, un peu plus foncé que le logo (contraste ≥ 5 sur le menu « grès ») (liens, titres actifs) ; le fond des boutons reste --accent */
   --texte-inactif: #98A2B3;
   --menu-fond: #E3DBCE; --menu-actif: #CDE4E0; --menu-filet: #D2C7B6;   /* colonne du menu vertical, teinte « grès » (2026-11-18 : le blanc cassé fatiguait l'œil) */
+  --menu-entree: var(--surface); --menu-entree-bord: var(--bordure-champ);   /* relief des entrées de menu, des onglets et des puces (comme au poste) */
   --bandeau-fond: #EEF4FF; --bandeau-bord: #C7D7FE; --bandeau-texte: #3538CD;
   --graphique: #0D9488;
   color-scheme: light;
@@ -159,7 +167,7 @@ h3 { margin: 0; font-size: 15px; font-weight: 600; }
 
 /* ---- Filtres (puces) ---------------------------------------------------- */
 .filtres { display: flex; flex-wrap: wrap; gap: 8px; }
-.puce { height: 44px; padding: 0 16px; border-radius: 999px; font-size: 14px; cursor: pointer; background: var(--surface); color: var(--texte-3); border: 1px solid var(--bordure-champ); }
+.puce { height: 44px; padding: 0 16px; border-radius: 8px; font-size: 14px; cursor: pointer; background: var(--surface); color: var(--texte-3); border: 1px solid var(--bordure-champ); }
 .puce[aria-pressed="true"] { background: var(--accent); color: #FFFFFF; border-color: var(--accent); font-weight: 500; }
 
 /* ---- Cartes, pastilles -------------------------------------------------- */
@@ -482,8 +490,8 @@ textarea.zone-texte { width: 100%; box-sizing: border-box; line-height: 22px; mi
     --accent-clair: #123A36;
     --accent-trait: #1F5F59;
     --accent-texte: #2DD4BF;
-    --ambre: #F0A040;
-    --bronze: #E3A869; --bronze-fond: #2E2317; --bronze-trait: #7A5530;
+    --ambre: #F0A040; --focus: #F0A040; --ombre-choisi: 0 6px 8px -4px rgba(0, 0, 0, 0.75); --ombre-appui: inset 2px 2px 6px rgba(0, 0, 0, 0.8);
+    --bronze: #E3A869; --bronze-fond: #2E2317; --bronze-trait: #7A5530; --bronze-selection: #E3A869; --bronze-selection-bord: #E3A869; --bronze-selection-entete: #E3A869;
     --urgent: #F97066;    --urgent-fond: #3A1A17;   --urgent-vif: #D92D20;
     --attention: #FEC84B; --attention-fond: #3A2A10;
     --info: #D0D5DD;      --info-fond: #21363E;
@@ -491,6 +499,7 @@ textarea.zone-texte { width: 100%; box-sizing: border-box; line-height: 22px; mi
     --avert-fond: #2E2612;  --avert-bord: #6B5418;
     --texte-inactif: #7C9097;
     --menu-fond: var(--surface); --menu-actif: var(--accent-clair); --menu-filet: var(--bordure);   /* thème sombre inchangé */
+    --menu-entree: var(--surface-2); --menu-entree-bord: var(--bordure-champ);
     --bandeau-fond: #1B2140; --bandeau-bord: #3B4A8C; --bandeau-texte: #A4BCFD;
     --graphique: #14B8A6;
     color-scheme: dark;
@@ -512,8 +521,8 @@ textarea.zone-texte { width: 100%; box-sizing: border-box; line-height: 22px; mi
   --accent-clair: #123A36;
   --accent-trait: #1F5F59;
   --accent-texte: #2DD4BF;
-  --ambre: #F0A040;
-  --bronze: #E3A869; --bronze-fond: #2E2317; --bronze-trait: #7A5530;
+  --ambre: #F0A040; --focus: #F0A040; --ombre-choisi: 0 6px 8px -4px rgba(0, 0, 0, 0.75); --ombre-appui: inset 2px 2px 6px rgba(0, 0, 0, 0.8);
+  --bronze: #E3A869; --bronze-fond: #2E2317; --bronze-trait: #7A5530; --bronze-selection: #E3A869; --bronze-selection-bord: #E3A869; --bronze-selection-entete: #E3A869;
   --urgent: #F97066;    --urgent-fond: #3A1A17;   --urgent-vif: #D92D20;
   --attention: #FEC84B; --attention-fond: #3A2A10;
   --info: #D0D5DD;      --info-fond: #21363E;
@@ -521,6 +530,7 @@ textarea.zone-texte { width: 100%; box-sizing: border-box; line-height: 22px; mi
   --avert-fond: #2E2612;  --avert-bord: #6B5418;
   --texte-inactif: #7C9097;
   --menu-fond: var(--surface); --menu-actif: var(--accent-clair); --menu-filet: var(--bordure);   /* thème sombre inchangé */
+  --menu-entree: var(--surface-2); --menu-entree-bord: var(--bordure-champ);
   --bandeau-fond: #1B2140; --bandeau-bord: #3B4A8C; --bandeau-texte: #A4BCFD;
   --graphique: #14B8A6;
   color-scheme: dark;
@@ -529,7 +539,7 @@ textarea.zone-texte { width: 100%; box-sizing: border-box; line-height: 22px; mi
 
 /* ---- Caisse : ventes en attente ---- */
 
-.vente-attente { display: inline-flex; align-items: center; gap: 6px; padding: 4px 4px 4px 12px; border: 1px solid var(--bordure-champ); border-radius: 999px; background: var(--surface-2); }
+.vente-attente { display: inline-flex; align-items: center; gap: 6px; padding: 4px 4px 4px 12px; border: 1px solid var(--bordure-champ); border-radius: 8px; background: var(--surface-2); }
 .vente-attente .lien-bouton { font-size: 14px; }
 .lien-bouton.danger { color: var(--urgent-vif); }
 
@@ -809,7 +819,7 @@ fieldset.panneau:disabled { opacity: 0.85; }
 .charte-parties span { color: var(--texte-2); font-size: 14px; }
 .charte-parties .btn-principal { margin-left: auto; }
 /* 8. Accessibilité : contour de focus ambre de 3 px sur tout élément cliquable (remplace les contours verts, blancs ou absents) */
-:is(a, button, input, select, textarea, summary, label.case, .btn, .lien, .lien-bouton, .tuile-lien):focus-visible { outline: 3px solid var(--ambre) !important; outline-offset: 2px !important; }
+:is(a, button, input, select, textarea, summary, label.case, .btn, .lien, .lien-bouton, .tuile-lien):focus-visible { outline: 3px solid var(--focus) !important; outline-offset: 2px !important; }
 /* 8. Zone de clic d'au moins 32 px autour des cases à cocher (toute la ligne, case comprise, est cliquable) */
 .case { min-height: 32px; min-width: 32px; padding: 4px 8px; border-radius: 6px; cursor: pointer; box-sizing: border-box; }
 .case:hover:not(.inactif) { background: var(--surface-2); }
@@ -882,9 +892,13 @@ fieldset.panneau:disabled { opacity: 0.85; }
 .menu-compte { position: relative; display: block; flex: 0 1 auto; min-width: 110px; margin-left: auto; }   /* bloc : pas d'écart de ligne de .utilisateur sous le bouton */
 .menu-compte > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; box-sizing: border-box; max-width: min(250px, 100%);
   min-height: 44px; padding: 7px 14px;
-  border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.4); background: rgba(255, 255, 255, 0.12); color: #FFFFFF; font-size: 14px; font-weight: 600; }
+  border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.4); background: rgba(255, 255, 255, 0.12); color: #FFFFFF; font-size: 14px; font-weight: 600; }
 .menu-compte > summary::-webkit-details-marker { display: none; }
 .menu-compte > summary:hover, .menu-compte[open] > summary { background: rgba(255, 255, 255, 0.22); }
+/* Contraste du nom du compte (2026-12-15, go du titulaire) : blanc sur voile blanc 12 % = 4,33 (sous 4,5) ; voile 6 % au repos = 4,87,
+   voile sombre au survol et menu ouvert = 6,86 (l'ancien voile blanc 22 % tombait à 3,57) ; bord et taille inchangés */
+.entete .menu-compte > summary { background: rgba(255, 255, 255, 0.06); }
+.entete .menu-compte > summary:hover, .entete .menu-compte[open] > summary { background: rgba(0, 0, 0, 0.14); }
 .menu-compte .nom-compte { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .menu-compte .menu-panneau { min-width: 240px; gap: 8px; padding: 10px 12px; align-items: stretch; }
 .entete .menu-compte .menu-panneau .lien-bouton { color: var(--accent-texte); }
@@ -1136,6 +1150,9 @@ textarea.texte-charte { width: 100%; box-sizing: border-box; line-height: 22px; 
 .fil-ariane { max-width: 1600px; }
 .fil-ariane:has(+ .cadre-domaine) { max-width: 1920px; margin: 0; padding: 10px 24px 0 260px; }
 .page { max-width: 1600px; }
+/* Pages d'accès (connexion, code, mot de passe) : carte étroite de 420 px ; la largeur de 1 600 px ci-dessus l'emportait et étalait
+   les champs sur toute la page (constaté par le titulaire le 2026-12-15) */
+.page.connexion { max-width: 420px; }
 .detail, .tableau .detail { font-size: 13.5px; }
 /* Officines (2026-12-08) : l'état, les dates et les en-têtes longs passent à la ligne entre les mots : onze colonnes sans défilement en largeur */
 .page-officines .tableau.tableau-central td:is(:nth-child(2), :nth-child(3), :nth-child(4), :nth-child(9)) { white-space: normal; }
@@ -1291,3 +1308,170 @@ textarea.texte-charte { width: 100%; box-sizing: border-box; line-height: 22px; 
 .charte-texte > ul > li { margin-bottom: 4px; }
 .titre-engagement { margin: 0 0 10px; font-size: 18px; }
 .empreinte { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; overflow-wrap: anywhere; user-select: all; }
+
+/* ==== Style du poste repris au central (go du titulaire du 2026-12-15 : « le style du poste de l'officine est la référence ») ====
+   Mêmes règles que la fin d'app.css du poste (docs/charte-graphique.md, « Mêmes règles pour le central et Qarib ») : coins de 8 px, plus
+   de pilules ; relief vert au repos (fond --menu-entree, filet fin --accent, bords gauche 4 px et bas 3 px --accent en ombres
+   intérieures) ; sélection en bronze (texte et bords --bronze-selection, fond du repos inchangé) ; 44 px par rangée, menus compris ; menu
+   du haut sur le vert : relief en blanc translucide, domaine ouvert = contour seul en --bronze-selection-entete. Jetons et color-mix
+   seulement : aucune couleur écrite en dur dans ces blocs. Ombres intérieures : aucune mesure ne bouge entre repos, survol et sélection. */
+:root {
+  --filet-repos: inset 4px 0 0 var(--accent), inset 0 -3px 0 var(--accent);
+  --filet-choisi: inset 4px 0 0 var(--bronze-selection-bord), inset 0 -3px 0 var(--bronze-selection-bord);
+  --filet-entete: inset 0 0 0 1px color-mix(in srgb, var(--sur-accent) 28%, transparent), inset 4px 0 0 color-mix(in srgb, var(--sur-accent) 50%, transparent), inset 0 -3px 0 color-mix(in srgb, var(--sur-accent) 50%, transparent);
+  --contour-entete-choisi: inset 0 0 0 1px var(--bronze-selection-entete), inset 4px 0 0 var(--bronze-selection-entete), inset 0 -3px 0 var(--bronze-selection-entete);
+}
+/* ==== Central : menu du haut au style du poste (domaines en majuscules grasses, 44 px, 8 px entre deux, relief blanc translucide ;
+   domaine ouvert : contour seul en bronze clair, texte blanc et fond inchangés) ; bouton du compte à 44 px, coins de 8 px ==== */
+.entete .nav { gap: 8px; }
+.entete .nav a { box-sizing: border-box; height: 44px; min-height: 44px; padding: 0 10px; border-radius: 8px; font-size: 14px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.04em; color: color-mix(in srgb, var(--sur-accent) 90%, transparent); background: none; box-shadow: var(--filet-entete); }
+.entete .nav a:not(.active, [aria-current="page"]):is(:hover, :focus-visible) { color: var(--sur-accent); background: color-mix(in srgb, var(--sur-accent) 10%, transparent); box-shadow: var(--filet-entete); }
+.entete .nav :is(a.active, a[aria-current="page"]),
+.entete .nav :is(a.active, a[aria-current="page"]):is(:hover, :focus-visible, :active) { background: none; color: var(--sur-accent); border-radius: 8px; box-shadow: var(--contour-entete-choisi); }
+@media (max-width: 1700px) { .entete .nav a { padding: 0 8px; font-size: 13px; letter-spacing: 0.02em; } }
+.menu-compte > summary { height: 44px; min-height: 44px; padding-top: 0; padding-bottom: 0; border-radius: 8px; }
+/* ==== Central : menu latéral d'un domaine au style du menu de gauche du poste : touches de 44 px en relief, une ligne par entrée
+   (libellé trop long raccourci par « … », nom complet en infobulle), 5 px entre deux (4 px sous 800 px de haut) ; entrée affichée : texte
+   et bords en bronze, fond du repos. « Retirer l'officine » garde son rouge (action destructive) ==== */
+.cadre-domaine > .nav-domaine { gap: 5px; }
+@media (max-height: 800px) { .cadre-domaine > .nav-domaine { gap: 4px; } }
+.nav-laterale a:not(.rubrique-danger) { box-sizing: border-box; display: block; flex: none; height: 44px; min-height: 44px; padding: 0 12px; line-height: 42px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border: 1px solid var(--accent); border-radius: 8px; background: var(--menu-entree);
+  color: var(--accent-texte); font-size: 14px; font-weight: 500; box-shadow: var(--filet-repos); }
+.nav-rubriques a:not(.rubrique-danger) { padding-left: 24px; font-size: 13px; }
+.nav-laterale a:not(.rubrique-danger, .active):is(:hover, :focus-visible, :active) { background: var(--accent-clair); color: var(--accent-texte); box-shadow: var(--filet-repos); }
+.nav-laterale a.active:not(.rubrique-danger),
+.nav-laterale a.active:not(.rubrique-danger):is(:hover, :focus-visible, :active) { background: var(--menu-entree); border-color: var(--bronze-selection);
+  color: var(--bronze-selection); font-weight: 600; box-shadow: var(--filet-choisi); }
+.nav-laterale a.rubrique-danger { box-sizing: border-box; display: flex; align-items: center; flex: none; min-height: 44px; border-radius: 8px; }
+/* ==== Central : onglets (pastilles .puce de Onglets.razor), filtres et choix au style des groupes de boutons du poste : 44 px, coins de
+   8 px, relief vert au repos, survol --accent-clair ; affiché ou choisi (aria-current, aria-pressed, aria-selected, aria-checked) : texte
+   et bords gauche et bas en bronze, fond du repos. Plus aucune sélection pleine (vert, texte blanc) ==== */
+:root .puce:not(:disabled) { box-sizing: border-box; height: 44px; border: 1px solid var(--accent); border-radius: 8px; background: var(--menu-entree);
+  color: var(--accent-texte); font-weight: 500; box-shadow: var(--filet-repos); }
+:root .puce:not(:disabled, [aria-pressed="true"], [aria-current="page"], [aria-current="true"], [aria-selected="true"], [aria-checked="true"]):is(:hover, :focus-visible) {
+  background: var(--accent-clair); border-color: var(--accent); color: var(--accent-texte); box-shadow: var(--filet-repos); }
+:root .puce:not(:disabled):is([aria-pressed="true"], [aria-current="page"], [aria-current="true"], [aria-selected="true"], [aria-checked="true"]),
+:root .puce:not(:disabled):is([aria-pressed="true"], [aria-current="page"], [aria-current="true"], [aria-selected="true"], [aria-checked="true"]):is(:hover, :focus-visible, :active) {
+  background: var(--menu-entree); border-color: var(--bronze-selection); color: var(--bronze-selection); font-weight: 600; box-shadow: var(--filet-choisi); }
+:root .puce:disabled { border-radius: 8px; }
+/* Rubriques en boutons d'une fiche (.choix-action-compte : Contact / Mot de passe, En cours / Terminées…) : comme les rubriques en boutons
+   du poste (.groupe-rubriques) ; la rubrique affichée porte aria-current="page" (son ancien vert plein .btn-principal est neutralisé) */
+:root .choix-action-compte > .btn:not(:disabled, .btn-danger) { box-sizing: border-box; height: 44px; border: 1px solid var(--accent); border-radius: 8px;
+  background: var(--menu-entree); color: var(--accent-texte); font-weight: 500; box-shadow: var(--filet-repos); }
+:root .choix-action-compte > .btn:not(:disabled, .btn-danger, [aria-current="page"]):is(:hover, :focus-visible) { background: var(--accent-clair); border-color: var(--accent);
+  color: var(--accent-texte); box-shadow: var(--filet-repos); }
+:root .choix-action-compte > .btn[aria-current="page"]:not(:disabled, .btn-danger),
+:root .choix-action-compte > .btn[aria-current="page"]:not(:disabled, .btn-danger):is(:hover, :focus-visible, :active) { background: var(--menu-entree);
+  border-color: var(--bronze-selection); color: var(--bronze-selection); font-weight: 600; box-shadow: var(--filet-choisi); }
+/* Bouton bascule ou bouton de la page courante hors d'un groupe : sélection en bronze (fond du repos), comme au poste */
+:root .btn:not(.btn-principal, .btn-danger, :disabled):is([aria-pressed="true"], [aria-current="page"], [aria-current="true"]),
+:root .btn:not(.btn-principal, .btn-danger, :disabled):is([aria-pressed="true"], [aria-current="page"], [aria-current="true"]):is(:hover, :focus-visible, :active) {
+  background: var(--menu-entree); border-color: var(--bronze-selection); color: var(--bronze-selection); box-shadow: var(--filet-choisi); }
+/* ==== Central : hauteur commune de 44 px (champs de saisie compris) ; Délais et seuils : champs à 44 px comme le reste de la rangée
+   (36 px auparavant, mêlés au bouton « Envoyer un code » de 44 px) ==== */
+.patients-delais .champ input { height: 44px; padding-top: 0; padding-bottom: 0; }
+/* ==== Central : contour de focus du poste : --focus de 3 px partout (règle existante), 1,5 px décalé de 1 px sur les champs de saisie
+   (contour, pas bordure : aucune hauteur ne change) ; sur l'en-tête vert, contour blanc (l'ambre y est peu contrasté) ==== */
+:is(input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"], [type="range"], [type="color"], [type="file"], [type="image"]), select, textarea):focus-visible {
+  outline-width: 1.5px !important; outline-offset: 1px !important; }
+.entete :focus-visible:not(.menu-panneau *) { outline-color: var(--sur-accent) !important; }
+/* Onglets d'un écran (liens a.puce, dans .onglets ou une barre d'actions) en majuscules grasses, comme le menu du haut (charte du poste,
+   « Gras ») ; les puces de filtre (boutons) gardent la casse normale */
+:root a.puce { font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; font-size: 13px; white-space: nowrap; }
+/* Délais et seuils (25 champs) à 44 px : sous 800 px de haut, panneau et rangées resserrés pour tenir sans défilement à 1 366 × 768 */
+@media (max-height: 800px) { .panneau:has(> .patients-delais) { padding-top: 12px; padding-bottom: 12px; } .patients-delais { row-gap: 4px; } }
+/* ==== Homogénéisation avec le poste (précision du titulaire du 2026-12-15 : « homogénéise le style partout dans les 3 logiciels ») ====
+   Écarts relevés entre cette feuille et celle du poste, corrigés ici : texte de détail à 13,5 px (13 px au poste) ; bouton inactif à
+   l'opacité 0,5 (poste : fond --surface-2, texte --texte-2, bord en pointillé, lisible) ; cases à cocher, boutons radio et interrupteurs
+   natifs (poste : case dessinée de 18 px dans une zone de clic de 32 px, interrupteur glissant) ; .case à coins de 6 px ; lien et
+   rubrique inactifs ; champs d'une rangée alignés en haut (poste : en bas) ; bouton bascule sans relief au repos. Puis l'effet
+   « relief + ombre de la sélection » du poste, repris à l'identique. Jetons et color-mix seulement. */
+:root .detail, :root .tableau .detail { font-size: 13px; }
+.champ { justify-content: flex-end; }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: 1; background: var(--surface-2); color: var(--texte-2); border: 1px dashed var(--bordure-champ); box-shadow: none; cursor: not-allowed; }
+.lien:disabled { color: var(--texte-2); cursor: not-allowed; }
+.lien-bouton:disabled { color: var(--texte-inactif); text-decoration: none; cursor: not-allowed; }
+.admin-nav .nav-inactif { color: var(--texte-inactif); cursor: not-allowed; }
+.case { border-radius: 8px; }
+.case.inactif, .case:has(input:disabled) { cursor: not-allowed; }
+/* Cases à cocher et boutons radio du poste : zone de clic de 32 × 32 px, case de 18 px tracée au centre ; marge de -7 px (rien ne bouge) */
+:root input[type="checkbox"], :root input[type="radio"] {
+  appearance: none; -webkit-appearance: none; display: inline-grid; place-content: center; flex: none;
+  width: 32px; height: 32px; min-height: 0; margin: -7px; vertical-align: middle; padding: 0; border: none; border-radius: 8px; background: transparent; cursor: pointer; }
+:root input[type="checkbox"]::before, :root input[type="radio"]::before {
+  content: ""; box-sizing: border-box; width: 18px; height: 18px; border: 2px solid var(--texte-2); border-radius: 4px; background: var(--surface); }
+:root input[type="radio"]::before { border-radius: 50%; }
+:root input[type="checkbox"]:checked::before, :root input[type="checkbox"]:indeterminate::before { border-color: var(--accent); background-color: var(--accent);
+  background-repeat: no-repeat; background-position: center; background-size: 12px 12px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.5l2.6 2.6L10 3.2' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+:root input[type="checkbox"]:indeterminate::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6h7' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); }
+:root input[type="radio"]:checked::before { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px var(--surface); }
+:root input[type="checkbox"]:hover:not(:disabled)::before, :root input[type="radio"]:hover:not(:disabled)::before { border-color: var(--accent-texte); }
+:root input[type="checkbox"]:disabled, :root input[type="radio"]:disabled { cursor: not-allowed; opacity: 0.5; }
+/* Interrupteur du poste (case à cocher dessinée en bouton glissant) */
+:root input[type="checkbox"].interrupteur { width: 46px; height: 26px; margin: 0; border-radius: 999px; background: var(--bordure-champ);
+  display: inline-flex; align-items: center; padding: 3px; transition: background .15s; }
+:root input[type="checkbox"].interrupteur::before { width: 20px; height: 20px; border: none; border-radius: 50%; background: var(--sur-accent);
+  box-shadow: var(--ombre-interrupteur); transition: transform .15s; }
+:root input[type="checkbox"].interrupteur:checked { background: var(--accent); }
+:root input[type="checkbox"].interrupteur:checked::before { background: var(--sur-accent); background-image: none; transform: translateX(20px); }
+:root input[type="checkbox"].interrupteur:disabled { opacity: .5; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) { :root input[type="checkbox"].interrupteur, :root input[type="checkbox"].interrupteur::before { transition: none; } }
+/* Bouton bascule (aria-pressed) hors groupe : relief vert au repos, comme les groupes de boutons du poste */
+:root .btn[aria-pressed="false"]:not(.btn-principal, .btn-danger, :disabled) { background: var(--menu-entree); border-color: var(--accent); color: var(--accent-texte); box-shadow: var(--filet-repos); }
+:root .btn[aria-pressed="false"]:not(.btn-principal, .btn-danger, :disabled):is(:hover, :focus-visible) { background: var(--accent-clair); border-color: var(--accent); color: var(--accent-texte); box-shadow: var(--filet-repos); }
+
+/* ==== Relief + ombre de la sélection, repris du poste à l'identique (décisions du titulaire du 2026-12-15 : « le bouton sélectionné
+   avance légèrement, les autres reculent », option « Relief + ombre » ; puis « les boutons qui reculent et qui avancent doivent rester
+   alignés ») ====
+   Aucun déplacement : seul box-shadow change. Sélectionné : ombre portée --ombre-choisi en plus des bords bronze ; menu du haut : contour
+   bronze et ombre, voisins inchangés. Les autres entrées du même groupe reculent : bords gauche et bas ramenés à 2 px et 1 px
+   (--filet-plat), sans ombre, texte à 85 % (contraste 4,60 en clair et 6,14 en sombre) ; au survol, au focus et au clic, relief normal.
+   Transition de 120 ms ; mouvement réduit : sans transition. */
+:root { --filet-plat: inset 2px 0 0 var(--accent), inset 0 -1px 0 var(--accent); }
+.nav-laterale a, .btn, .puce, .entete .nav a {
+  transition: box-shadow 120ms ease, color 120ms ease, background-color 120ms ease, border-color 120ms ease; }
+@media (prefers-reduced-motion: reduce) { .nav-laterale a, .btn, .puce, .entete .nav a { transition: none; } }
+.nav-laterale a.active:not(.rubrique-danger),
+.nav-laterale a.active:not(.rubrique-danger):is(:hover, :focus-visible, :active),
+:root .puce:not(:disabled):is([aria-pressed="true"], [aria-current="page"], [aria-current="true"], [aria-selected="true"], [aria-checked="true"]),
+:root .puce:not(:disabled):is([aria-pressed="true"], [aria-current="page"], [aria-current="true"], [aria-selected="true"], [aria-checked="true"]):is(:hover, :focus-visible, :active),
+:root .choix-action-compte > .btn[aria-current="page"]:not(:disabled, .btn-danger),
+:root .choix-action-compte > .btn[aria-current="page"]:not(:disabled, .btn-danger):is(:hover, :focus-visible, :active),
+:root .btn:not(.btn-principal, .btn-danger, :disabled):is([aria-pressed="true"], [aria-current="page"], [aria-current="true"]),
+:root .btn:not(.btn-principal, .btn-danger, :disabled):is([aria-pressed="true"], [aria-current="page"], [aria-current="true"]):is(:hover, :focus-visible, :active) {
+  box-shadow: var(--filet-choisi), var(--ombre-choisi); }
+:root .btn:not(.btn-principal, .btn-danger, :disabled):is([aria-pressed="true"], [aria-current="page"], [aria-current="true"]):is(:hover, :focus-visible),
+:root .puce:not(:disabled):is([aria-pressed="true"], [aria-current="page"], [aria-current="true"], [aria-selected="true"], [aria-checked="true"]):is(:hover, :focus-visible) {
+  box-shadow: var(--filet-choisi), 0 0 0 3px color-mix(in srgb, var(--bronze-selection-bord) 28%, transparent), var(--ombre-choisi); }
+.entete .nav :is(a.active, a[aria-current="page"]),
+.entete .nav :is(a.active, a[aria-current="page"]):is(:hover, :focus-visible, :active) { box-shadow: var(--contour-entete-choisi), var(--ombre-choisi); }
+:root .nav-laterale:has(a.active:not(.rubrique-danger)) a:not(.active, .rubrique-danger):not(:hover, :focus-visible, :active),
+:root *:has(> .puce:is([aria-pressed="true"], [aria-current="page"], [aria-current="true"], [aria-selected="true"], [aria-checked="true"])) > .puce:not(:disabled, [aria-pressed="true"], [aria-current="page"], [aria-current="true"], [aria-selected="true"], [aria-checked="true"]):not(:hover, :focus-visible, :active),
+:root .choix-action-compte:has(> .btn[aria-current="page"]) > .btn:not(:disabled, .btn-danger, .btn-principal, [aria-current="page"]):not(:hover, :focus-visible, :active),
+:root *:has(> .btn[aria-pressed="true"]:not(.btn-principal, .btn-danger, :disabled)) > .btn[aria-pressed="false"]:not(.btn-principal, .btn-danger, :disabled):not(:hover, :focus-visible, :active) {
+  box-shadow: var(--filet-plat); color: color-mix(in srgb, var(--accent-texte) 85%, transparent); }
+/* ==== Effet d'appui sur tous les boutons (titulaire, 2026-12-15 : « le click sur le bouton doit donner impression qu'on appuie : ça le
+   fait reculer puis avancer en bronze, à faire sur tous les boutons ») ====
+   Les boutons restent alignés : rien ne bouge, ni taille, ni marge, ni bordure ; seuls box-shadow, background-color et color changent.
+   Pendant l'appui (:active : souris, toucher, Entrée, Espace) : enfoncé = relief aplati, ombre intérieure en haut à gauche (--ombre-appui),
+   fond assombri de 8 % (color-mix sur le jeton du fond), aucune ombre portée ; texte --accent-texte (contraste au moins 4,5 en clair et
+   en sombre ; le bronze sur un fond assombri passerait sous 4,5). Bouton principal et bouton danger (même liste, un cran plus précis) : fond plein assombri, texte blanc.
+   Au relâchement : la classe « appui-relache », posée par js/ecrans.js (pointerup, Entrée, Espace) et retirée à la fin de l'animation,
+   rejoue en 250 ms l'avance en bronze (bords --bronze-selection-bord, ombre --ombre-choisi, tenue un peu plus de 100 ms) puis le retour à l'état normal ; un bouton de
+   sélection reste ensuite en bronze. Mouvement réduit : état enfoncé gardé, sans animation. Boutons inactifs exclus. */
+@keyframes appui-bronze { 0%, 45% { box-shadow: inset 0 0 0 2px var(--bronze-selection-bord), var(--ombre-choisi); } }
+@keyframes appui-bronze-entete { 0%, 45% { box-shadow: inset 0 0 0 2px var(--bronze-selection-entete), var(--ombre-choisi); } }
+:is(.btn, .puce, .lien-bouton, .tuile-lien, .nav-laterale a, .menu-compte > summary):not(:disabled, [aria-disabled="true"]):active {
+  background-color: color-mix(in srgb, var(--menu-entree) 92%, black) !important; color: var(--accent-texte) !important;
+  box-shadow: var(--ombre-appui) !important; transition: none !important; }
+:is(.btn, .puce, .lien-bouton, .tuile-lien, .nav-laterale a, .menu-compte > summary):is(.btn-principal):not(:disabled, [aria-disabled="true"]):active { background-color: color-mix(in srgb, var(--accent) 82%, black) !important; color: var(--sur-accent) !important; }
+:is(.btn, .puce, .lien-bouton, .tuile-lien, .nav-laterale a, .menu-compte > summary):is(.btn-danger):not(:disabled, [aria-disabled="true"]):active { background-color: color-mix(in srgb, var(--urgent-vif) 82%, black) !important; color: var(--sur-accent) !important; }
+:is(.entete .nav a, .entete .menu-compte > summary, .entete :is(.btn, .lien-bouton):not(.menu-panneau *)):not(:disabled, [aria-disabled="true"]):active {
+  background-color: color-mix(in srgb, black 16%, transparent) !important; color: var(--sur-accent) !important; box-shadow: var(--ombre-appui) !important;
+  transition: none !important; }
+:is(.btn, .puce, .lien-bouton, .tuile-lien, .nav-laterale a, .menu-compte > summary).appui-relache:not(:disabled, [aria-disabled="true"]) { animation: appui-bronze 250ms ease-out; }
+:is(.entete .nav a, .entete .menu-compte > summary, .entete :is(.btn, .lien-bouton):not(.menu-panneau *)).appui-relache:not(:disabled, [aria-disabled="true"]) { animation: appui-bronze-entete 250ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .appui-relache { animation: none !important; } }

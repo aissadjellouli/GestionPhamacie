@@ -484,8 +484,8 @@ public class SaisieGardeeEcransTests
     {
         var css = Fichier("src", "Pharma.Cloud.Web", "wwwroot", "css", "app.css");
         Assert.Contains(".menu-plus-liste", css);
-        // Contour ambre de 3 px sur summary (règle commune de la proposition 8), jamais retiré pour le menu
-        Assert.Matches(@":is\([^)]*summary[^)]*\):focus-visible \{ outline: 3px solid var\(--ambre\) !important", css);
+        // Contour --focus de 3 px sur summary (règle commune de la proposition 8), jamais retiré pour le menu
+        Assert.Matches(@":is\([^)]*summary[^)]*\):focus-visible \{ outline: 3px solid var\(--focus\) !important", css);
         Assert.DoesNotMatch(@"\.menu-plus[^{]*\{[^}]*outline:\s*none", css);
         var mise = Fichier("src", "Pharma.Cloud.Web", "Composants", "Partages", "MenuPlus.razor");
         Assert.DoesNotContain("<script", mise);

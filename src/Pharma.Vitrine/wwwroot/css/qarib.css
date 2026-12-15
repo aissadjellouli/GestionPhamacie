@@ -13,6 +13,13 @@
   --bordure: #E0D8CB; --bordure-2: #F1ECE4; --bordure-champ: #CFC6B8;
   --accent: #0F766E; --accent-fonce: #0B5D57; --accent-clair: #E3F3F0; --accent-trait: #99D3CB; --accent-texte: #0C655E;
   --ambre: #E08A1E;
+  --focus: #B86408;   /* contour de focus (2026-12-15, comme le poste) : contraste 3,93 sur --surface */
+  --urgent-vif: #B42318; --texte-inactif: #98A2B3; --alerte-fond: #FEF3F2; --alerte-bord: #FECDCA;   /* jetons du poste (homogénéisation du 2026-12-15) */
+  --ombre-choisi: 0 6px 8px -4px rgba(16, 24, 40, 0.45); --ombre-appui: inset 2px 2px 5px rgba(16, 24, 40, 0.35);
+  /* Jetons communs au poste, au central et à Qarib (go du titulaire du 2026-12-15) : mêmes noms et mêmes valeurs dans les trois feuilles */
+  --sur-accent: #FFFFFF;
+  --bronze-selection: #9C6327; --bronze-selection-bord: #B5762F; --bronze-selection-entete: #E3A869;
+  --menu-entree: var(--surface); --menu-entree-bord: var(--bordure-champ);
   --urgent: #912018; --urgent-fond: #FEE4E2;
   --attention: #7A2E0E; --attention-fond: #FEF0C7;
   --info: #344054; --info-fond: #EAECF0;
@@ -25,7 +32,10 @@
   --texte: #E4EEF0; --texte-2: #AFC3C8; --texte-3: #C8D7DA;
   --bordure: #29414A; --bordure-2: #1F343C; --bordure-champ: #45616B;
   --accent: #0F766E; --accent-fonce: #99F0E0; --accent-clair: #123A36; --accent-trait: #1F5F59; --accent-texte: #2DD4BF;
-  --ambre: #F0A040;
+  --ambre: #F0A040; --focus: #F0A040;
+  --urgent-vif: #D92D20; --texte-inactif: #7C9097; --alerte-fond: #2D1A18; --alerte-bord: #6E2A22; --ombre-choisi: 0 6px 8px -4px rgba(0, 0, 0, 0.75); --ombre-appui: inset 2px 2px 6px rgba(0, 0, 0, 0.8);
+  --bronze-selection: #E3A869; --bronze-selection-bord: #E3A869; --bronze-selection-entete: #E3A869;
+  --menu-entree: var(--surface-2); --menu-entree-bord: var(--bordure-champ);
   --urgent: #F97066; --urgent-fond: #3A1A17;
   --attention: #FEC84B; --attention-fond: #3A2A10;
   --info: #D0D5DD; --info-fond: #21363E;
@@ -47,7 +57,7 @@ h3 { font-size: 15px; font-weight: 600; }
 p { margin: 0; }
 a { color: var(--accent-texte); }
 a:hover { color: var(--accent-fonce); }
-:focus-visible { outline: 3px solid var(--ambre); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 img { max-width: 100%; }
 button, input, select { font: inherit; color: inherit; }
 bdi, .nombre { unicode-bidi: isolate; }
@@ -87,13 +97,21 @@ main:focus { outline: none; }
 .provisoire { align-self: flex-start; padding: 4px 10px; border-radius: 999px; background: var(--attention-fond); color: var(--attention); font-size: 13px; font-weight: 600; border: 1px solid var(--avert-bord); }
 
 /* ---- Boutons, champs ---- */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--bordure-champ);
-  background: var(--surface); color: var(--accent-texte); font-weight: 500; text-decoration: none; cursor: pointer; text-align: center; }
-.btn:hover { background: var(--accent-clair); color: var(--accent-fonce); }
-.btn-principal { background: var(--accent); border-color: var(--accent); color: #FFFFFF; font-weight: 600; }
-.btn-principal:hover { background: var(--accent-fonce); border-color: var(--accent-fonce); color: #FFFFFF; }
-:root[data-theme="sombre"] .btn-principal:hover { color: #0D1A20; }
-.btn[disabled], .btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+/* Boutons au rendu du poste (homogénéisation du 2026-12-15) : 14 px, secondaire sur --surface en --texte-3, principal vert plein,
+   danger rouge plein ; survol et focus : couleur renforcée et halo ; inactif lisible : --surface-2, --texte-2, bord en pointillé.
+   Gardé pour le mobile : 44 px au moins (le libellé peut passer à la ligne), propriétés logiques. */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; min-height: 44px; padding: 4px 16px; border-radius: 8px;
+  border: 1px solid var(--bordure-champ); background: var(--surface); color: var(--texte-3); font-size: 14px; line-height: 1.3; text-decoration: none; cursor: pointer; text-align: center; }
+.btn-principal { border: none; background: var(--accent); color: #FFFFFF; font-weight: 500; }
+.btn-danger { border: none; background: var(--urgent-vif); color: #FFFFFF; font-weight: 600; }
+.btn:is(:hover, :focus-visible):not([disabled], [aria-disabled="true"]) {
+  border-color: var(--accent-texte); color: var(--accent-texte); background: color-mix(in srgb, var(--accent-texte) 12%, var(--surface));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-texte) 28%, transparent), 0 2px 8px rgba(0, 0, 0, 0.18); outline: none; }
+.btn-principal:is(:hover, :focus-visible):not([disabled], [aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--accent) 78%, #000000); border-color: color-mix(in srgb, var(--accent) 78%, #000000); color: #FFFFFF; }
+.btn-danger:is(:hover, :focus-visible):not([disabled], [aria-disabled="true"]) { background: color-mix(in srgb, var(--urgent-vif) 82%, #000000); color: #FFFFFF;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--urgent-vif) 30%, transparent), 0 2px 8px rgba(0, 0, 0, 0.18); }
+.btn[disabled], .btn[aria-disabled="true"] { opacity: 1; background: var(--surface-2); color: var(--texte-2); border: 1px dashed var(--bordure-champ); box-shadow: none; cursor: not-allowed; }
 .champ { display: flex; flex-direction: column; gap: 4px; }
 .champ label, .etiquette { font-size: 13px; color: var(--texte-2); }
 .champ input[type="search"], .champ input[type="text"], .champ select { min-height: 44px; border-radius: 8px; border: 1px solid var(--bordure-champ); background: var(--surface); padding: 6px 12px; width: 100%; }
@@ -167,8 +185,8 @@ legend { padding: 0 6px; font-weight: 600; font-size: 15px; }
 
 /* ---- Gardes ---- */
 .puces { display: flex; flex-wrap: wrap; gap: 8px; }
-.puce { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 16px; border-radius: 999px; border: 1px solid var(--bordure-champ); background: var(--surface); color: var(--texte); text-decoration: none; font-weight: 500; }
-.puce[aria-current="true"] { background: var(--accent); border-color: var(--accent); color: #FFFFFF; font-weight: 600; }
+.puce { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 16px; border-radius: 8px; border: 1px solid var(--bordure-champ); background: var(--surface); color: var(--texte); text-decoration: none; font-weight: 500; }
+.puce[aria-current="true"] { font-weight: 600; }   /* période affichée : texte et bords en bronze (bloc « Style du poste repris », fin de fichier) */
 .garde-periode { font-size: 14px; color: var(--texte-2); }
 details > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--accent-texte); font-weight: 500; }
 
@@ -271,3 +289,131 @@ h1:focus { outline: none; }
 .liste-choix li { min-height: 40px; display: flex; align-items: center; padding: 6px 12px; cursor: pointer; color: var(--texte); }
 .liste-choix li:hover, .liste-choix li[aria-selected="true"] { background: var(--accent-clair); color: var(--accent-texte); }
 .liste-choix li.vide { cursor: default; color: var(--texte-2); }
+
+/* ==== Style du poste repris par Qarib (go du titulaire du 2026-12-15 : « le style du poste de l'officine est la référence ») ====
+   Repris (docs/charte-graphique.md, « Mêmes règles pour le central et Qarib ») : coins de 8 px sur les boutons, onglets, puces et champs
+   (plus de pilules ; seules les pastilles d'information restent rondes : statut, « provisoire », avis non lus, rang) ; relief vert au repos
+   (fond --menu-entree, filet fin --accent, bords gauche 4 px et bas 3 px --accent en ombres intérieures) ; sélection en bronze (texte et
+   bords --bronze-selection, fond du repos inchangé) ; 44 px ; contour de focus --focus 3 px, 1,5 px décalé de 1 px sur les champs. Gardé :
+   la mise en page mobile (onglets en bande sous l'en-tête, pas de menu vertical), la casse normale des onglets (place sur 390 px, arabe),
+   la hauteur libre d'un bouton dont le libellé passe sur deux lignes (44 px au moins). Jetons et color-mix seulement. */
+:root {
+  --filet-repos: inset 4px 0 0 var(--accent), inset 0 -3px 0 var(--accent);
+  --filet-choisi: inset 4px 0 0 var(--bronze-selection-bord), inset 0 -3px 0 var(--bronze-selection-bord);
+  --filet-entete: inset 0 0 0 1px color-mix(in srgb, var(--sur-accent) 28%, transparent), inset 4px 0 0 color-mix(in srgb, var(--sur-accent) 50%, transparent), inset 0 -3px 0 color-mix(in srgb, var(--sur-accent) 50%, transparent);
+  --contour-entete-choisi: inset 0 0 0 1px var(--bronze-selection-entete), inset 4px 0 0 var(--bronze-selection-entete), inset 0 -3px 0 var(--bronze-selection-entete);
+}
+/* ==== Qarib : onglets principaux en touches de 44 px en relief (6 px entre deux), onglet affiché : texte et bords en bronze, fond du repos
+   (plus de fond vert d'eau ni de trait ambre) ==== */
+.onglets { gap: 4px; padding: 6px max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left)); }
+/* Largeur selon le libellé (cinq onglets sur 390 px) ; 7 px à gauche pour le bord gauche de 4 px (ombre intérieure, à gauche aussi en arabe) */
+.onglets a { flex: 1 1 auto; height: 44px; min-height: 44px; padding: 2px 4px 2px 7px; line-height: 1.15; font-size: 12px; border: 1px solid var(--accent); border-radius: 8px;
+  background: var(--menu-entree); color: var(--accent-texte); font-weight: 600; box-shadow: var(--filet-repos); }
+@media (min-width: 420px) { .onglets { gap: 6px; } .onglets a { font-size: 13px; } }
+.onglets a:not([aria-current="page"]):is(:hover, :focus-visible, :active) { background: var(--accent-clair); color: var(--accent-texte); border-color: var(--accent); box-shadow: var(--filet-repos); }
+.onglets a[aria-current="page"],
+.onglets a[aria-current="page"]:is(:hover, :focus-visible, :active) { background: var(--menu-entree); border-color: var(--bronze-selection); color: var(--bronze-selection);
+  font-weight: 600; box-shadow: var(--filet-choisi); }
+/* ==== Qarib : puces de période en relief, période affichée en bronze (les boutons gardent le rendu du poste : secondaire sur --surface,
+   principal vert plein ; le relief est réservé, comme au poste, aux menus, onglets, puces et groupes de choix) ==== */
+.puce { box-sizing: border-box; height: 44px; min-height: 44px; padding: 0 16px; border: 1px solid var(--accent); border-radius: 8px; background: var(--menu-entree);
+  color: var(--accent-texte); box-shadow: var(--filet-repos); }
+.puce:not([aria-current="true"]):is(:hover, :focus-visible, :active) { background: var(--accent-clair); color: var(--accent-texte); box-shadow: var(--filet-repos); }
+.puce[aria-current="true"],
+.puce[aria-current="true"]:is(:hover, :focus-visible, :active) { background: var(--menu-entree); border-color: var(--bronze-selection); color: var(--bronze-selection);
+  font-weight: 600; box-shadow: var(--filet-choisi); }
+/* ==== Qarib : choix de la langue sur l'en-tête vert (demande d'adhésion) au style du menu du haut du poste : 44 px, relief en blanc
+   translucide ; langue choisie : contour seul en bronze clair, texte blanc, fond inchangé ==== */
+.btn-langue { height: 44px; min-height: 44px; padding: 0 12px; border: none; border-radius: 8px; background: none;
+  color: color-mix(in srgb, var(--sur-accent) 90%, transparent); box-shadow: var(--filet-entete); }
+.btn-langue:not([aria-pressed="true"]):is(:hover, :focus-visible, :active) { background: color-mix(in srgb, var(--sur-accent) 10%, transparent); color: var(--sur-accent); box-shadow: var(--filet-entete); }
+.btn-langue[aria-pressed="true"],
+.btn-langue[aria-pressed="true"]:is(:hover, :focus-visible, :active) { background: none; color: var(--sur-accent); font-weight: 600; box-shadow: var(--contour-entete-choisi); }
+/* ==== Qarib : champs de 44 px, coins de 8 px ; contour de focus du poste : --focus de 3 px partout, 1,5 px décalé de 1 px sur les champs de
+   saisie (contour, pas bordure : aucune hauteur ne change) ; blanc sur l'en-tête vert (règle existante) ==== */
+.champ :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select) { min-height: 44px; border-radius: 8px; }
+:focus-visible { outline: 3px solid var(--focus) !important; outline-offset: 2px; }   /* !important comme au poste : le halo de survol d'un bouton (outline: none) ne l'efface pas */
+:is(input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"], [type="range"], [type="color"], [type="file"], [type="image"]), select, textarea):focus-visible {
+  outline-width: 1.5px !important; outline-offset: 1px; }
+.pat-recours-liste:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.entete :focus-visible { outline-color: var(--sur-accent) !important; }
+/* ==== Qarib : boutons des cartes (Appeler, Itinéraire, Détails) à 44 px sur 390 px : libellé jamais coupé au milieu d'un mot (« Itinérair/e »,
+   66 px auparavant), marges latérales de 6 px ==== */
+.officine .actions .btn { padding-inline: 6px; overflow-wrap: normal; word-break: normal; }
+/* ==== Homogénéisation avec le poste (précision du titulaire du 2026-12-15 : « homogénéise le style partout dans les 3 logiciels ») ====
+   Mêmes composants et même rendu que le poste ; la mise en page mobile est gardée (une colonne, onglets en bande, page qui défile en
+   hauteur). Écarts relevés et corrigés ici : titre h1 à 22 px sur mobile (26 px au poste) ; texte de détail sans interligne du poste ;
+   panneaux à 16 px de marge et 12 px d'écart (poste : 20 et 14 ; gardé sous 720 px de large, place sur 390 px) ; champs à 6 px 12 px et
+   à la taille du texte courant (poste : 15 px, marges de 14 px, 10 px pour une liste) ; étiquette à 4 px du champ (6 px) ; messages à
+   coins de 12 px (8 px) et message d'erreur sur le fond d'urgence (poste : --alerte-fond, --alerte-bord) ; pastilles de statut à 13 px
+   (12 px) ; cases à cocher natives (poste : case dessinée de 18 px dans une zone de 32 px). Jetons et color-mix seulement. */
+h1 { font-size: 26px; letter-spacing: -0.01em; }
+.detail { line-height: 1.45; }
+@media (min-width: 720px) { .panneau { padding: 20px; gap: 14px; } }
+.champ { gap: 6px; }
+.champ :is(input:not([type="checkbox"], [type="radio"], [type="file"]), textarea),
+.demande-formulaire .champ input:not([type="checkbox"]):not([type="radio"]):not([type="file"]) { font-size: 15px; padding-inline: 14px; }
+.champ :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select),
+.demande-formulaire .champ input:not([type="checkbox"]):not([type="radio"]):not([type="file"]) { box-sizing: border-box; height: 44px; padding-block: 0; color: var(--texte); }
+.champ select { box-sizing: border-box; height: 44px; font-size: 15px; padding-inline: 10px; }
+.champ textarea { padding: 10px 12px; }
+:is(.bandeau, .bandeau-attention, .bandeau-erreur, .bandeau-hors-ligne) { border-radius: 8px; }
+.bandeau-erreur { background: var(--alerte-fond); border-color: var(--alerte-bord); }
+:is(.statut, .provisoire) { padding: 3px 10px; font-size: 12px; }
+/* Cases à cocher et boutons radio du poste : zone de clic de 32 × 32 px, case de 18 px tracée au centre ; marge de -7 px (rien ne bouge) */
+:root input[type="checkbox"], :root input[type="radio"] {
+  appearance: none; -webkit-appearance: none; display: inline-grid; place-content: center; flex: none;
+  width: 32px; height: 32px; min-height: 0; margin: -7px; vertical-align: middle; padding: 0; border: none; border-radius: 8px; background: transparent; cursor: pointer; }
+:root input[type="checkbox"]::before, :root input[type="radio"]::before {
+  content: ""; box-sizing: border-box; width: 18px; height: 18px; border: 2px solid var(--texte-2); border-radius: 4px; background: var(--surface); }
+:root input[type="radio"]::before { border-radius: 50%; }
+:root input[type="checkbox"]:checked::before { border-color: var(--accent); background-color: var(--accent);
+  background-repeat: no-repeat; background-position: center; background-size: 12px 12px;
+  background-image: url("../icones/coche.svg"); }   /* même coche que le poste, en fichier (aucune adresse dans les feuilles de Qarib) */
+:root input[type="radio"]:checked::before { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px var(--surface); }
+:root input[type="checkbox"]:hover:not(:disabled)::before, :root input[type="radio"]:hover:not(:disabled)::before { border-color: var(--accent-texte); }
+:root input[type="checkbox"]:disabled, :root input[type="radio"]:disabled { cursor: not-allowed; opacity: 0.5; }
+
+/* ==== Relief + ombre de la sélection, repris du poste à l'identique (décisions du titulaire du 2026-12-15 : « le bouton sélectionné
+   avance légèrement, les autres reculent », option « Relief + ombre » ; puis « les boutons qui reculent et qui avancent doivent rester
+   alignés ») ====
+   Aucun déplacement : seul box-shadow change. Onglet ou puce affiché : ombre portée --ombre-choisi en plus des bords bronze ; langue
+   choisie sur l'en-tête vert : contour bronze et ombre, voisines inchangées. Les autres onglets et puces du groupe reculent : bords
+   gauche et bas ramenés à 2 px et 1 px (--filet-plat), sans ombre, texte à 85 % ; au survol, au focus et au toucher, relief normal.
+   Transition de 120 ms ; mouvement réduit : sans transition. */
+:root { --filet-plat: inset 2px 0 0 var(--accent), inset 0 -1px 0 var(--accent); }
+.onglets a, .btn, .puce { transition: box-shadow 120ms ease, color 120ms ease, background-color 120ms ease, border-color 120ms ease; }
+@media (prefers-reduced-motion: reduce) { .onglets a, .btn, .puce { transition: none; } }
+.onglets a[aria-current="page"],
+.onglets a[aria-current="page"]:is(:hover, :focus-visible, :active),
+.puce[aria-current="true"],
+.puce[aria-current="true"]:is(:hover, :focus-visible, :active) { box-shadow: var(--filet-choisi), var(--ombre-choisi); }
+.puce[aria-current="true"]:is(:hover, :focus-visible) {
+  box-shadow: var(--filet-choisi), 0 0 0 3px color-mix(in srgb, var(--bronze-selection-bord) 28%, transparent), var(--ombre-choisi); }
+.btn-langue[aria-pressed="true"],
+.btn-langue[aria-pressed="true"]:is(:hover, :focus-visible, :active) { box-shadow: var(--contour-entete-choisi), var(--ombre-choisi); }
+.onglets:has(a[aria-current="page"]) a:not([aria-current="page"]):not(:hover, :focus-visible, :active),
+*:has(> .puce[aria-current="true"]) > .puce:not([aria-current="true"]):not(:hover, :focus-visible, :active) {
+  box-shadow: var(--filet-plat); color: color-mix(in srgb, var(--accent-texte) 85%, transparent); }
+/* ==== Effet d'appui sur tous les boutons (titulaire, 2026-12-15 : « le click sur le bouton doit donner impression qu'on appuie : ça le
+   fait reculer puis avancer en bronze, à faire sur tous les boutons ») ====
+   Les boutons restent alignés : rien ne bouge, ni taille, ni marge, ni bordure ; seuls box-shadow, background-color et color changent.
+   Pendant l'appui (:active : souris, toucher, Entrée, Espace) : enfoncé = relief aplati, ombre intérieure en haut à gauche (--ombre-appui),
+   fond assombri de 8 % (color-mix sur le jeton du fond), aucune ombre portée ; texte --accent-texte (contraste au moins 4,5 en clair et
+   en sombre ; le bronze sur un fond assombri passerait sous 4,5). Bouton principal et bouton danger (même liste, un cran plus précis) : fond plein assombri, texte blanc.
+   Au relâchement : la classe « appui-relache », posée par js/theme-init.js (pointerup, Entrée, Espace) et retirée à la fin de l'animation,
+   rejoue en 250 ms l'avance en bronze (bords --bronze-selection-bord, ombre --ombre-choisi, tenue un peu plus de 100 ms) puis le retour à l'état normal ; un bouton de
+   sélection reste ensuite en bronze. Mouvement réduit : état enfoncé gardé, sans animation. Boutons inactifs exclus. */
+@keyframes appui-bronze { 0%, 45% { box-shadow: inset 0 0 0 2px var(--bronze-selection-bord), var(--ombre-choisi); } }
+@keyframes appui-bronze-entete { 0%, 45% { box-shadow: inset 0 0 0 2px var(--bronze-selection-entete), var(--ombre-choisi); } }
+:is(.btn, .puce, .onglets a, .carte-garde):not(:disabled, [aria-disabled="true"]):active {
+  background-color: color-mix(in srgb, var(--menu-entree) 92%, black) !important; color: var(--accent-texte) !important;
+  box-shadow: var(--ombre-appui) !important; transition: none !important; }
+:is(.btn, .puce, .onglets a, .carte-garde):is(.btn-principal):not(:disabled, [aria-disabled="true"]):active { background-color: color-mix(in srgb, var(--accent) 82%, black) !important; color: var(--sur-accent) !important; }
+:is(.btn, .puce, .onglets a, .carte-garde):is(.btn-danger):not(:disabled, [aria-disabled="true"]):active { background-color: color-mix(in srgb, var(--urgent-vif) 82%, black) !important; color: var(--sur-accent) !important; }
+:is(.btn-langue, .entete :is(.btn, a.marque)):not(:disabled, [aria-disabled="true"]):active {
+  background-color: color-mix(in srgb, black 16%, transparent) !important; color: var(--sur-accent) !important; box-shadow: var(--ombre-appui) !important;
+  transition: none !important; }
+:is(.btn, .puce, .onglets a, .carte-garde).appui-relache:not(:disabled, [aria-disabled="true"]) { animation: appui-bronze 250ms ease-out; }
+:is(.btn-langue, .entete :is(.btn, a.marque)).appui-relache:not(:disabled, [aria-disabled="true"]) { animation: appui-bronze-entete 250ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .appui-relache { animation: none !important; } }

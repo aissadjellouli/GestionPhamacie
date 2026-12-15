@@ -6,7 +6,7 @@
 //   (service fermé : jamais de copie ancienne à la place).
 // Aucune requête vers un autre domaine : seules les requêtes de la même origine sont traitées.
 
-const VERSION = 'qarib-v13';
+const VERSION = 'qarib-v14';   // v14 le 2026-12-15 : style du poste repris et homogénéisé (qarib.css, icones/coche.svg)
 const CACHE_APP = `${VERSION}-app`;
 const CACHE_DONNEES = 'qarib-donnees';
 const COPIES_MAX = 40;
@@ -18,7 +18,7 @@ const FICHIERS = [
   '/js/config.js', '/js/patient.js', '/js/api-patient.js', '/js/simule.js', '/js/qr.js', '/js/chiffrement.js', '/js/photo.js',
   '/i18n/fr.json', '/i18n/ar.json', '/i18n/en.json',
   '/polices/poppins-400.woff2', '/polices/poppins-500.woff2', '/polices/poppins-600.woff2', '/polices/NotoNaskhArabic-variable.ttf',
-  '/icones/icone.svg', '/icones/favicon.svg', '/icones/icone-180.png', '/icones/icone-192.png', '/icones/icone-512.png', '/icones/icone-masquable-512.png',
+  '/icones/icone.svg', '/icones/favicon.svg', '/icones/coche.svg', '/icones/icone-180.png', '/icones/icone-192.png', '/icones/icone-512.png', '/icones/icone-masquable-512.png',
 ];
 
 self.addEventListener('install', (evenement) => {

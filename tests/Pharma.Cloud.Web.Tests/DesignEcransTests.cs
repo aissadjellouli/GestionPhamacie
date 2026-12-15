@@ -576,7 +576,13 @@ public class DesignEcransTests
     public void Css_central_focus_ambre_de_3_px_cases_de_32_px_et_textes_d_aide_au_gris_fonce()
     {
         var css = Fichier("src", "Pharma.Cloud.Web", "wwwroot", "css", "app.css");
-        Assert.Matches(@":focus-visible \{ outline: 3px solid var\(--ambre\) !important; outline-offset: 2px !important; \}", css);
+        Assert.Matches(@":focus-visible \{ outline: 3px solid var\(--focus\) !important; outline-offset: 2px !important; \}", css);
+        // Jeton --focus (décision du titulaire du 2026-12-15, comme le poste) : ambre foncé en clair (contraste ≥ 3), ambre en sombre
+        Assert.Contains("--focus: #B86408;", css);
+        Assert.Equal(2, Regex.Matches(css, @"--ambre: #F0A040; --focus: #F0A040;").Count);
+        // Style du poste repris (go du titulaire du 2026-12-15) : champs de saisie à 1,5 px décalé de 1 px, contour blanc sur l'en-tête vert
+        Assert.Matches(@"select, textarea\):focus-visible \{\r?\n  outline-width: 1.5px !important; outline-offset: 1px !important; \}", css);
+        Assert.Contains(".entete :focus-visible:not(.menu-panneau *) { outline-color: var(--sur-accent) !important; }", css);
         Assert.Matches(@"\.case \{ min-height: 32px; min-width: 32px;", css);
         Assert.Matches(@"::placeholder \{ color: var\(--texte-2\); opacity: 1; \}", css);
         // Les pages ne reprennent pas le gris inactif pour un texte d'aide

@@ -261,6 +261,21 @@ public class ApplicationWebTests
     }
 
     [Fact]
+    public void Style_du_poste_repris_coins_de_8_px_relief_et_selection_en_bronze_et_cache_renouvele()
+    {
+        // Go du titulaire du 2026-12-15 : le style du poste est la référence (contrôle complet des trois feuilles : JetonsCommunsTroisFeuillesTests)
+        var css = File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "css", "qarib.css")).ReplaceLineEndings("\n");
+        Assert.Contains("padding: 6px 16px; border-radius: 8px; border: 1px solid var(--bordure-champ);", css);   // puce : plus de pilule
+        Assert.DoesNotContain(".puce[aria-current=\"true\"] { background: var(--accent);", css);   // plus de sélection pleine (vert, texte blanc)
+        Assert.Contains(".onglets a[aria-current=\"page\"],\n.onglets a[aria-current=\"page\"]:is(:hover, :focus-visible, :active) { background: var(--menu-entree); border-color: var(--bronze-selection);", css);
+        Assert.Contains("--bronze-selection: #9C6327; --bronze-selection-bord: #B5762F; --bronze-selection-entete: #E3A869;", css);
+        Assert.Contains(".btn-langue[aria-pressed=\"true\"],", css);
+        // Le cache de l'application change de version pour que les téléphones reçoivent la nouvelle feuille
+        var version = Regex.Match(File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "sw.js")), @"const VERSION = 'qarib-v(\d+)';");
+        Assert.True(version.Success && int.Parse(version.Groups[1].Value) >= 14);
+    }
+
+    [Fact]
     public void La_route_de_la_fiche_d_une_officine_est_celle_du_QR_des_tickets_et_des_affiches()
     {
         // Le QR de l'affiche et du ticket encode <adresse>/#/officine/<identifiant public> : même route que l'application

@@ -100,7 +100,8 @@
             @foreach (var r in DomaineCourant.Rubriques)
             {
                 var actif = string.Equals(r.Adresse, Chemin.Length == 0 ? "officines" : Chemin, StringComparison.OrdinalIgnoreCase);
-                <a href="@r.Adresse" class="@(actif ? "active" : null)" aria-current="@(actif ? "page" : null)">@r.Libelle</a>
+                @* Une ligne par entrée (style du poste, 2026-12-15) : libellé trop long raccourci par « … », nom complet en infobulle *@
+                <a href="@r.Adresse" class="@(actif ? "active" : null)" aria-current="@(actif ? "page" : null)" title="@r.Libelle">@r.Libelle</a>
             }
         </nav>
         <main>
@@ -115,7 +116,7 @@ else if (Ouverte && RubriquesOfficine.Count > 0)
             <span class="nav-groupe-titre">@Info!.Nom</span>
             @foreach (var r in RubriquesOfficine)
             {
-                <a href="@r.Adresse" class="@(RubriqueActive(r) ? "active" : null)" aria-current="@(RubriqueActive(r) ? "page" : null)">@r.Libelle</a>
+                <a href="@r.Adresse" class="@(RubriqueActive(r) ? "active" : null)" aria-current="@(RubriqueActive(r) ? "page" : null)" title="@r.Libelle">@r.Libelle</a>
             }
             @* « Retirer » : action destructive, isolée en bas du menu (zone danger) ; pas pour une officine légère (un seul compte, tenu par l'éditeur) *@
             @if (!Info.Legere)
