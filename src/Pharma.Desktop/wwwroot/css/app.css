@@ -28,10 +28,11 @@
   --accent-clair: #E3F3F0;
   --accent-trait: #99D3CB;
   --ambre: #E08A1E;          /* accent chaud : repères de navigation et soulignés, jamais pour une alerte */
+  --focus: #B86408;          /* contour de focus (2026-12-15, décision du titulaire) : ambre plus foncé, contraste ≥ 3 (3,93 sur --surface, 3,57 sur --fond) ; l'ambre donnait 2,45 */
   --bronze: #8A5A24; --bronze-fond: #F5EADB; --bronze-trait: #C99A64;   /* rendu de monnaie à la caisse (2026-11-18) */
   /* Sélection en bronze plus clair (décision du titulaire du 2026-12-15), thème clair : texte, picto et filet fin #9C6327 (4,52 sur --surface),
      bords gauche 4 px et bas 3 px #B5762F (3,42), contour des domaines ouverts du menu du haut #E3A869 (2,62 sur le vert) ; le rendu de monnaie garde --bronze */
-  --bronze-selection: #9C6327; --bronze-selection-bord: #B5762F; --bronze-selection-entete: #E3A869;
+  --bronze-selection: #9C6327; --bronze-selection-bord: #B5762F; --bronze-selection-entete: #E3A869;  --ombre-choisi: 0 6px 8px -4px rgba(16, 24, 40, 0.45); --ombre-poignee: 0 2px 6px rgba(16, 24, 40, 0.18); --ombre-appui: inset 2px 2px 5px rgba(16, 24, 40, 0.35);   /* relief + ombre de la sélection (2026-12-15) */
 --recu-texte: #14532D; --recu-fond: #E3F4E8; --recu-trait: #1F7A43;   /* caisse, maquette A (2026-12-01) : montant reçu en vert */
 --rendu-texte: #6B3F14; --rendu-fond: #F6E6D4; --rendu-trait: #A86A32;   /* caisse, maquette A (2026-12-01) : bloc « Rendu » en bronze */
 --mc-texte: #FFFFFF; --mc-fond: #5B3FA8;   /* pastille « MC » (malade chronique), violet de la maquette : contraste 7,7:1 */
@@ -844,8 +845,8 @@ details.avance[open] summary { margin-bottom: 8px; }
     --accent-clair: #123A36;
     --accent-trait: #1F5F59;
     --accent-texte: #2DD4BF;
-    --ambre: #F0A040;
-    --bronze: #E3A869; --bronze-fond: #2E2317; --bronze-trait: #7A5530; --bronze-selection: #E3A869; --bronze-selection-bord: #E3A869; --bronze-selection-entete: #E3A869;
+    --ambre: #F0A040; --focus: #F0A040;
+    --bronze: #E3A869; --bronze-fond: #2E2317; --bronze-trait: #7A5530; --bronze-selection: #E3A869; --bronze-selection-bord: #E3A869; --bronze-selection-entete: #E3A869; --ombre-choisi: 0 6px 8px -4px rgba(0, 0, 0, 0.75); --ombre-poignee: 0 2px 6px rgba(0, 0, 0, 0.6); --ombre-appui: inset 2px 2px 6px rgba(0, 0, 0, 0.8);
 --recu-texte: #9FF0B8; --recu-fond: #173B26; --recu-trait: #2F7A4A;
 --rendu-texte: #F0C08A; --rendu-fond: #3A2615; --rendu-trait: #A86A32;
 --mc-texte: #FFFFFF; --mc-fond: #6A4FC0;   /* violet de la maquette un peu éclairci sur fond sombre : contraste 6,0:1 */
@@ -878,8 +879,8 @@ details.avance[open] summary { margin-bottom: 8px; }
   --accent-clair: #123A36;
   --accent-trait: #1F5F59;
   --accent-texte: #2DD4BF;
-  --ambre: #F0A040;
-  --bronze: #E3A869; --bronze-fond: #2E2317; --bronze-trait: #7A5530; --bronze-selection: #E3A869; --bronze-selection-bord: #E3A869; --bronze-selection-entete: #E3A869;
+  --ambre: #F0A040; --focus: #F0A040;
+  --bronze: #E3A869; --bronze-fond: #2E2317; --bronze-trait: #7A5530; --bronze-selection: #E3A869; --bronze-selection-bord: #E3A869; --bronze-selection-entete: #E3A869; --ombre-choisi: 0 6px 8px -4px rgba(0, 0, 0, 0.75); --ombre-poignee: 0 2px 6px rgba(0, 0, 0, 0.6); --ombre-appui: inset 2px 2px 6px rgba(0, 0, 0, 0.8);
 --recu-texte: #9FF0B8; --recu-fond: #173B26; --recu-trait: #2F7A4A;
 --rendu-texte: #F0C08A; --rendu-fond: #3A2615; --rendu-trait: #A86A32;
 --mc-texte: #FFFFFF; --mc-fond: #6A4FC0;
@@ -1502,6 +1503,8 @@ label .touche-caisse { color: var(--texte-2); border-color: var(--bordure-champ)
 /* Rubriques de la caisse sans objet tant qu'elle est fermée (propositions 5 et 12) : grisées, raison en petit dessous */
 .nav-rubriques .nav-inactif-caisse { display: flex; flex-direction: column; padding: 7px 12px 7px 36px; }
 .nav-rubriques .nav-inactif-caisse .detail { font-size: 12px; color: var(--texte-inactif); }
+/* Raccourci clavier après le libellé d'une entrée de menu (« Ouvrir le tiroir F8 ») : Blazor retire l'espace entre deux balises (2026-12-15) */
+.raccourci-nav { margin-left: 6px; }
 /* État vide commun d'État de la caisse et de la clôture (proposition 12) : neutre, jamais en rouge */
 .caisse-fermee { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: 640px; }
 .caisse-fermee h2 { margin: 0; }
@@ -1658,12 +1661,12 @@ a.nav-dettes .compteur { margin-left: auto; flex: none; }
 /* ---- Accessibilité (revue de design n° 8, 2026-11-29) : focus ambre, zones de clic 32 px, textes indicatifs ---- */
 /* Contour de focus ambre de 3 px sur tout élément cliquable (boutons, liens, onglets, champs, cases) ; posé en dernier et prioritaire sur les
    règles d'écran qui retiraient le contour. Exceptions : l'en-tête vert (contour blanc, l'ambre y est peu contrasté) et le champ de la palette. */
-:focus-visible:not(.palette-recherche input) { outline: 3px solid var(--ambre) !important; outline-offset: 2px; }
+:focus-visible:not(.palette-recherche input) { outline: 3px solid var(--focus) !important; outline-offset: 2px; }
 .entete :focus-visible { outline-color: #FFFFFF !important; }
 /* Champs de saisie (décision du titulaire du 2026-12-15 : « le contour des inputs lors du clic, rends-le un peu fin ») : même ambre, 2 px
    décalé de 1 px (contour, pas bordure : aucune hauteur ne change). Boutons, liens, onglets, cases et radios gardent 3 px (clavier). */
 :is(input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"], [type="range"], [type="color"], [type="file"], [type="image"]), select, textarea):focus-visible:not(.palette-recherche input) {
-  outline-width: 2px !important; outline-offset: 1px; }
+  outline-width: 1.5px !important; outline-offset: 1px; }
 /* Cases à cocher et boutons radio : zone de clic de 32 × 32 px (la case elle-même, tracée en 18 px au centre par ::before). Marge de -7 px :
    la zone déborde de 7 px de chaque côté sans rien pousser, donc aucune hauteur de ligne ni largeur de rangée ne change. */
 :root input[type="checkbox"], :root input[type="radio"] {
@@ -2855,4 +2858,120 @@ td.nombre.ecart-positif { color: var(--accent-texte); }
 @media (max-height: 800px) {
   .page.avec-menu > .nav-laterale:has(> .lien-aide) { padding-bottom: 8px; }
   .page.avec-menu > .nav-laterale > .lien-aide { max-width: calc(var(--largeur-menu, 272px) - 88px); }
+}
+/* ==== Relief + ombre de la sélection (décisions du titulaire du 2026-12-15 : « le bouton sélectionné avance légèrement, les autres
+   reculent », option « Relief + ombre », partout ; puis « les boutons qui reculent et qui avancent doivent rester alignés ») ====
+   Aucun déplacement : haut, bas et gauche de chaque bouton identiques entre sélectionné et autres. L'effet passe par le relief seul.
+   Sélectionné (mêmes sélecteurs que la sélection bronze) : ombre portée --ombre-choisi en plus des bords bronze ; fond inchangé.
+   Menu du haut (fond vert) : texte blanc et contour bronze seul gardés, seule l'ombre s'ajoute ; ses voisins ne changent pas.
+   Les autres entrées du même groupe reculent : bords gauche et bas ramenés à 2 px et 1 px (--filet-plat, ombres intérieures), sans
+   ombre, texte à 85 % (color-mix vers transparent : 4,60 en clair et 6,14 en sombre sur --menu-entree, au-dessus de 4,5) ; au survol,
+   au focus et au clic, relief normal. Seul box-shadow change : aucune taille ni position ne bouge.
+   Transition de 120 ms ; mouvement réduit : sans transition, même état final. */
+:root { --filet-plat: inset 2px 0 0 var(--accent), inset 0 -1px 0 var(--accent); }
+:is(.admin-nav, .nav-laterale) :is(a:not(.nav-resume), button.groupe-menu-titre),
+.onglets-ecran :is(a[href], button[role="tab"]),
+.puces-ecran a[href],
+.btn,
+.etiquette-caisse,
+.puce,
+.onglets-connexion button,
+.ligne-niveau .niveaux button,
+.carte-role,
+.entete .nav :is(a, .nav-bouton),
+.entete .nav-icone.avec-libelle {
+  transition: box-shadow 120ms ease, color 120ms ease, background-color 120ms ease, border-color 120ms ease; }
+@media (prefers-reduced-motion: reduce) {
+  :is(.admin-nav, .nav-laterale) :is(a:not(.nav-resume), button.groupe-menu-titre),
+  .onglets-ecran :is(a[href], button[role="tab"]),
+  .puces-ecran a[href],
+  .btn,
+  .etiquette-caisse,
+  .puce,
+  .onglets-connexion button,
+  .ligne-niveau .niveaux button,
+  .carte-role,
+  .entete .nav :is(a, .nav-bouton),
+  .entete .nav-icone.avec-libelle { transition: none; }
+}
+:is(.admin-nav, .nav-laterale) :is(a.active:not(.nav-resume), a[aria-current="page"]:not(.nav-resume), button.groupe-menu-titre.groupe-actif),
+:is(.admin-nav, .nav-laterale) :is(a.active:not(.nav-resume), a[aria-current="page"]:not(.nav-resume), button.groupe-menu-titre.groupe-actif):is(:hover, :focus-visible, :active) {
+  box-shadow: var(--filet-choisi), var(--ombre-choisi); }
+.onglets-ecran :is(a.actif[href], a.active[href], a[href][aria-current="page"], button[role="tab"][aria-selected="true"]),
+.puces-ecran a.active[href],
+.groupe-rubriques > .btn:not(:disabled):is([aria-current="page"], [aria-pressed="true"]),
+:is(.btn, .etiquette-caisse):not(.btn-principal, .btn-danger, .exige, :disabled):is([aria-pressed="true"], [aria-expanded="true"], [aria-current="page"], [aria-current="true"]),
+.puce:not(:disabled):is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], :has(input:checked)),
+.onglets-connexion button.actif,
+.ligne-niveau .niveaux button[aria-pressed="true"],
+.carte-role:not(:disabled)[aria-pressed="true"],
+.onglets-ecran :is(a.actif[href], a.active[href], a[href][aria-current="page"], button[role="tab"][aria-selected="true"]):is(:hover, :focus-visible, :active),
+.puces-ecran a.active[href]:is(:hover, :focus-visible, :active),
+.groupe-rubriques > .btn:not(:disabled):is([aria-current="page"], [aria-pressed="true"]):is(:hover, :focus-visible, :active),
+:is(.btn, .etiquette-caisse):not(.btn-principal, .btn-danger, .exige, :disabled):is([aria-pressed="true"], [aria-expanded="true"], [aria-current="page"], [aria-current="true"]):is(:hover, :focus-visible, :active),
+.puce:not(:disabled):is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], :has(input:checked)):is(:hover, :focus-visible, :active),
+.onglets-connexion button.actif:is(:hover, :focus-visible, :active),
+.ligne-niveau .niveaux button[aria-pressed="true"]:is(:hover, :focus-visible, :active),
+.carte-role:not(:disabled)[aria-pressed="true"]:is(:hover, :focus-visible, :active) {
+  box-shadow: var(--filet-choisi), var(--ombre-choisi); }
+:is(.btn, .etiquette-caisse):not(.btn-principal, .btn-danger, .exige, :disabled):is([aria-pressed="true"], [aria-expanded="true"], [aria-current="page"], [aria-current="true"]):is(:hover, :focus-visible),
+.puce:not(:disabled):is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], :has(input:checked)):is(:hover, :focus-visible) {
+  box-shadow: var(--filet-choisi), 0 0 0 3px color-mix(in srgb, var(--bronze-selection-bord) 28%, transparent), var(--ombre-choisi); }
+.entete .nav :is(a.active, a[aria-current="page"], .nav-bouton.active, .nav-bouton[aria-expanded="true"]),
+.entete .nav-icone.avec-libelle:is(.active, [aria-current="page"]),
+.entete .nav :is(a.active, a[aria-current="page"], .nav-bouton.active, .nav-bouton[aria-expanded="true"]):is(:hover, :focus-visible, :active),
+.entete .nav-icone.avec-libelle:is(.active, [aria-current="page"]):is(:hover, :focus-visible, :active) {
+  box-shadow: inset 0 0 0 1px var(--bronze-selection-entete), inset 4px 0 0 var(--bronze-selection-entete), inset 0 -3px 0 var(--bronze-selection-entete), var(--ombre-choisi); }
+:is(.admin-nav, .nav-laterale):has(:is(a.active:not(.nav-resume), a[aria-current="page"]:not(.nav-resume))) :is(a:not(.nav-resume, .active, [aria-current="page"]), button.groupe-menu-titre:not(.groupe-actif)):not(:hover, :focus-visible, :active),
+.onglets-ecran:has(:is(a.actif[href], a.active[href], a[href][aria-current="page"], button[role="tab"][aria-selected="true"])) :is(a[href]:not(.actif, .active, [aria-current="page"]), button[role="tab"]:not([aria-selected="true"])):not(:hover, :focus-visible, :active),
+.puces-ecran:has(a.active[href]) a[href]:not(.active):not(:hover, :focus-visible, :active),
+.groupe-rubriques:has(> .btn:is([aria-current="page"], [aria-pressed="true"])) > .btn:not(:disabled, [aria-current="page"], [aria-pressed="true"]):not(:hover, :focus-visible, :active),
+*:has(> .btn[aria-pressed="true"]:not(.btn-principal, .btn-danger, :disabled)) > .btn[aria-pressed="false"]:not(.btn-principal, .btn-danger, :disabled):not(:hover, :focus-visible, :active),
+*:has(> .puce:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], :has(input:checked))) > .puce:not(:disabled, [aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], :has(input:checked)):not(:hover, :focus-visible, :active),
+.onglets-connexion:has(button.actif) button:not(.actif):not(:hover, :focus-visible, :active),
+.ligne-niveau .niveaux:has(button[aria-pressed="true"]) button:not(:disabled, [aria-pressed="true"]):not(:hover, :focus-visible, :active),
+.entete-scan .actions-attente:has(> .btn[aria-expanded="true"]) > .btn:not(:disabled, [aria-expanded="true"]):not(:hover, :focus-visible, :active),
+.ligne-patient:has(> :is(.etiquette-caisse, .btn)[aria-expanded="true"]) > :is(.etiquette-caisse:not(.exige, [aria-expanded="true"]), .btn:not(.btn-principal, .btn-danger, :disabled, [aria-expanded="true"])):not(:hover, :focus-visible, :active) {
+  box-shadow: var(--filet-plat); color: color-mix(in srgb, var(--accent-texte) 85%, transparent); }
+/* ==== Effet d'appui sur tous les boutons (titulaire, 2026-12-15 : « le click sur le bouton doit donner impression qu'on appuie : ça le
+   fait reculer puis avancer en bronze, à faire sur tous les boutons ») ====
+   Les boutons restent alignés : rien ne bouge, ni taille, ni marge, ni bordure ; seuls box-shadow, background-color et color changent.
+   Pendant l'appui (:active : souris, toucher, Entrée, Espace) : enfoncé = relief aplati, ombre intérieure en haut à gauche (--ombre-appui),
+   fond assombri de 8 % (color-mix sur le jeton du fond), aucune ombre portée ; texte --accent-texte (contraste au moins 4,5 en clair et
+   en sombre ; le bronze sur un fond assombri passerait sous 4,5). Bouton principal et bouton danger (même liste, un cran plus précis) : fond plein assombri, texte blanc.
+   Au relâchement : la classe « appui-relache », posée par js/poste.js (pointerup, Entrée, Espace) et retirée à la fin de l'animation,
+   rejoue en 250 ms l'avance en bronze (bords --bronze-selection-bord, ombre --ombre-choisi, tenue un peu plus de 100 ms) puis le retour à l'état normal ; un bouton de
+   sélection reste ensuite en bronze. Mouvement réduit : état enfoncé gardé, sans animation. Boutons inactifs exclus. */
+@keyframes appui-bronze { 0%, 45% { box-shadow: inset 0 0 0 2px var(--bronze-selection-bord), var(--ombre-choisi); } }
+@keyframes appui-bronze-entete { 0%, 45% { box-shadow: inset 0 0 0 2px var(--bronze-selection-entete), var(--ombre-choisi); } }
+:is(.btn, .puce, .lien-bouton, .tuile-lien, .carte-reglage, .carte-role, .carte-compte-ouvrir, .etiquette-caisse, .onglets-ecran :is(a[href], button[role="tab"]), .puces-ecran a[href], .onglets-connexion button, .ligne-niveau .niveaux button, :is(.admin-nav, .nav-laterale) :is(a:not(.nav-resume), button.groupe-menu-titre)):not(:disabled, [aria-disabled="true"]):active {
+  background-color: color-mix(in srgb, var(--menu-entree) 92%, black) !important; color: var(--accent-texte) !important;
+  box-shadow: var(--ombre-appui) !important; transition: none !important; }
+:is(.btn, .puce, .lien-bouton, .tuile-lien, .carte-reglage, .carte-role, .carte-compte-ouvrir, .etiquette-caisse, .onglets-ecran :is(a[href], button[role="tab"]), .puces-ecran a[href], .onglets-connexion button, .ligne-niveau .niveaux button, :is(.admin-nav, .nav-laterale) :is(a:not(.nav-resume), button.groupe-menu-titre)):is(.btn-principal):not(:disabled, [aria-disabled="true"]):active { background-color: color-mix(in srgb, var(--accent) 82%, black) !important; color: var(--sur-accent) !important; }
+:is(.btn, .puce, .lien-bouton, .tuile-lien, .carte-reglage, .carte-role, .carte-compte-ouvrir, .etiquette-caisse, .onglets-ecran :is(a[href], button[role="tab"]), .puces-ecran a[href], .onglets-connexion button, .ligne-niveau .niveaux button, :is(.admin-nav, .nav-laterale) :is(a:not(.nav-resume), button.groupe-menu-titre)):is(.btn-danger):not(:disabled, [aria-disabled="true"]):active { background-color: color-mix(in srgb, var(--urgent-vif) 82%, black) !important; color: var(--sur-accent) !important; }
+:is(.entete .nav :is(a, .nav-bouton), .entete .nav-icone, .entete :is(.btn, .lien-bouton):not(.menu-panneau *)):not(:disabled, [aria-disabled="true"]):active {
+  background-color: color-mix(in srgb, black 16%, transparent) !important; color: var(--sur-accent) !important; box-shadow: var(--ombre-appui) !important;
+  transition: none !important; }
+:is(.btn, .puce, .lien-bouton, .tuile-lien, .carte-reglage, .carte-role, .carte-compte-ouvrir, .etiquette-caisse, .onglets-ecran :is(a[href], button[role="tab"]), .puces-ecran a[href], .onglets-connexion button, .ligne-niveau .niveaux button, :is(.admin-nav, .nav-laterale) :is(a:not(.nav-resume), button.groupe-menu-titre)).appui-relache:not(:disabled, [aria-disabled="true"]) { animation: appui-bronze 250ms ease-out; }
+:is(.entete .nav :is(a, .nav-bouton), .entete .nav-icone, .entete :is(.btn, .lien-bouton):not(.menu-panneau *)).appui-relache:not(:disabled, [aria-disabled="true"]) { animation: appui-bronze-entete 250ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .appui-relache { animation: none !important; } }
+
+/* ==== Poignée ronde « réduire / ouvrir le menu » (choix B du titulaire, 2026-12-15, maquette menu-reduire-1215) ====
+   Bouton rond de 32 px (zone de clic de 44 px) à cheval sur le bord droit du menu vertical, en haut, chevron ‹ ou › ; remplace le bloc
+   vert « « » / « » » fixé en bas (34 px de haut). Placé par ancrage CSS sur le menu : fixé, il n'est pas coupé par le défilement du menu ;
+   sans ancrage (ancien moteur), il reste fixé en bas sur le bord du menu. Aucun déplacement du menu ni de ses entrées. */
+:is(.nav-laterale, .admin-nav) { anchor-name: --menu-vertical; }
+.page.avec-menu > .nav-laterale, .page.admin > .admin-nav { padding-bottom: 12px; }
+:is(.nav-laterale, .admin-nav) :is(.replier-menu, .reduire-menu) { position: fixed; position-anchor: --menu-vertical; z-index: 6;
+  top: calc(anchor(top) + 6px); left: calc(anchor(right) - 16px); bottom: auto; right: auto; align-self: auto;
+  width: 32px; height: 32px; min-height: 0; margin: 0; padding: 0; display: grid; place-items: center; border-radius: 50%;
+  border: 1px solid var(--bordure-champ); background: var(--surface); color: var(--accent-texte); box-shadow: var(--ombre-poignee); cursor: pointer; }
+:is(.nav-laterale, .admin-nav) :is(.replier-menu, .reduire-menu)::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; }
+:is(.nav-laterale, .admin-nav) :is(.replier-menu, .reduire-menu):is(:hover, :focus-visible) { background: var(--accent); color: var(--sur-accent);
+  border-color: var(--accent); outline: none; }
+:is(.nav-laterale, .admin-nav) :is(.replier-menu, .reduire-menu):active { box-shadow: var(--ombre-appui); }
+:is(.nav-laterale, .admin-nav) :is(.replier-menu, .reduire-menu) .chevron-poignee { width: 16px; height: 16px; fill: none; stroke: currentColor;
+  stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+@supports not (anchor-name: --menu-vertical) {
+  :is(.nav-laterale, .admin-nav) :is(.replier-menu, .reduire-menu) { top: auto; bottom: calc(40px + var(--bandeau-bas, 0px)); left: calc(var(--largeur-menu, 272px) - 16px); }
 }

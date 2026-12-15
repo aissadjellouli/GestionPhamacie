@@ -160,6 +160,12 @@ public interface IPatients
     /// <summary>Remplace l'identité, les coordonnées, l'organisme, la case « chronique » et le plafond (pas la dette). Faux si absent.</summary>
     Task<bool> ModifierAsync(FichePatient fiche, CancellationToken ct = default);
     /// <summary>
+    /// Comme <see cref="ModifierAsync"/>, avec les canaux pour prévenir le patient dans la MÊME écriture (2026-12-15, décision du
+    /// titulaire : une seule transaction pour la fiche et ses canaux). Accord « par message » = SMS ou e-mail, daté quand il change.
+    /// </summary>
+    Task<bool> ModifierAvecCanauxAsync(FichePatient fiche, CanauxPrevenirFiche canaux, DateTime quandUtc, CancellationToken ct = default) =>
+        throw new NotSupportedException("Enregistrement de la fiche avec ses canaux non pris en charge par ce dépôt.");
+    /// <summary>
     /// Patient (autre que <paramref name="sauf"/>) dont le n° d'assuré, réduit à ses chiffres (n° + suffixe), vaut <paramref name="chiffres"/> ;
     /// null s'il n'y en a pas (index unique ux_patient_num_assure, script 089).
     /// </summary>
@@ -198,9 +204,16 @@ public static class RegleNumAssure
 /// Modification de la fiche d'un patient (droit de vendre, comme sa création à la caisse). Chaque champ changé est inscrit au
 /// journal, avec l'ancienne et la nouvelle valeur. Un téléphone repris hors format reste accepté tant qu'on n'y touche pas.
 /// </summary>
+/// <summary>Canaux cochés sur la fiche pour prévenir le patient (SMS, e-mail, appel), enregistrés avec la fiche.</summary>
+public sealed record CanauxPrevenirFiche(bool Sms, bool Email, bool Appel);
+
 public sealed class ModifierPatient(IPatients patients, Commun.IJournal journal, Commun.IHorloge horloge, Securite.IPermissionService? droits = null)
 {
-    public async Task ExecuterAsync(FichePatient saisie, long utilisateurId, CancellationToken ct = default)
+    public Task ExecuterAsync(FichePatient saisie, long utilisateurId, CancellationToken ct = default) =>
+        ExecuterAsync(saisie, utilisateurId, null, ct);
+
+    /// <param name="canaux">Non null : canaux enregistrés dans la même écriture que la fiche (contrôlés avant par l'appelant).</param>
+    public async Task ExecuterAsync(FichePatient saisie, long utilisateurId, CanauxPrevenirFiche? canaux, CancellationToken ct = default)
     {
         var actuelle = await patients.FicheAsync(saisie.Id, ct) ?? throw new RegleMetierException("Patient introuvable.");
         if (string.IsNullOrWhiteSpace(saisie.Nom)) throw new RegleMetierException("Le nom du patient est obligatoire.", "nom_patient");
@@ -223,7 +236,10 @@ public sealed class ModifierPatient(IPatients patients, Commun.IJournal journal,
             await RegleNumAssure.VerifierAsync(patients, fiche.NumAssure, fiche.Id, ct);
         if (fiche.Lien != actuelle.Lien || fiche.AssurePrincipalId != actuelle.AssurePrincipalId)
             await FamillePatient.VerifierAsync(patients, fiche.Id, fiche.Lien, fiche.AssurePrincipalId, ct);
-        if (!await patients.ModifierAsync(fiche, ct)) throw new RegleMetierException("Patient introuvable.");
+        var ecrit = canaux is { } c
+            ? await patients.ModifierAvecCanauxAsync(fiche, c, horloge.MaintenantUtc, ct)
+            : await patients.ModifierAsync(fiche, ct);
+        if (!ecrit) throw new RegleMetierException("Patient introuvable.");
 
         var changes = new Dictionary<string, object?>();
         void Comparer(string nom, object? avant, object? apres) { if (!Equals(avant, apres)) changes[nom] = new { avant, apres }; }

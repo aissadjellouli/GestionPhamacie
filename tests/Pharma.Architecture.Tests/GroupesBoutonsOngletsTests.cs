@@ -29,7 +29,9 @@ public class GroupesBoutonsOngletsTests
         var css = Lire("src", "Pharma.Desktop", "wwwroot", "css", "app.css");
         var i = css.IndexOf("/* ==== Groupes de boutons et d'onglets : même relief et même sélection partout", StringComparison.Ordinal);
         Assert.True(i >= 0);
-        var bloc = css[i..];
+        // Ce bloc seulement, jusqu'au marqueur suivant (l'effet d'appui du 2026-12-15, plus loin, pose le texte blanc du bouton principal enfoncé)
+        var j = css.IndexOf("/* ====", i + 10, StringComparison.Ordinal);
+        var bloc = j < 0 ? css[i..] : css[i..j];
         foreach (var s in new[] { ".groupe-rubriques > .btn:not(:disabled),", ".btn[aria-pressed]:not(.btn-principal, .btn-danger, :disabled),", ".puce:not(:disabled),",
                      ".onglets-ecran.onglets-vue button[role=\"tab\"],", ".onglets-connexion button,", ".ligne-niveau .niveaux button:not(:disabled),", ".carte-role:not(:disabled) {" })
             Assert.Contains(s, bloc);

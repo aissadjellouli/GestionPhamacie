@@ -54,7 +54,9 @@
                     <a href="@d.Lien(Session)" class="@(actif ? "active" : null)" aria-current="@(actif ? "page" : null)" data-touche="@d.Touche"
                        title="@($"{d.Libelle} (Ctrl + Maj + {d.Touche})")">
                         @d.Libelle
-                        @if (d.Id == "stock" && urgentes > 0 && Chemin != "")
+                        @* Compteur d'alertes du Stock gardé sur tous les écrans, l'écran des alertes compris, comme celui des Finances
+                           (décision du titulaire du 2026-12-15) : il ne baisse que quand les alertes sont traitées *@
+                        @if (d.Id == "stock" && urgentes > 0)
                         {
                             <span class="compteur" aria-label="@($"{urgentes} alertes urgentes")">@urgentes</span>
                         }

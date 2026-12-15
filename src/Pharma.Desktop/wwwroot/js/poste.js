@@ -905,3 +905,24 @@ window.pharma.lecture = (function () {
   }
   return { surveiller: surveiller };
 })();
+
+// Effet d'appui (titulaire, 2026-12-15 : « ça le fait reculer puis avancer en bronze, à faire sur tous les boutons ») : au relâchement
+// (pointerup, ou Entrée et Espace au clavier), la classe « appui-relache » est reposée sur le bouton pour rejouer l'avance en bronze
+// (animation CSS de 250 ms, feuille de style), même sur un bouton déjà focalisé ; elle est retirée à la fin de l'animation. L'état
+// enfoncé pendant l'appui est en CSS seul (:active). Bouton inactif : rien.
+(function () {
+  var CIBLES = "button, a[href], summary, [role='button'], [role='tab'], .puce, .etiquette-caisse, .carte-role";
+  function rejouer(evenement) {
+    var cible = evenement.target && evenement.target.closest ? evenement.target.closest(CIBLES) : null;
+    if (!cible || cible.matches(":disabled, [aria-disabled='true']")) return;
+    cible.classList.remove("appui-relache");
+    void cible.offsetWidth;   // relance l'animation même si la classe était encore posée
+    cible.classList.add("appui-relache");
+    setTimeout(function () { cible.classList.remove("appui-relache"); }, 600);   // si l'animation ne démarre pas (mouvement réduit)
+  }
+  document.addEventListener("pointerup", rejouer, true);
+  document.addEventListener("keyup", function (e) { if (e.key === "Enter" || e.key === " ") rejouer(e); }, true);
+  document.addEventListener("animationend", function (e) {
+    if (e.animationName && e.animationName.indexOf("appui-bronze") === 0 && e.target.classList) e.target.classList.remove("appui-relache");
+  }, true);
+})();

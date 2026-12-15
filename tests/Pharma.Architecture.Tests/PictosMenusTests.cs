@@ -40,23 +40,24 @@ public class PictosMenusTests
     }
 
     [Fact]
-    public void Chaque_menu_a_le_bouton_reduire_et_rouvrir_en_bas()
+    public void Chaque_menu_a_la_poignee_ronde_reduire_et_rouvrir()
     {
         foreach (var (fichier, classe) in new[] { (Lire("Composants", "Mise", "NavDomaine.razor"), "reduire-menu"),
                                                   (Lire("Composants", "Mise", "NavAdmin.razor"), "reduire-menu"),
                                                   (Lire("Composants", "Caisse", "NavCaisse.razor"), "replier-menu") })
         {
             Assert.Contains($"class=\"{classe}\"", fichier);
-            Assert.Matches(@"\? ""»"" : ""«""\)</button>", fichier);
+            Assert.Matches(@"<svg class=""chevron-poignee"" viewBox=""0 0 24 24"" aria-hidden=""true""><path d=""@\((reduit|replie) \? ""M9 18l6-6-6-6"" : ""M15 18l-6-6 6-6""\)"" /></svg></button>", fichier);
+            Assert.Contains("aria-label=\"@(", fichier);
         }
-        // Bouton en bas du menu (demande du titulaire du 2026-12-08) : après les entrées du menu, poussé en bas de la colonne
+        // Poignée ronde sur le bord du menu (choix B du titulaire, 2026-12-15) : après les entrées dans le code, placée en haut par ancrage CSS
         var domaine = Lire("Composants", "Mise", "NavDomaine.razor");
         Assert.True(domaine.IndexOf("class=\"reduire-menu\"", StringComparison.Ordinal) > domaine.IndexOf("</CascadingValue>", StringComparison.Ordinal));
         var admin = Lire("Composants", "Mise", "NavAdmin.razor");
         Assert.True(admin.IndexOf("class=\"reduire-menu\"", StringComparison.Ordinal) > admin.IndexOf("@foreach (var r in courant.Ecrans)", StringComparison.Ordinal));
         var caisse = Lire("Composants", "Caisse", "NavCaisse.razor");
         Assert.True(caisse.IndexOf("class=\"replier-menu\"", StringComparison.Ordinal) > caisse.IndexOf("<AideEcran Cle=\"caisse\"", StringComparison.Ordinal));
-        Assert.Contains(":is(.nav-laterale, .admin-nav) :is(.replier-menu, .reduire-menu) { margin: 0; position: fixed; z-index: 3;",
+        Assert.Contains(":is(.nav-laterale, .admin-nav) :is(.replier-menu, .reduire-menu) { position: fixed; position-anchor: --menu-vertical; z-index: 6;",
             File.ReadAllText(Path.Combine(BaseJetableM4.RacineDepot(), "src", "Pharma.Desktop", "wwwroot", "css", "app.css")));
         // Le choix est commun aux menus des domaines et des Réglages, retenu pour l'employé (EtatMenus)
         Assert.Contains("RepliMenu.Cle", Lire("Composants", "Mise", "NavDomaine.razor"));

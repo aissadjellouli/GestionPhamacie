@@ -101,12 +101,25 @@ public sealed class PatientsSql(NpgsqlDataSource db) : IPatients, IMedecins, IOr
         return liste;
     }
 
-    public async Task<bool> ModifierAsync(FichePatient f, CancellationToken ct = default)
+    public Task<bool> ModifierAsync(FichePatient f, CancellationToken ct = default) => EcrireFicheAsync(f, null, default, ct);
+
+    /// <summary>Fiche et canaux pour prévenir le patient dans UNE seule instruction UPDATE (atomique) : jamais l'une sans l'autre.</summary>
+    public Task<bool> ModifierAvecCanauxAsync(FichePatient f, CanauxPrevenirFiche canaux, DateTime quandUtc, CancellationToken ct = default) =>
+        EcrireFicheAsync(f, canaux, quandUtc, ct);
+
+    private async Task<bool> EcrireFicheAsync(FichePatient f, CanauxPrevenirFiche? canaux, DateTime quandUtc, CancellationToken ct)
     {
-        await using var cmd = db.CreateCommand("""
+        // Canaux (script 254) : accord « par message » = SMS ou e-mail, daté seulement quand il change (comme EnregistrerChoixAsync)
+        var sqlCanaux = canaux is null ? "" : """
+            ,
+                               prevenir_sms = $14, prevenir_email = $15, prevenir_appel = $16,
+                               consentement_sms_le = CASE WHEN consentement_sms IS DISTINCT FROM ($14 OR $15) THEN $17 ELSE consentement_sms_le END,
+                               consentement_sms = ($14 OR $15)
+            """;
+        await using var cmd = db.CreateCommand($"""
             UPDATE patient SET nom = $2, prenom = $3, date_naissance = $4, telephone = $5, email = $6, num_assure = $7,
                                organisme_id = $8, est_chronique = $9, plafond_credit = $10, lien = $11, assure_principal_id = $12,
-                               date_fin_droit = $13
+                               date_fin_droit = $13{sqlCanaux}
             WHERE id = $1
             """);
         cmd.Parameters.AddWithValue(f.Id);
@@ -122,6 +135,13 @@ public sealed class PatientsSql(NpgsqlDataSource db) : IPatients, IMedecins, IOr
         cmd.Parameters.Add(Nullable(f.Lien, NpgsqlDbType.Text));
         cmd.Parameters.Add(Nullable(f.AssurePrincipalId, NpgsqlDbType.Bigint));
         cmd.Parameters.Add(Nullable(f.DateFinDroit, NpgsqlDbType.Date));
+        if (canaux is { } c)
+        {
+            cmd.Parameters.AddWithValue(c.Sms);
+            cmd.Parameters.AddWithValue(c.Email);
+            cmd.Parameters.AddWithValue(c.Appel);
+            cmd.Parameters.AddWithValue(DateTime.SpecifyKind(quandUtc, DateTimeKind.Utc));
+        }
         try { return await cmd.ExecuteNonQueryAsync(ct) > 0; }
         catch (PostgresException e) when (AssureEnDouble(e)) { throw await RefusAssureAsync(f.NumAssure, f.Id, ct); }
     }

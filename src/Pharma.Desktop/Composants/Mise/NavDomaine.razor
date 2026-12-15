@@ -66,7 +66,7 @@
     @if (AvecRepli)
     {
         <button type="button" class="reduire-menu" data-champ="reduire_menu" aria-pressed="@(reduit ? "true" : "false")"
-                title="@(reduit ? "Ouvrir le menu (pictos et libellés)" : "Réduire le menu (garde seulement les pictos)")" @onclick="Basculer">@(reduit ? "»" : "«")</button>
+                title="@(reduit ? "Ouvrir le menu (pictos et libellés)" : "Réduire le menu (garde seulement les pictos)")" @onclick="Basculer" aria-label="@(reduit ? "Ouvrir le menu" : "Réduire le menu")"><svg class="chevron-poignee" viewBox="0 0 24 24" aria-hidden="true"><path d="@(reduit ? "M9 18l6-6-6-6" : "M15 18l-6-6 6-6")" /></svg></button>
     }
 </nav>
 }

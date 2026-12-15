@@ -446,6 +446,33 @@ public sealed class ChoixPrevenirPatient(IDemandesPatients demandes, IPermission
         Controler(actuel, sms, email, appel, tel, mail, telChange, mailChange);
     }
 
+    /// <summary>
+    /// Fiche enregistrée sans toucher aux cases (2026-12-15, décision du titulaire) : vider le numéro ou l'adresse dont a besoin un canal
+    /// déjà choisi est refusé. Seul le RETRAIT est contrôlé : un ancien choix sans coordonnée reste tel quel (Q4), et un fixe à la place du
+    /// mobile reste signalé sans être bloqué ([À CONFIRMER], recommandation validée).
+    /// </summary>
+    public async Task ControlerRetraitAsync(long patientId, string? telephoneFiche, string? emailFiche, CancellationToken ct = default)
+    {
+        var actuel = await demandes.ChoixAsync(patientId, ct) ?? throw new RegleMetierException("Patient introuvable.");
+        var telRetire = string.IsNullOrWhiteSpace(telephoneFiche) && !string.IsNullOrWhiteSpace(actuel.Telephone);
+        var mailRetire = string.IsNullOrWhiteSpace(emailFiche) && !string.IsNullOrWhiteSpace(actuel.AdresseEmail);
+        if (telRetire && actuel.Accord && actuel.Sms)
+            throw new RegleMetierException("Numéro retiré refusé : le patient est prévenu par SMS. Décochez d’abord SMS, ou gardez un numéro.", "telephone");
+        if (telRetire && actuel.Appel)
+            throw new RegleMetierException("Numéro retiré refusé : le patient est prévenu par appel. Décochez d’abord Appel, ou gardez un numéro.", "telephone");
+        if (mailRetire && actuel.Accord && actuel.Email)
+            throw new RegleMetierException("Adresse retirée refusée : le patient est prévenu par e-mail. Décochez d’abord E-mail, ou gardez une adresse.", "email");
+    }
+
+    /// <summary>Journal du choix enregistré avec la fiche (même action que <see cref="EnregistrerAsync"/>, coordonnées non saisies ici).</summary>
+    public Task JournaliserAvecFicheAsync(long patientId, CanauxFiche c, bool telChange, bool mailChange, long utilisateurId, CancellationToken ct = default) =>
+        journal.EcrireAsync(utilisateurId, "consentement_sms_patient", "patient", patientId,
+            new Dictionary<string, object?>
+            {
+                ["accord"] = c.Sms || c.Email, ["sms"] = c.Sms, ["email"] = c.Email, ["appel"] = c.Appel,
+                ["telephone_modifie"] = telChange, ["email_modifie"] = mailChange
+            }, Permissions.CaisseVendre, ct);
+
     /// <summary>Un canal nouvellement choisi, ou dont la coordonnée change, exige sa coordonnée valable (ControleCoordonnees).</summary>
     private static void Controler(ChoixPrevenir actuel, bool sms, bool email, bool appel, string? tel, string? mail, bool telChange, bool mailChange)
     {
@@ -461,18 +488,26 @@ public sealed record CanauxFiche(bool Sms, bool Email, bool Appel);
 /// <summary>
 /// Fiche du patient et canaux pour le prévenir enregistrés d'un coup (2026-12-15, décision du titulaire) : les canaux choisis sont
 /// contrôlés avec les nouvelles coordonnées AVANT tout enregistrement ; un canal refusé, et rien n'est enregistré (ni la fiche ni le
-/// choix). Puis la fiche (ses propres contrôles avant écriture), puis le choix. [À CONFIRMER] Deux écritures successives (deux dépôts),
-/// pas une seule transaction : seule une panne technique entre les deux laisserait la fiche sans le choix.
+/// choix). Puis la fiche et le choix dans UNE seule écriture (2026-12-15, décision du titulaire : une seule transaction ;
+/// IPatients.ModifierAvecCanauxAsync, un seul UPDATE). Sans canaux envoyés : vider une coordonnée dont un canal choisi a besoin est refusé.
 /// </summary>
 public sealed class ModifierFichePatientEtChoix(Patients.ModifierPatient modifier, ChoixPrevenirPatient choix)
 {
-    /// <param name="canaux">Null : canaux inchangés (rien n'est contrôlé ni enregistré pour eux).</param>
+    /// <param name="canaux">Null : canaux inchangés (seul le retrait d'une coordonnée nécessaire est contrôlé).</param>
     public async Task ExecuterAsync(Patients.FichePatient saisie, CanauxFiche? canaux, long utilisateurId, CancellationToken ct = default)
     {
-        if (canaux is { } c)
-            await choix.ControlerAvantFicheAsync(saisie.Id, c.Sms, c.Email, c.Appel, saisie.Telephone, saisie.Email, utilisateurId, ct);
-        await modifier.ExecuterAsync(saisie, utilisateurId, ct);
-        if (canaux is { } k)
-            await choix.EnregistrerAsync(saisie.Id, k.Sms, k.Email, k.Appel, null, null, utilisateurId, ct);
+        if (canaux is not { } c)
+        {
+            await choix.ControlerRetraitAsync(saisie.Id, saisie.Telephone, saisie.Email, ct);
+            await modifier.ExecuterAsync(saisie, utilisateurId, ct);
+            return;
+        }
+        await choix.ControlerAvantFicheAsync(saisie.Id, c.Sms, c.Email, c.Appel, saisie.Telephone, saisie.Email, utilisateurId, ct);
+        var avant = await choix.LireAsync(saisie.Id, ct);
+        await modifier.ExecuterAsync(saisie, utilisateurId, new Patients.CanauxPrevenirFiche(c.Sms, c.Email, c.Appel), ct);
+        static string? Net(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+        await choix.JournaliserAvecFicheAsync(saisie.Id, c,
+            Net(saisie.Telephone) != Net(avant.Telephone),
+            !string.Equals(Net(saisie.Email), Net(avant.AdresseEmail), StringComparison.OrdinalIgnoreCase), utilisateurId, ct);
     }
 }

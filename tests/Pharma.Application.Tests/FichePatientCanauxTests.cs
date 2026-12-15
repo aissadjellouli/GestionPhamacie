@@ -22,6 +22,20 @@ internal sealed class FicheEtChoixEnMemoire(DemandesPatientsEnMemoire choix, Fic
         choix.Choix[f.Id] = choix.Choix[f.Id] with { Telephone = f.Telephone, AdresseEmail = f.Email };
         return Task.FromResult(true);
     }
+
+    /// <summary>Une seule écriture pour la fiche et ses canaux (comme le seul UPDATE de PatientsSql).</summary>
+    public int EcrituresAvecCanaux { get; private set; }
+    public Task<bool> ModifierAvecCanauxAsync(FichePatient f, CanauxPrevenirFiche c, DateTime quandUtc, CancellationToken ct = default)
+    {
+        Fiche = f;
+        Ecritures++;
+        EcrituresAvecCanaux++;
+        choix.Choix[f.Id] = choix.Choix[f.Id] with
+        {
+            Telephone = f.Telephone, AdresseEmail = f.Email, Sms = c.Sms, Email = c.Email, Appel = c.Appel, Accord = c.Sms || c.Email
+        };
+        return Task.FromResult(true);
+    }
 }
 
 /// <summary>
@@ -106,5 +120,54 @@ public class FichePatientCanauxTests
 
         Assert.Equal("021123456", fiches.Fiche.Telephone);
         Assert.True(choix.Choix[10].Sms);
+    }
+
+    [Fact]
+    public async Task Fiche_et_canaux_partent_dans_une_seule_ecriture()
+    {
+        var (choix, fiches, _, service) = Monter("0661000254");
+
+        await service.ExecuterAsync(fiches.Fiche with { Prenom = "Nouveau" }, new CanauxFiche(true, false, true), 1);
+
+        Assert.Equal(1, fiches.Ecritures);
+        Assert.Equal(1, fiches.EcrituresAvecCanaux);
+        Assert.True(choix.Choix[10] is { Sms: true, Appel: true, Accord: true });
+    }
+
+    [Theory]
+    [InlineData(true, false, false, "SMS")]
+    [InlineData(false, false, true, "appel")]
+    public async Task Vider_le_numero_sans_toucher_aux_cases_est_refuse_si_un_canal_en_a_besoin(bool sms, bool email, bool appel, string canal)
+    {
+        var (choix, fiches, journal, service) = Monter("0661000254", sms, email, appel);
+
+        var ex = await Assert.ThrowsAsync<RegleMetierException>(() => service.ExecuterAsync(fiches.Fiche with { Telephone = "  " }, null, 1));
+
+        Assert.Contains("Numéro retiré refusé", ex.Message);
+        Assert.Contains(canal, ex.Message);
+        Assert.Equal(0, fiches.Ecritures);
+        Assert.Equal("0661000254", choix.Choix[10].Telephone);
+        Assert.Empty(journal.Actions);
+    }
+
+    [Fact]
+    public async Task Vider_l_adresse_sans_toucher_aux_cases_est_refuse_si_l_e_mail_est_choisi()
+    {
+        var (_, fiches, _, service) = Monter("0661000254", email: true, adresse: "essai.fiche@example.com");
+
+        var ex = await Assert.ThrowsAsync<RegleMetierException>(() => service.ExecuterAsync(fiches.Fiche with { Email = null }, null, 1));
+
+        Assert.Contains("Adresse retirée refusée", ex.Message);
+        Assert.Equal(0, fiches.Ecritures);
+    }
+
+    [Fact]
+    public async Task Vider_le_numero_sans_canal_qui_en_a_besoin_reste_permis()
+    {
+        var (_, fiches, _, service) = Monter("0661000254", email: true, adresse: "essai.fiche@example.com");
+
+        await service.ExecuterAsync(fiches.Fiche with { Telephone = null }, null, 1);
+
+        Assert.Null(fiches.Fiche.Telephone);
     }
 }

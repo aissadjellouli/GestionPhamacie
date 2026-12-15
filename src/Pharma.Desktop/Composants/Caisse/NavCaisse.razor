@@ -34,11 +34,11 @@
         else if (!confirmation)
         {
             <a href="" class="sous-rubrique" data-raccourci="tiroir" title="Ouverture sans vente, inscrite au contrôle interne (tiroir-caisse : matériel à brancher) · raccourci F8"
-               @onclick="DemanderTiroirAsync" @onclick:preventDefault="true">@Icone("tiroir")<span class="libelle-nav">Ouvrir le tiroir</span> <span class="detail">F8</span></a>
+               @onclick="DemanderTiroirAsync" @onclick:preventDefault="true">@Icone("tiroir")<span class="libelle-nav">Ouvrir le tiroir</span><span class="detail raccourci-nav">F8</span></a>
         }
         else
         {
-            <a href="" class="sous-rubrique active" title="Ouvrir le tiroir" @onclick:preventDefault="true">@Icone("tiroir")<span class="libelle-nav">Ouvrir le tiroir</span> <span class="detail">F8</span></a>
+            <a href="" class="sous-rubrique active" title="Ouvrir le tiroir" @onclick:preventDefault="true">@Icone("tiroir")<span class="libelle-nav">Ouvrir le tiroir</span><span class="detail raccourci-nav">F8</span></a>
             @* Motif obligatoire (2026-11-15, script 094) : liste réglée par le titulaire ; « Autre » demande un texte.
                Motif à effet (script 096) : montant obligatoire et détail exigé ; l'argent sorti ou remis est compté dans l'attendu de la caisse
                et écrit en trésorerie ; au-delà du seuil, « Faire autoriser » (code d'un ayant droit) ; bon de sortie imprimable. *@
@@ -158,9 +158,9 @@
     }
     @* La Caisse n'a pas de titre : son aide est en bas du menu *@
     <AideEcran Cle="caisse" Libelle="Aide de la caisse" />
-    @* Bouton en bas du menu (demande du titulaire du 2026-12-08), « « » réduit aux pictos, « » » rouvre, même bouton que les autres menus *@
+    @* Poignée ronde sur le bord du menu (choix B du titulaire, 2026-12-15) : chevron ‹ réduit aux pictos, › rouvre, même bouton que les autres menus *@
     <button type="button" class="replier-menu" data-champ="replier_menu" aria-pressed="@(replie ? "true" : "false")"
-            title="@(replie ? "Ouvrir le menu (pictos et libellés)" : "Réduire le menu (garde seulement les pictos)")" @onclick="BasculerRepli">@(replie ? "»" : "«")</button>
+            title="@(replie ? "Ouvrir le menu (pictos et libellés)" : "Réduire le menu (garde seulement les pictos)")" @onclick="BasculerRepli" aria-label="@(replie ? "Ouvrir le menu" : "Réduire le menu")"><svg class="chevron-poignee" viewBox="0 0 24 24" aria-hidden="true"><path d="@(replie ? "M9 18l6-6-6-6" : "M15 18l-6-6 6-6")" /></svg></button>
 </NavDomaine>
 
 @code {

@@ -151,8 +151,11 @@ public class MenusReliefSelectionHauteurTests
     public void Focus_ambre_3_px_partout_2_px_sur_les_champs_de_saisie()
     {
         var css = Css;
-        Assert.Contains(":focus-visible:not(.palette-recherche input) { outline: 3px solid var(--ambre) !important; outline-offset: 2px; }", css);
-        Assert.Contains("select, textarea):focus-visible:not(.palette-recherche input) {\n  outline-width: 2px !important; outline-offset: 1px; }", css);
+        Assert.Contains(":focus-visible:not(.palette-recherche input) { outline: 3px solid var(--focus) !important; outline-offset: 2px; }", css);
+        // 2026-12-15 : contour de focus en ambre plus foncé en thème clair (contraste ≥ 3), même ambre en sombre
+        Assert.Contains("--focus: #B86408;", css);
+        Assert.Contains("--ambre: #F0A040; --focus: #F0A040;", css);
+        Assert.Contains("select, textarea):focus-visible:not(.palette-recherche input) {\n  outline-width: 1.5px !important; outline-offset: 1px; }", css);
         Assert.Contains("input:not([type=\"checkbox\"], [type=\"radio\"], [type=\"button\"], [type=\"submit\"]", css);
     }
 }
