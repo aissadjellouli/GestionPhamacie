@@ -40,11 +40,13 @@ public static class ExpositionBase
                   + "listen_addresses = 'localhost' (docs/mise-en-production.md).";
         }
 
-        return adresses.Any(a => EcoutesToutes.Contains(a))
-            ? $"PostgreSQL écoute sur toutes les adresses (« {ecoute} ») et les règles de pg_hba.conf ne sont pas lisibles par l'API : "
-              + "vérifiez que pg_hba.conf et le pare-feu n'ouvrent le port de la base qu'au 2e serveur, ou remettez "
-              + "listen_addresses = 'localhost' (docs/mise-en-production.md)."
-            : null;
+        // Règles illisibles (cas habituel : vue réservée au superutilisateur). Revue du 2026-12-16 : une adresse précise n'est pas forcément
+        // limitée au 2e serveur (listen_addresses = 'localhost,192.168.1.10' avec une règle 0.0.0.0/0 ouvre la base à toute la pharmacie) :
+        // signalé aussi, au plus une fois par jour, sans rien affirmer de plus que ce qui est lu.
+        var toutes = adresses.Any(a => EcoutesToutes.Contains(a));
+        return (toutes ? $"PostgreSQL écoute sur toutes les adresses (« {ecoute} »)" : $"PostgreSQL écoute sur le réseau (« {ecoute} »)")
+            + " et les règles de pg_hba.conf ne sont pas lisibles par l'API : vérifiez pg_hba.conf et le pare-feu (le port de la base ouvert "
+            + "au seul 2e serveur), ou remettez listen_addresses = 'localhost' (docs/mise-en-production.md).";
     }
 
     /// <summary>

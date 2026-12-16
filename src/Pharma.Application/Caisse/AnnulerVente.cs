@@ -20,7 +20,16 @@ public sealed record VenteAnnulable(
     decimal PayeSurVente = 0, string? Remise = null, RegularisationVente? Regularisation = null, decimal PayeParAvoir = 0,
     decimal AvoirRecrediteParRetours = 0, bool Deposee = false, string? NonAnnulable = null,
     // Script 259 : somme remise en espèces par le client (rendu = MontantRecu - part payée en espèces) ; null avant le script ou autre mode
-    decimal? MontantRecu = null, decimal? PayeEspeces = null);
+    decimal? MontantRecu = null, decimal? PayeEspeces = null,
+    // Script 258 : le chèque qui payait la vente est revenu impayé (sa dette est rattachée à la vente)
+    bool ChequeImpaye = false)
+{
+    /// <summary>
+    /// Mode suivi par l'annulation (décision du titulaire du 2026-12-16) : chèque revenu impayé = jamais encaissé, la vente s'annule
+    /// comme une vente à crédit (la dette diminue de ce qui reste dû, seul ce que le patient a réellement payé depuis lui revient).
+    /// </summary>
+    public string? ModeAnnulation => ChequeImpaye ? "credit" : Mode;
+}
 
 /// <summary>
 /// Régularisation de part organisme active de la vente (script 097) : sort, montant mis à la charge du patient et part qu'il en a déjà
@@ -165,24 +174,24 @@ public sealed class AnnulerVente(IAnnulationsVente annulations, ISessionsCaisse 
         // Vente sans patient : s'il s'est nommé à l'annulation (patientDetteId), c'est sa dette, relue ici, qui est diminuée.
         var dette = v.SoldeCreditPatient;
         long? patientDette = null;
-        if (solderDette && v.Mode != "credit" && patientDetteId is { } pid)
+        if (solderDette && v.ModeAnnulation != "credit" && patientDetteId is { } pid)
         {
             if (v.Patient is not null) throw new RegleMetierException("Cette vente a déjà un patient : c’est sa dette qui peut être soldée.");
             var patient = (patients is null ? null : await patients.TrouverAsync(pid, ct)) ?? throw new RegleMetierException("Patient introuvable.");
             (dette, patientDette) = (patient.SoldeCredit, pid);
         }
-        var solder = solderDette && v.Mode != "credit";
+        var solder = solderDette && v.ModeAnnulation != "credit";
         var resteVente = Math.Max(v.PartPatient - v.DejaRendu, 0);
         // Avoir utilisé en paiement (script 106) : il revient à l'avoir du patient, jamais en espèces ; le reste suit le mode de la vente
         var avoirRendu = v.PatientId is null ? 0 : RegleAvoir.AnnulationPayeeParAvoir(resteVente, Math.Max(v.PayeParAvoir - v.AvoirRecrediteParRetours, 0)).AvoirRendu;
-        var (reductionDette, rembourse) = v.Mode == "credit"
+        var (reductionDette, rembourse) = v.ModeAnnulation == "credit"
             ? RegleAnnulation.RemboursementCredit(resteVente, resteVente, v.PayeSurVente, dette)
-            : RegleAnnulation.Remboursement(v.Mode, v.PartPatient - avoirRendu, v.DejaRendu, dette, solder);
+            : RegleAnnulation.Remboursement(v.ModeAnnulation, v.PartPatient - avoirRendu, v.DejaRendu, dette, solder);
         // Déduire de la dette une vente payée : jamais sans l'accord du client
         if (solder && reductionDette > 0 && !accordClient) throw RegleAnnulation.AccordClientManquant();
         // Vente à crédit en partie payée (2026-11-15) : le dû est simplement annulé (jamais remboursé) ; ce que le patient a réellement
         // payé (trop-payé) est réparti au choix, comme celui d'une régularisation annulée
-        var tropPayeCredit = v.Mode == "credit" ? rembourse : 0;
+        var tropPayeCredit = v.ModeAnnulation == "credit" ? rembourse : 0;
 
         // Régularisation de part organisme (règles du titulaire 2026-11-15, script 098), annulée dans la même transaction. À la charge du
         // patient : 1) la part encore due (elle concerne cette vente) est annulée par écriture inverse, jamais remboursée ; 2) la part
@@ -212,10 +221,10 @@ public sealed class AnnulerVente(IAnnulationsVente annulations, ISessionsCaisse 
         var rembourseRegul = Math.Min(choix.Rembourse, tropPayeRegul - imputeRegul);
         var avoirRegul = tropPayeRegul - imputeRegul - rembourseRegul;
         var (imputationsRegul, imputationsVente) = Scinder(choix.Imputations, imputeRegul);
-        if (v.Mode == "credit") rembourse = choix.Rembourse - rembourseRegul;
+        if (v.ModeAnnulation == "credit") rembourse = choix.Rembourse - rembourseRegul;
         var avoirVente = choix.Avoir - avoirRegul + avoirRendu;
 
-        var modeRemboursement = v.Mode == "credit" ? (rembourse > 0 ? "especes" : "credit") : v.Mode;
+        var modeRemboursement = v.ModeAnnulation == "credit" ? (rembourse > 0 ? "especes" : "credit") : v.ModeAnnulation;
         if (modeRemboursement == "especes" && rembourse > 0 && session is null)
             throw new RegleMetierException("Ouvrez la caisse du poste : l’argent rendu au patient doit en sortir.");
 
@@ -245,7 +254,7 @@ public sealed class AnnulerVente(IAnnulationsVente annulations, ISessionsCaisse 
             JournalAEcrire.Fixe(utilisateurId, "vente_annulee", "vente", v.Id,
                 new Dictionary<string, object?>
                 {
-                    ["ticket"] = v.Numero, ["motif"] = texte, ["montant"] = v.Total, ["rembourse"] = rembourse, ["mode"] = v.Mode,
+                    ["ticket"] = v.Numero, ["motif"] = texte, ["montant"] = v.Total, ["rembourse"] = rembourse, ["mode"] = v.Mode, ["cheque_impaye"] = v.ChequeImpaye ? true : null,
                     ["mode_remboursement"] = modeRemboursement, ["deja_rendu"] = v.DejaRendu, ["dette_diminuee"] = reductionDette,
                     ["ancienne"] = !v.CaisseOuverte, ["valide_par"] = validePar,
                     ["dette_soldee_au_choix"] = solder && reductionDette > 0, ["patient_dette"] = reductionDette > 0 ? patientDette : null,
@@ -274,8 +283,8 @@ public sealed class AnnulerVente(IAnnulationsVente annulations, ISessionsCaisse 
         // Dette et part payée relues sous verrou du patient à l'écriture : refus si elles ont changé depuis l'affichage. Seule la dette
         // réellement utilisée par l'annulation est surveillée (une autre vente du patient ne bloque pas une vente payée comptant).
         var patientLu = patientDette ?? v.PatientId;
-        var detteUtilisee = reductionDette > 0 || v.Regularisation is not null || v.Mode == "credit";
-        var lecture = patientLu is { } pl && detteUtilisee ? new LectureDette(pl, dette, v.Mode == "credit" ? v.PayeSurVente : null) : null;
+        var detteUtilisee = reductionDette > 0 || v.Regularisation is not null || v.ModeAnnulation == "credit";
+        var lecture = patientLu is { } pl && detteUtilisee ? new LectureDette(pl, dette, v.ModeAnnulation == "credit" ? v.PayeSurVente : null) : null;
 
         var bon = await annulations.AnnulerAsync(new AnnulationAEcrire(v.Id, texte, utilisateurId, validePar, !v.CaisseOuverte, modeRemboursement, rembourse,
             session?.Id, nomPoste, reductionDette, patientDette, solder && reductionDette > 0, v.DejaRendu, regul, imputationsVente, avoirVente, lecture, journaux), ct);

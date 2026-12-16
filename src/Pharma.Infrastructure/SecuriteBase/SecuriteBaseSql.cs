@@ -146,7 +146,7 @@ public sealed class SecuriteBaseSql(NpgsqlDataSource db) : ISecuriteBaseDepot
     {
         await using var cmd = db.CreateCommand($"""
             SELECT {ColonnesConnexion} FROM connexion_base_externe c LEFT JOIN utilisateur u ON u.id = c.vue_par
-            WHERE NOT c.alerte_envoyee AND NOT c.outil_tracodex ORDER BY c.id
+            WHERE NOT c.alerte_envoyee ORDER BY c.id   -- outils compris : alerte normale (revue du 2026-12-16)
             """);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         var liste = new List<ConnexionExterne>();

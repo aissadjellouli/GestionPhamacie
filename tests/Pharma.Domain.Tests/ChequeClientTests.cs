@@ -36,6 +36,16 @@ public class ChequeClientTests
     }
 
     [Fact]
+    public void Rien_de_saisi_aucun_cheque_sinon_controle_complet()
+    {
+        // Vente sans rien à payer (tiers payant à 100 %, avoir) : le poste n'envoie que des champs vides, aucun chèque n'est exigé
+        Assert.Null(ChequeClient.VerifierSiSaisi(null, " ", Jour, ""));
+        Assert.Equal(ChequeClient.ChampBanque,
+            Assert.Throws<RegleMetierException>(() => ChequeClient.VerifierSiSaisi("123", null, Jour, "T")).Champ);
+        Assert.NotNull(ChequeClient.VerifierSiSaisi("123", "BNA", Jour, "T"));
+    }
+
+    [Fact]
     public void Le_patient_est_exige()
     {
         Assert.Throws<RegleMetierException>(() => ChequeClient.ExigerPatient(null));

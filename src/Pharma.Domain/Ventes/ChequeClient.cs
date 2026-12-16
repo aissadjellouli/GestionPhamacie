@@ -24,6 +24,14 @@ public sealed record ChequeClient(string Numero, string Banque, DateOnly Date, s
         return new ChequeClient(n, b, d, t);
     }
 
+    /// <summary>
+    /// Vente : chèque contrôlé seulement si l'employé en a saisi un. Rien de saisi = aucun chèque ; Encaisser l'exige alors seulement
+    /// s'il reste à payer par chèque (tiers payant à 100 % ou avoir qui couvre tout : aucun chèque remis).
+    /// </summary>
+    public static ChequeClient? VerifierSiSaisi(string? numero, string? banque, DateOnly? date, string? tireur) =>
+        string.IsNullOrWhiteSpace(numero) && string.IsNullOrWhiteSpace(banque) && string.IsNullOrWhiteSpace(tireur)
+            ? null : Verifier(numero, banque, date, tireur);
+
     /// <summary>Paiement par chèque : la fiche patient est exigée (en cas d'impayé, la dette lui revient).</summary>
     public static void ExigerPatient(long? patientId)
     {

@@ -558,6 +558,13 @@
                             {
                                 <div class="champ" style="flex: 0 0 90px"><label for="ne-qte" class="requis">Boîtes</label>
                                     <input id="ne-qte" data-champ="quantite" type="number" min="1" @bind="quantite" /></div>
+                                @if (saisieSens == "donne")
+                                {
+                                    @* Revue du 2026-12-16 : boîtes identifiées qui partent, scannées (exigé si le lot ne part pas en entier) *@
+                                    <div class="champ" style="flex: 2 1 220px"><label for="ne-boites">Boîtes scannées</label>
+                                        <input id="ne-boites" data-champ="boites_sortie" type="text" @bind="boitesScannees"
+                                               placeholder="Scannez chaque boîte qui part" title="Une boîte par scan (séparées par un espace) : jamais une autre boîte du lot à sa place" /></div>
+                                }
                                 @if (saisieValorisation == "libre")
                                 {
                                     <div class="champ" style="flex: 0 0 120px"><label for="ne-prix" class="requis">DA par boîte</label>
@@ -1002,6 +1009,9 @@
                                                 <label for="@($"rm-q{rang}-{lot}")" style="flex: 1 1 320px">Lot @x.NumeroLot · péremption @x.Peremption.ToString("MM/yyyy") · @x.Stock en stock</label>
                                                 <input id="@($"rm-q{rang}-{lot}")" type="number" min="0" max="@Math.Min(x.Stock, l.Accordee)" class="saisie-courte"
                                                        data-champ="quantite" @bind="quantitesRemise[(rang, lot)]" />
+                                                <input id="@($"rm-b{rang}-{lot}")" type="text" style="flex: 1 1 200px" data-champ="boites_sortie" aria-label="Boîtes scannées"
+                                                       placeholder="Boîtes scannées" title="Scannez chaque boîte identifiée qui part (exigé si le lot ne part pas en entier)"
+                                                       value="@boitesRemise.GetValueOrDefault((rang, lot))" @onchange="e => boitesRemise[(rang, lot)] = e.Value as string" />
                                             </div>
                                         }
                                     }
@@ -1133,6 +1143,10 @@
     private string? numeroLot, commentaire;
     private DateOnly? peremption;
     private int quantite = 1;
+    /// <summary>Codes des boîtes identifiées scannées pour la ligne donnée (séparés par des espaces).</summary>
+    private string? boitesScannees;
+    private static List<string>? Codes(string? texte) =>
+        texte?.Split([' ', ',', ';', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is { Length: > 0 } c ? [.. c] : null;
     private decimal? prixLibre, prixAchat, prixAchatPropose;
     private readonly List<LigneSaisie> lignes = [];
 
@@ -1601,6 +1615,8 @@
     // ---- Lot 2c-4 : remise d'une demande acceptée ----
     private PreparationRemiseDto? preparationRemise;
     private Dictionary<(int Rang, long LotId), int> quantitesRemise = [];
+    /// <summary>Boîtes identifiées scannées par lot remis (revue du 2026-12-16).</summary>
+    private Dictionary<(int Rang, long LotId), string?> boitesRemise = [];
     private string valorisationRemise = "achat";
 
     private async Task OuvrirRemiseAsync(DemandeRecueDto d)
@@ -1610,6 +1626,7 @@
         if (e is not null || p is null) { erreur = e ?? "Demande introuvable."; return; }
         // Proposition : péremption la plus proche d'abord, jusqu'à la quantité accordée
         quantitesRemise = [];
+        boitesRemise = [];
         foreach (var l in p.Lignes)
         {
             var reste = l.Accordee;
@@ -1630,7 +1647,7 @@
         { erreur = Api.SignalerChamp("lots", $"{ecart.ProduitDemande} : remettez exactement {ecart.Accordee} boîte(s)."); return; }
         enCours = true;
         var (r, e) = await Api.RemettreDemandeRecueAsync(p.Demande.Id, new RemiseDemandeRecueRequete(valorisationRemise,
-            quantitesRemise.Where(q => q.Value > 0).Select(q => new LotRemisSaisiDto(q.Key.Rang, q.Key.LotId, q.Value)).ToList()));
+            quantitesRemise.Where(q => q.Value > 0).Select(q => new LotRemisSaisiDto(q.Key.Rang, q.Key.LotId, q.Value, Codes(boitesRemise.GetValueOrDefault(q.Key)))).ToList()));
         enCours = false;
         if (e is not null || r is null) { erreur = e ?? "Remise impossible."; return; }
         (fenetre, erreur, preparationRemise) = (null, null, null);
@@ -1691,7 +1708,7 @@
     private async Task ChoisirProduitAsync(ProduitDto p)
     {
         produitChoisi = p;
-        (quantite, numeroLot, peremption, prixLibre, prixAchat, prixAchatPropose) = (1, null, null, null, null, null);
+        (quantite, numeroLot, peremption, prixLibre, prixAchat, prixAchatPropose, boitesScannees) = (1, null, null, null, null, null, null);
         if (saisieSens == "recu")
         {
             // Décision du 2026-12-09 : prix d'achat du lot reçu proposé (dernier prix d'achat connu, sinon prix public)
@@ -1718,7 +1735,8 @@
         {
             var lot = lotsProduit.FirstOrDefault(l => l.LotId == lotChoisi);
             if (lot is null) { erreur = Api.SignalerChamp("lot", "Choisissez le lot."); return; }
-            lignes.Add(new LigneSaisie(p.NomCommercial, $"{lot.NumeroLot} · exp. {Libelles.Date(lot.DatePeremption)}", new LigneEchangeRequete(lot.LotId, null, null, null, quantite, prix)));
+            lignes.Add(new LigneSaisie(p.NomCommercial, $"{lot.NumeroLot} · exp. {Libelles.Date(lot.DatePeremption)}", new LigneEchangeRequete(lot.LotId, null, null, null, quantite, prix, Boites: Codes(boitesScannees))));
+            boitesScannees = null;
         }
         else
         {

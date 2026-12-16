@@ -66,8 +66,24 @@ public sealed class PreparerPrincipal : CommandeOutil
         }
 
         // 2. postgresql.conf (ALTER SYSTEM : postgresql.auto.conf)
+        // listen_addresses (2026-12-16) : la base n'écoute que sur ce PC et sur l'adresse de ce serveur (pour le 2e serveur) ; une autre valeur
+        // (« * », autres adresses) est montrée et remplacée seulement avec l'accord de l'installateur, sinon l'adresse est ajoutée comme avant
         var ecoute = reglages.GetValueOrDefault("listen_addresses", "");
-        var nouvelleEcoute = ecoute == "*" || ecoute.Split(',').Select(s => s.Trim()).Contains(adressePrincipal) ? null : $"{ecoute},{adressePrincipal}";
+        var ecouteVoulue = ReseauBase.EcouteVoulue(adressePrincipal);
+        string? nouvelleEcoute;
+        if (ReseauBase.EcouteLimitee(ecoute, adressePrincipal)) nouvelleEcoute = null;
+        else if (essai)
+        {
+            OutilsSecondServeur.Etape(c, mode, $"listen_addresses = '{ecoute}' : remplacement proposé par '{ecouteVoulue}' (ce PC et le 2e serveur seulement).");
+            nouvelleEcoute = null;
+        }
+        else if (c.Saisie.Confirmer($"PostgreSQL écoute sur « {ecoute} ». Le limiter à « {ecouteVoulue} » (ce PC et le 2e serveur seulement) ?"))
+            nouvelleEcoute = ecouteVoulue;
+        else
+        {
+            nouvelleEcoute = ecoute == "*" || ecoute.Split(',').Select(s => s.Trim()).Contains(adressePrincipal) ? null : $"{ecoute},{adressePrincipal}";
+            c.Avertissement($"listen_addresses gardé (« {ecoute} ») : vérifiez pg_hba.conf et le pare-feu, l'API le signalera à chaque démarrage.");
+        }
         var voulus = new List<KeyValuePair<string, string>>
         {
             new("wal_level", "replica"), new("max_wal_senders", "10"), new("max_replication_slots", "10"), new("hot_standby", "on"), new("max_slot_wal_keep_size", plafond),
@@ -100,6 +116,30 @@ public sealed class PreparerPrincipal : CommandeOutil
             $"host    {baseNom}    {appUser}    {adressePrincipal}/32    scram-sha-256    # principal : contrôle « deux principaux »",
         ];
         var contenu = File.Exists(hba) ? File.ReadAllLines(hba) : [];
+        var maintenantHba = c.Systeme.Maintenant();
+        var copieHba = $"{hba}.avant-second-serveur-{maintenantHba.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}";
+
+        // 3 bis (2026-12-16). Règles qui ouvrent la base à plus d'une machine distante (all, samenet, domaine, plage d'adresses) : montrées, puis
+        // mises en commentaire (jamais supprimées) avec l'accord de l'installateur. Lues dans pg_hba_file_rules (superutilisateur)
+        var regles = await psql.LignesAsync(
+            "SELECT line_number || '|' || type || '|' || coalesce(address, '') || '|' || coalesce(netmask, '') || '|' || coalesce(auth_method, '') FROM pg_hba_file_rules WHERE error IS NULL ORDER BY line_number",
+            null, ct);
+        var larges = regles.Select(ReseauBase.LireRegle).Where(r => r is not null && ReseauBase.EstLarge(r)).Select(r => r!)
+            .Where(r => r.Ligne >= 1 && r.Ligne <= contenu.Length && contenu[r.Ligne - 1].TrimStart().StartsWith("host", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (larges.Count > 0)
+        {
+            foreach (var r in larges) c.Avertissement($"pg_hba.conf, ligne {r.Ligne} trop large : {contenu[r.Ligne - 1].Trim()}");
+            if (essai) OutilsSecondServeur.Etape(c, mode, $"{larges.Count} règle(s) trop large(s) mises en commentaire après accord.");
+            else if (c.Saisie.Confirmer($"Mettre en commentaire ces {larges.Count} règle(s) (copie gardée : {copieHba}) ? Les postes passent par l'API, pas par la base."))
+            {
+                if (!File.Exists(copieHba)) File.Copy(hba, copieHba);
+                foreach (var r in larges)
+                    contenu[r.Ligne - 1] = $"# retiré par preparer-principal le {maintenantHba.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} : {contenu[r.Ligne - 1]}";
+                File.WriteAllLines(hba, contenu, OutilsSecondServeur.Utf8SansSignature);
+                c.Sortie.EcrireLigne($"pg_hba.conf : {larges.Count} règle(s) trop large(s) mise(s) en commentaire.");
+            }
+            else c.Avertissement("Règles trop larges gardées : la base reste joignable depuis le réseau ; l'API le signalera à chaque démarrage.");
+        }
         var manquantes = lignes.Where(l =>
         {
             var voulue = OutilsSecondServeur.NormaliserLigne(l);
@@ -109,11 +149,9 @@ public sealed class PreparerPrincipal : CommandeOutil
         else if (essai) foreach (var l in manquantes) OutilsSecondServeur.Etape(c, mode, $"pg_hba.conf, ligne ajoutée : {l}");
         else
         {
-            var maintenant = c.Systeme.Maintenant();
-            var copie = $"{hba}.avant-second-serveur-{maintenant.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}";
-            File.Copy(hba, copie);
-            File.AppendAllLines(hba, ["", $"# ---- 2e serveur de l'officine ({maintenant.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}) ----", .. manquantes], OutilsSecondServeur.Utf8SansSignature);
-            c.Sortie.EcrireLigne($"pg_hba.conf complété (copie gardée : {copie}).");
+            if (!File.Exists(copieHba)) File.Copy(hba, copieHba);
+            File.AppendAllLines(hba, ["", $"# ---- 2e serveur de l'officine ({maintenantHba.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}) ----", .. manquantes], OutilsSecondServeur.Utf8SansSignature);
+            c.Sortie.EcrireLigne($"pg_hba.conf complété (copie gardée : {copieHba}).");
         }
 
         // 4. Slot de réplication

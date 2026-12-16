@@ -1215,7 +1215,8 @@ public sealed record VenteAnnulableDto(
     string? Remise = null, string? RegularisationSort = null, decimal RegularisationDue = 0, decimal RegularisationTropPaye = 0,
     decimal TropPayeCredit = 0, decimal PayeParAvoir = 0, decimal AvoirRecreditable = 0, bool Deposee = false, decimal RegularisationRendueRestante = 0,
     string? NonAnnulable = null,   // lot 3b : instance reprise ou reste d'ordonnance, « Annuler toute la vente » désactivé avec cette raison
-    decimal? MontantRecu = null, decimal? PayeEspeces = null);   // script 259 : somme remise en espèces ; rendu = MontantRecu - PayeEspeces
+    decimal? MontantRecu = null, decimal? PayeEspeces = null,   // script 259 : somme remise en espèces ; rendu = MontantRecu - PayeEspeces
+    bool ChequeImpaye = false);   // script 258 : chèque de la vente revenu impayé, l'annulation suit le circuit d'une vente à crédit
 
 /// <summary>Validateur* : identifiant et code comptoir du pharmacien ou de l'assistant (vente ancienne).</summary>
 /// <summary>SolderDette : l'argent à rendre est retiré de la dette du patient (PatientDetteId : patient nommé, pour une vente sans patient).</summary>
@@ -1700,8 +1701,9 @@ public sealed record ProduitEchangeableDto(long ProduitId, string Produit, bool 
 
 /// <summary>Ligne : don (LotId) ou réception (ProduitId, n° de lot, péremption) ; PrixUnitaire pour une valeur « libre ».</summary>
 /// <summary>PrixAchatLot (réception) : prix d'achat retenu pour le lot ; vide : le prix proposé (décision du 2026-12-09).</summary>
+/// <summary>Boites (don, revue du 2026-12-16) : codes des boîtes identifiées scannées qui partent.</summary>
 public sealed record LigneEchangeRequete(long? LotId, long? ProduitId, string? NumeroLot, DateOnly? DatePeremption, int Quantite, decimal? PrixUnitaire,
-    decimal? PrixAchatLot = null);
+    decimal? PrixAchatLot = null, List<string>? Boites = null);
 
 /// <summary>Sens : donne ou recu ; Valorisation : achat, public ou libre.</summary>
 /// <summary>DemandeId (script 223) : échange reçu d'un produit demandé au confrère (la demande est close avec l'échange).</summary>

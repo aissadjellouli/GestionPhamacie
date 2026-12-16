@@ -154,7 +154,7 @@ public sealed class StockagePgDump(string chaineConnexion, string? cheminPgDump)
                                   $"--username={c.Username}", $"--file={temporaire}", c.Database! })
             info.ArgumentList.Add(a);
         info.Environment["PGPASSWORD"] = c.Password ?? "";   // jamais sur la ligne de commande
-        info.Environment["PGAPPNAME"] = Pharma.Application.SecuriteBase.NomsApplicationBase.Sauvegarde;   // reconnu par la sonde des connexions hors API
+        info.Environment["PGAPPNAME"] = Pharma.Application.SecuriteBase.JetonsConnexion.Commun.Nom(Pharma.Application.SecuriteBase.NomsApplicationBase.Sauvegarde);   // jeton à usage unique reconnu par la sonde (revue du 2026-12-16)
 
         using var p = Process.Start(info) ?? throw new InvalidOperationException("pg_dump n'a pas pu démarrer.");
         var erreurs = p.StandardError.ReadToEndAsync(ct);

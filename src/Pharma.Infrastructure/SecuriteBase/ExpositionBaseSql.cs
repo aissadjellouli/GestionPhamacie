@@ -22,7 +22,7 @@ public static class ExpositionBaseSql
     {
         try
         {
-            var b = new NpgsqlConnectionStringBuilder(chaineConnexion) { Timeout = 5, Pooling = false, ApplicationName = NomsApplicationBase.ApiPonctuelle };
+            var b = new NpgsqlConnectionStringBuilder(chaineConnexion) { Timeout = 5, Pooling = false, ApplicationName = JetonsConnexion.Commun.Nom(NomsApplicationBase.ApiPonctuelle) };
             await using var c = new NpgsqlConnection(b.ConnectionString);
             await c.OpenAsync(ct);
             await using var tx = await c.BeginTransactionAsync(ct);
@@ -54,7 +54,7 @@ public static class ExpositionBaseSql
         if (string.IsNullOrWhiteSpace(chaineConnexion)) return new LectureExpositionBase(null, null);
         try
         {
-            var b = new NpgsqlConnectionStringBuilder(chaineConnexion) { Timeout = 5, Pooling = false, ApplicationName = NomsApplicationBase.ApiPonctuelle };
+            var b = new NpgsqlConnectionStringBuilder(chaineConnexion) { Timeout = 5, Pooling = false, ApplicationName = JetonsConnexion.Commun.Nom(NomsApplicationBase.ApiPonctuelle) };
             await using var c = new NpgsqlConnection(b.ConnectionString);
             await c.OpenAsync(ct);
             string? ecoute;

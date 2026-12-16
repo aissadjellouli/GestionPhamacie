@@ -118,6 +118,10 @@
                     else { <br /> }
                     Total @Libelles.Dinars(v.Total, 2)@(v.PartOrganisme > 0 ? $" · part organisme {Libelles.Dinars(v.PartOrganisme, 2)}" : "")
                     · payé par le patient @Libelles.Dinars(v.PartPatient, 2) (@(v.PayeParAvoir > 0 ? $"dont avoir {Libelles.Dinars(v.PayeParAvoir, 2)}, {Libelles.ModePaiement(v.Mode).ToLowerInvariant()} {Libelles.Dinars(Math.Max(v.PartPatient - v.PayeParAvoir, 0), 2)}" : Libelles.ModePaiement(v.Mode)))
+                    @if (v.ChequeImpaye)
+                    {
+                        <span data-zone="cheque-impaye"> · <strong>chèque revenu impayé</strong> : annulée comme une vente à crédit (dette diminuée, seul ce que le patient a payé depuis lui revient)</span>
+                    }
                     @* Script 259 : somme remise en espèces et rendu, pour revérifier une contestation *@
                     @if (v.MontantRecu is { } recu && v.PayeEspeces is { } paye)
                     {
@@ -213,7 +217,7 @@
                         </div>
                     }
                     <button type="button" class="btn btn-danger" disabled="@(enCours || v.FactureNumero is not null || DetteInconnue)" @onclick="AnnulerAsync">
-                        Annuler la vente@(ARenduAffiche is > 0 ? $" et rendre {Libelles.Dinars(ARenduAffiche.Value, 2)}" + (v.Mode is "credit" or "especes" ? " en espèces" : "") : DeduireChoisi ? " (déduite de la dette, rien à rendre)" : "")
+                        Annuler la vente@(ARenduAffiche is > 0 ? $" et rendre {Libelles.Dinars(ARenduAffiche.Value, 2)}" + (ModeVente is "credit" or "especes" ? " en espèces" : "") : DeduireChoisi ? " (déduite de la dette, rien à rendre)" : "")
                     </button>
                 }
                 else if (retour is not null)
@@ -430,7 +434,8 @@
     private PatientDto? patientDette;
     // Vente traitée : annulation (vente choisie) ou retour (vente du retour)
     private bool EnAnnulation => mode == "annulation" && choisie is not null;
-    private string? ModeVente => EnAnnulation ? choisie!.Mode : retour?.Vente.Mode;
+    // Annulation d'une vente au chèque revenu impayé : circuit d'une vente à crédit (décision du titulaire du 2026-12-16)
+    private string? ModeVente => EnAnnulation ? (choisie!.ChequeImpaye ? "credit" : choisie.Mode) : retour?.Vente.Mode;
     private bool VenteSansPatient => EnAnnulation ? choisie is { Mode: not "credit", Patient: null } : retour is { Vente: { Mode: not "credit", Patient: null } };
     /// <summary>
     /// Patient nommé dont la réponse ne donne pas la dette (SoldeCredit nul : droit manquant) : la dette est inconnue, jamais prise

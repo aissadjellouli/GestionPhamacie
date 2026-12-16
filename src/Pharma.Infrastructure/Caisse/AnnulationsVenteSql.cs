@@ -47,7 +47,9 @@ public sealed class AnnulationsVenteSql(NpgsqlDataSource db) : IAnnulationsVente
                -- Vente non annulable (instance reprise, reste d'ordonnance), raison affichée au poste (lot 3b)
                {MarqueNonAnnulable},
                -- Script 259 : somme remise en espèces et part payée en espèces (rendu = différence)
-               pe.montant_recu, pe.montant
+               pe.montant_recu, pe.montant,
+               -- Script 258 : chèque de la vente revenu impayé (annulée comme une vente à crédit)
+               EXISTS (SELECT 1 FROM cheque_impaye ci JOIN paiement pc ON pc.id = ci.paiement_id WHERE pc.vente_id = v.id)
         FROM vente v
         LEFT JOIN LATERAL (SELECT p.montant_recu, p.montant FROM paiement p
                            WHERE p.vente_id = v.id AND p.mode = 'especes' AND p.montant_recu IS NOT NULL ORDER BY p.id LIMIT 1) pe ON true
@@ -104,6 +106,8 @@ public sealed class AnnulationsVenteSql(NpgsqlDataSource db) : IAnnulationsVente
     /// <summary>
     /// Vente à crédit : remboursements réellement versés (ni correction ni abandon de dette) imputés à la vente v, les plus anciennes dettes
     /// d'abord (ouverture et reprise, puis ventes à crédit nettes de leurs retours et annulations).
+    /// Script 258 : la dette d'un chèque de vente revenu impayé (mouvement « cheque_impaye » rattaché à la vente) est une dette de cette vente ;
+    /// un chèque de règlement de dette revenu impayé (mouvement sans vente) n'a jamais été versé : il est retiré des remboursements.
     /// </summary>
     internal const string PayeSurVenteSql = """
         COALESCE((
@@ -112,11 +116,12 @@ public sealed class AnnulationsVenteSql(NpgsqlDataSource db) : IAnnulationsVente
                 SELECT 0 AS rang, min(cree_le) AS le, NULL::bigint AS vente_id, sum(montant) AS net FROM m WHERE type IN ('ouverture', 'reprise')
                 UNION ALL
                 SELECT 1, min(cree_le), vente_id, sum(montant) FROM m
-                WHERE vente_id IS NOT NULL AND type IN ('vente_credit', 'retour', 'annulation') GROUP BY vente_id),
+                WHERE vente_id IS NOT NULL AND type IN ('vente_credit', 'retour', 'annulation', 'cheque_impaye') GROUP BY vente_id),
             cumul AS (SELECT vente_id, GREATEST(net, 0) AS net,
                              COALESCE(sum(GREATEST(net, 0)) OVER (ORDER BY rang, le, vente_id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS avant
                       FROM dettes WHERE net IS NOT NULL)
-            SELECT LEAST(GREATEST((SELECT COALESCE(-sum(montant), 0) FROM m WHERE type = 'remboursement') - c.avant, 0), c.net)
+            SELECT LEAST(GREATEST((SELECT COALESCE(-sum(montant), 0) FROM m WHERE type = 'remboursement')
+                                  - (SELECT COALESCE(sum(montant), 0) FROM m WHERE type = 'cheque_impaye' AND vente_id IS NULL) - c.avant, 0), c.net)
             FROM cumul c WHERE c.vente_id = v.id), 0)
         """;
 
@@ -235,7 +240,7 @@ public sealed class AnnulationsVenteSql(NpgsqlDataSource db) : IAnnulationsVente
                     RemiseVente.Complement(r.IsDBNull(18) ? null : r.GetString(18), r.IsDBNull(19) ? null : r.GetString(19)),
                     r.IsDBNull(20) ? null : new RegularisationVente(r.GetInt64(20), r.GetString(21), r.GetDecimal(22), r.GetDecimal(23), r.GetDecimal(27)), r.GetDecimal(24), r.GetDecimal(25),
                     r.GetBoolean(26), r.IsDBNull(28) ? null : r.GetString(28),
-                    r.IsDBNull(29) ? null : r.GetDecimal(29), r.IsDBNull(30) ? null : r.GetDecimal(30))));
+                    r.IsDBNull(29) ? null : r.GetDecimal(29), r.IsDBNull(30) ? null : r.GetDecimal(30), r.GetBoolean(31))));
         if (ventes.Count == 0) return [];
 
         var lignes = new Dictionary<long, List<LigneVenteAnnulable>>();

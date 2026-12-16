@@ -107,7 +107,7 @@ public sealed class InventairesEquipeSql(NpgsqlDataSource db) : IInventairesEqui
         long[] lignes;
         await using (var cmd = new NpgsqlCommand("""
             SELECT li.id FROM ligne_inventaire li JOIN lot l ON l.id = li.lot_id
-            WHERE li.inventaire_id = $1 AND l.produit_id = $2 ORDER BY li.id FOR UPDATE OF li
+            WHERE li.inventaire_id = $1 AND l.produit_id = $2 ORDER BY li.id FOR NO KEY UPDATE OF li   -- revue du 2026-12-16 : pas d'interblocage avec une vente (script 234)
             """, cnx, tx))
         {
             cmd.Parameters.AddWithValue(inventaireId);

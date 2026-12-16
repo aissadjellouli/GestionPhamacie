@@ -89,6 +89,28 @@ public sealed class StockInventairesSqlTests(CopieSql copie, ITestOutputHelper s
     }
 
     [FactSql]
+    public async Task S4_Vente_du_lot_pendant_un_comptage_sans_interblocage()
+    {
+        // Revue du 2026-12-16 : la vente tient le lot puis écrit, par le déclencheur du script 234, un mouvement rattaché à la ligne en cours
+        // de comptage ; le comptage tient la ligne puis attend le lot. Avec FOR UPDATE sur la ligne : interblocage (40P01), l'un des deux annulé.
+        var (utilisateur, inv, lots, _) = await PreparerAsync();
+        var sut = new InventairesSql(copie.Source);
+        await using var vente = await Bloqueur.DemarrerAsync(copie);
+        await vente.ExecuterAsync("UPDATE lot SET quantite_disponible = quantite_disponible - 1 WHERE id = @l", ("l", lots[0]));
+
+        var comptage = Task.Run(() => sut.EnregistrerComptageAsync(inv.Lignes[0], 3, null, utilisateur));
+        await vente.AttendreBloquesAsync(1, TimeSpan.FromSeconds(5));   // le comptage tient la ligne et attend le lot
+        await vente.ExecuterAsync("INSERT INTO mouvement_stock (lot_id, type, quantite, reference, utilisateur_id) VALUES (@l, 'vente', -1, 'Vente essai', @u)",
+            ("l", lots[0]), ("u", utilisateur));
+        await vente.ValiderAsync();
+
+        await comptage.WaitAsync(TimeSpan.FromSeconds(10));
+        var d = copie.Donnees;
+        Assert.Equal(3, await d.LireAsync<int>("SELECT compte FROM ligne_inventaire WHERE id = @l", ("l", inv.Lignes[0])));
+        Assert.Equal(1L, await d.LireAsync<long>("SELECT count(*) FROM ligne_inventaire_mouvement WHERE ligne_id = @l", ("l", inv.Lignes[0])));
+    }
+
+    [FactSql]
     public async Task S3_Comptage_refuse_sur_un_inventaire_termine()
     {
         var (utilisateur, inv, _, _) = await PreparerAsync();

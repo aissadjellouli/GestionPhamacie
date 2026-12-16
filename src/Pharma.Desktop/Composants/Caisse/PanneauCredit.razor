@@ -399,6 +399,8 @@
 
     private async Task ChoisirAsync(long id)
     {
+        // Autre patient : le chèque du patient précédent ne le suit pas (même patient relu après une panne : saisie gardée)
+        if (situation?.Patient.Id != id) ViderCheque();
         var (s, e) = await Api.SituationCreditAsync(id);
         (situation, erreur) = (s, e);
         montant = s?.Patient.Solde ?? 0;
@@ -504,8 +506,13 @@
             return;
         }
         recu = r;
+        ViderCheque();
         await OnEncaisse.InvokeAsync();
     }
+
+    /// <summary>Champs du chèque remis à zéro : jamais repris pour un autre patient ni pour le règlement suivant.</summary>
+    private void ViderCheque() =>
+        (chequeNumero, chequeBanque, chequeTireur, chequeDate) = (null, null, null, DateOnly.FromDateTime(DateTime.Today));
 
     /// <summary>Reçu imprimé comme un ticket (imprimante du poste) : montant, mode, reste dû ; sans le nom du patient.</summary>
     private async Task ImprimerAsync()

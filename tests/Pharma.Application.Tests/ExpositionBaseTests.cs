@@ -105,6 +105,11 @@ public class ExpositionBaseTests
         Assert.NotNull(ExpositionBase.Avertissement(new("*", null)));
 
     [Fact]
-    public void Ecoute_sur_une_adresse_precise_et_regles_illisibles_non_signalee() =>
-        Assert.Null(ExpositionBase.Avertissement(new("localhost,192.168.1.10", null)));
+    public void Ecoute_sur_une_adresse_precise_et_regles_illisibles_signalee()
+    {
+        // Revue du 2026-12-16 : une adresse précise et une règle 0.0.0.0/0 illisible ouvriraient la base sans alerte
+        var a = ExpositionBase.Avertissement(new("localhost,192.168.1.10", null));
+        Assert.NotNull(a);
+        Assert.Contains("vérifiez pg_hba.conf et le pare-feu", a);
+    }
 }

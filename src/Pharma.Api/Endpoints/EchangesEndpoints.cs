@@ -267,7 +267,7 @@ internal static class EchangesEndpoints
         g.MapPost("/recues/{id:long}/remettre", async (long id, RemiseDemandeRecueRequete req, GererDemandesRecues gerer, ClaimsPrincipal user,
                 CancellationToken ct) =>
             {
-                var r = await gerer.RemettreAsync(id, req.Valorisation, req.Lots?.Select(l => new SaisieLotRemis(l.Rang, l.LotId, l.Quantite)).ToList(),
+                var r = await gerer.RemettreAsync(id, req.Valorisation, req.Lots?.Select(l => new SaisieLotRemis(l.Rang, l.LotId, l.Quantite, l.Boites)).ToList(),
                     user.UtilisateurId(), ct);
                 return Results.Ok(new ResultatRemiseDto(r.Echange.Id, r.Echange.Numero, r.Echange.Valeur, r.Avertissement));
             })
@@ -338,7 +338,7 @@ internal static class EchangesEndpoints
     }
 
     private static List<SaisieLigneEchange> Lignes(List<LigneEchangeRequete>? lignes) => (lignes ?? [])
-        .Select(l => new SaisieLigneEchange(l.LotId, l.ProduitId, l.NumeroLot, l.DatePeremption, l.Quantite, l.PrixUnitaire, l.PrixAchatLot)).ToList();
+        .Select(l => new SaisieLigneEchange(l.LotId, l.ProduitId, l.NumeroLot, l.DatePeremption, l.Quantite, l.PrixUnitaire, l.PrixAchatLot, l.Boites)).ToList();
 
     private static SaisieAchatDemande Achat(AchatDemandeConfrereRequete req) => new(req.NumeroPiece,
         (req.Lignes ?? []).Select(l => new LigneAchatDemande(l.ProduitId, l.NumeroLot, l.DatePeremption, l.Quantite, l.PrixAchatHt)).ToList());

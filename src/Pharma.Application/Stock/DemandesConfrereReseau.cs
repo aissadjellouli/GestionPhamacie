@@ -66,7 +66,8 @@ public sealed record LigneRemise(int Rang, string ProduitDemande, int Demandee, 
 public sealed record PreparationRemise(DemandeRecue Demande, IReadOnlyList<LigneRemise> Lignes, string ValorisationDefaut);
 
 /// <summary>Boîtes d'un lot remises pour une ligne de la demande.</summary>
-public sealed record SaisieLotRemis(int Rang, long LotId, int Quantite);
+/// <summary>Boites (revue du 2026-12-16) : codes des boîtes identifiées scannées qui partent, comme pour un échange donné.</summary>
+public sealed record SaisieLotRemis(int Rang, long LotId, int Quantite, IReadOnlyList<string>? Boites = null);
 
 /// <summary>Remise faite : échange donné écrit ; Avertissement : le central n'a pas encore pris la remise (injoignable : elle partira à la
 /// relève) ou ne l'accepte plus (demande annulée ou expirée entre-temps).</summary>
@@ -471,7 +472,7 @@ public sealed class GererDemandesRecues(IDemandesConfrereReseau depot, IClientCo
         if (v == RegleEchanges.Libre) throw new RegleMetierException("Remise : valeur au prix d’achat ou au prix public.", "valorisation");
 
         var ecrit = await enregistrer.ExecuterAsync(new SaisieEchange(confrereId, RegleEchanges.Donne, v, $"Demande {d.Numero} de {d.OfficineNom}",
-            (saisies ?? []).Where(s => s.Quantite != 0).Select(s => new SaisieLigneEchange(s.LotId, null, null, null, s.Quantite, null)).ToList(),
+            (saisies ?? []).Where(s => s.Quantite != 0).Select(s => new SaisieLigneEchange(s.LotId, null, null, null, s.Quantite, null, Boites: s.Boites)).ToList(),
             Remise: new RemiseDemandeRecue(d.Id, d.Numero, remis)), utilisateurId, ct);
         signaux?.Signaler(Caisse.SortesSignal.Confreres);
         string statut;

@@ -2588,7 +2588,8 @@
     private DateOnly? chequeDate = DateOnly.FromDateTime(DateTime.Today);
     private bool ChequeIncomplet => mode == "cheque" && APayerEspeces > 0 && (patient is null || string.IsNullOrWhiteSpace(chequeNumero)
         || string.IsNullOrWhiteSpace(chequeBanque) || chequeDate is null || string.IsNullOrWhiteSpace(chequeTireur));
-    private ChequeDto? ChequeEnvoye(string modePaiement) => modePaiement == "cheque"
+    /// <summary>Chèque envoyé seulement s'il reste à payer : rien à payer (tiers payant à 100 %, avoir) = aucun chèque remis.</summary>
+    private ChequeDto? ChequeEnvoye(string modePaiement) => modePaiement == "cheque" && APayerEspeces > 0
         ? new ChequeDto(chequeNumero?.Trim(), chequeBanque?.Trim(), chequeDate, chequeTireur?.Trim()) : null;
     private string? RaisonBlocageMode => Bascule.VentesSuspendues ? BasculeSecours.MessageIsole : mode == "credit" ? RaisonBlocageCredit : RaisonBlocage ?? RaisonRecuInsuffisant;
 

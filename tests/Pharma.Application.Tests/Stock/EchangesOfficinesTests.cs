@@ -86,6 +86,9 @@ public partial class EchangesOfficinesTests
         public Task<IReadOnlyList<LotEchangeable>> LotsAsync(long produitId, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<LotEchangeable>>(Lots.Values.Where(l => l.ProduitId == produitId).ToList());
         public Task<LotEchangeable?> LotAsync(long lotId, CancellationToken ct = default) => Task.FromResult(Lots.GetValueOrDefault(lotId));
+        public Dictionary<long, List<Pharma.Application.Achats.BoiteEnStock>> Boites { get; } = [];
+        public Task<IReadOnlyList<Pharma.Application.Achats.BoiteEnStock>> BoitesEnStockAsync(long lotId, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<Pharma.Application.Achats.BoiteEnStock>>(Boites.GetValueOrDefault(lotId) ?? []);
         public Task<ProduitEchangeable?> ProduitAsync(long produitId, CancellationToken ct = default) => Task.FromResult(Produits.GetValueOrDefault(produitId));
         public Task<EchangeEcrit> EcrireEchangeAsync(EchangeAEcrire e, Func<EchangeEcrit, JournalDansTransaction> journal, CancellationToken ct = default)
         {
@@ -274,6 +277,31 @@ public partial class EchangesOfficinesTests
         Assert.Equal(("echange_donne", "echange_officine", 50L), (b.Journal!.Action, b.Journal.TableCible, b.Journal.EnregistrementId!.Value));
         Assert.Equal(Permissions.StockEchanger, b.Journal.PermissionCode);
         Assert.Empty(signaux.Recus);
+    }
+
+    [Fact]
+    public async Task Don_partiel_d_un_lot_suivi_a_la_boite_exige_le_scan_des_boites_qui_partent()
+    {
+        // Revue du 2026-12-16 : jamais les plus anciennes boîtes du lot à la place de celles qui partent
+        var (cas, b, _) = Creer();
+        var lot = b.Lots[100];
+        b.Boites[100] = [.. Enumerable.Range(1, lot.Quantite).Select(i => new Pharma.Application.Achats.BoiteEnStock(i, $"BX{i}"))];
+        var e = await Assert.ThrowsAsync<RegleMetierException>(() => cas.ExecuterAsync(Don(Lot(100, 2)), Assistant));
+        Assert.Equal("boites_sortie", e.Champ);
+        Assert.Null(b.Ecrit);
+
+        await cas.ExecuterAsync(Don(Lot(100, 2) with { Boites = ["BX3", "BX5"] }), Assistant);
+        Assert.Equal([3L, 5L], Assert.Single(b.Ecrit!.Lignes).Boites!);
+    }
+
+    [Fact]
+    public async Task Don_de_tout_le_lot_sans_scan_toutes_ses_boites_partent()
+    {
+        var (cas, b, _) = Creer();
+        var lot = b.Lots[100];
+        b.Boites[100] = [new(1, "BX1")];
+        await cas.ExecuterAsync(Don(Lot(100, lot.Quantite)), Assistant);
+        Assert.Null(Assert.Single(b.Ecrit!.Lignes).Boites);
     }
 
     [Fact]

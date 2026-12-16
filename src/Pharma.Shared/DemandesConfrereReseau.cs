@@ -40,7 +40,7 @@ public sealed record LigneRemiseDto(int Rang, string ProduitDemande, int Demande
 public sealed record PreparationRemiseDto(DemandeRecueDto Demande, List<LigneRemiseDto> Lignes, string Valorisation);
 
 /// <summary>Boîtes d'un lot remises pour une ligne.</summary>
-public sealed record LotRemisSaisiDto(int Rang, long LotId, int Quantite);
+public sealed record LotRemisSaisiDto(int Rang, long LotId, int Quantite, List<string>? Boites = null);   // boîtes scannées (revue du 2026-12-16)
 
 /// <summary>Remise : valeur de l'échange (achat ou public) et lots ; chaque ligne accordée servie en entier.</summary>
 public sealed record RemiseDemandeRecueRequete(string? Valorisation, List<LotRemisSaisiDto>? Lots);

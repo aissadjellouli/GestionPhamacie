@@ -110,7 +110,8 @@ public sealed class ChequesImpayesSql(NpgsqlDataSource db) : IChequesImpayes
         var parts = RegleChequeImpaye.Rattacher(montant, vente, imputations);
 
         // Dette du patient augmentée : le déclencheur écrit le mouvement « cheque_impaye » (rattaché à la vente payée, s'il y en a une)
-        var libelle = $"Chèque n° {numeroCheque ?? "?"} impayé";
+        // Sans le n° du chèque : credit_mouvement monte au central, les coordonnées du chèque restent à l'officine (script 258)
+        var libelle = $"Chèque impayé (rejet du {i.DateRejet:dd/MM/yyyy})";
         await ReleveCredit.ContexteAsync(cx, tx, RegleChequeImpaye.TypeCredit, vente, i.UtilisateurId, null, libelle, ct);
         await using (var cmd = new NpgsqlCommand("UPDATE patient SET solde_credit = solde_credit + $2 WHERE id = $1", cx, tx))
         {

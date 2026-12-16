@@ -27,10 +27,13 @@ public static class NomsApplicationBase
     /// <summary>Connexions ponctuelles de l'API ou de l'API de l'autre serveur (relevé du 2e serveur, marqueur de démonstration).</summary>
     public const string ApiPonctuelle = "Tracodex.Api";
 
+    /// <summary>Outil en ligne de commande (Pharma.Outils) : nom déclaré, jamais prouvé (2026-12-16 : alerte normale, plus d'exemption).</summary>
     public static bool EstOutilTracodex(string? application) =>
-        application is { Length: > 0 } a
-        && (a.StartsWith(PrefixeOutil, StringComparison.Ordinal) || a.StartsWith(Sauvegarde, StringComparison.Ordinal)
-            || a.StartsWith(ApiPonctuelle, StringComparison.Ordinal));
+        application is { Length: > 0 } a && a.StartsWith(PrefixeOutil, StringComparison.Ordinal);
+
+    /// <summary>Connexion ponctuelle de l'API (« Tracodex.Api… ») ou sauvegarde lancée par elle (« Tracodex.Sauvegarde… ») : nom déclaré, à prouver.</summary>
+    public static bool EstConnexionApi(string? application) =>
+        application is { Length: > 0 } a && (a.StartsWith(ApiPonctuelle, StringComparison.Ordinal) || a.StartsWith(Sauvegarde, StringComparison.Ordinal));
 
     /// <summary>
     /// Session reconnue comme outil Tracodex (journalisée sans alerte) : nom d'outil ET même compte PostgreSQL que l'API (revue du
@@ -39,6 +42,45 @@ public static class NomsApplicationBase
     /// </summary>
     public static bool EstOutilTracodex(string? application, string? compte, string? compteApi) =>
         EstOutilTracodex(application) && compteApi is { Length: > 0 } && string.Equals(compte, compteApi, StringComparison.Ordinal);
+}
+
+/// <summary>
+/// Point 5 de la revue du 2026-12-16 (choix b du titulaire) : jeton à usage unique des connexions que l'API lance hors de ses pools par un
+/// programme (pg_dump, pg_restore, psql) dont elle ne connaît pas la session. Nom d'application « préfixe.jeton » ; le jeton n'existe que dans la
+/// mémoire de l'API, il est lié à la PREMIÈRE session qui le présente (pid et début) : une autre session qui le réutilise, ou un jeton inventé,
+/// n'est pas reconnue. Un jeton jamais présenté expire au bout de 10 minutes.
+/// </summary>
+public sealed class JetonsConnexion(TimeProvider? temps = null)
+{
+    /// <summary>Registre unique du processus de l'API (les connexions sont ouvertes hors du conteneur de services).</summary>
+    public static readonly JetonsConnexion Commun = new();
+    public static readonly TimeSpan DelaiPremiereVue = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan Conservation = TimeSpan.FromDays(1);
+    private readonly TimeProvider _temps = temps ?? TimeProvider.System;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Cree, int? Pid, DateTime? Debut)> _jetons = new();
+
+    /// <summary>Nom d'application à donner à la connexion (63 caractères au plus) : « Tracodex.Sauvegarde.3f9c… ».</summary>
+    public string Nom(string prefixe)
+    {
+        var maintenant = _temps.GetUtcNow().UtcDateTime;
+        foreach (var (j, e) in _jetons)
+            if (maintenant - e.Cree > Conservation) _jetons.TryRemove(j, out _);
+        var jeton = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
+        _jetons[jeton] = (maintenant, null, null);
+        return $"{prefixe}.{jeton}";
+    }
+
+    /// <summary>Vrai si la session présente un jeton émis par l'API, pas encore lié à une autre session.</summary>
+    public bool Reconnaitre(string? application, int pid, DateTime debutSession)
+    {
+        if (!NomsApplicationBase.EstConnexionApi(application) || application!.LastIndexOf('.') is var i && i < 0) return false;
+        var jeton = application[(i + 1)..];
+        if (jeton.Length != 16 || !_jetons.TryGetValue(jeton, out var e)) return false;
+        if (e.Pid is { } p) return p == pid && e.Debut == debutSession;
+        // Session ouverte avant l'émission du jeton (marge de 5 s) ou jeton jamais présenté à temps : refus
+        if (debutSession < e.Cree.AddSeconds(-5) || _temps.GetUtcNow().UtcDateTime - e.Cree > DelaiPremiereVue) return false;
+        return _jetons.TryUpdate(jeton, (e.Cree, pid, debutSession), e);
+    }
 }
 
 /// <summary>Sessions physiques ouvertes par l'API elle-même (pools). Couple (pid, début de session) : un pid réutilisé par une autre session n'est pas reconnu.</summary>
@@ -83,7 +125,7 @@ public interface ISecuriteBaseDepot
     Task<long?> InterventionOuverteAsync(CancellationToken ct = default);
     /// <summary>Inscrit la session ; faux si elle l'était déjà (une session = un pid et un début).</summary>
     Task<bool> EnregistrerAsync(SessionBase session, bool outilTracodex, long? interventionId, CancellationToken ct = default);
-    /// <summary>Connexions hors outil Tracodex dont l'alerte n'est pas encore partie.</summary>
+    /// <summary>Connexions dont l'alerte n'est pas encore partie (outils en ligne de commande compris : alerte normale, revue du 2026-12-16).</summary>
     Task<IReadOnlyList<ConnexionExterne>> NonAlerteesAsync(CancellationToken ct = default);
     Task MarquerAlerteesAsync(IReadOnlyList<long> ids, CancellationToken ct = default);
     Task<Page<ConnexionExterne>> ConnexionsAsync(FiltreConnexions filtre, DemandePage page, CancellationToken ct = default);
@@ -137,8 +179,14 @@ public sealed class EtatSondeBase
 /// au journal et prévient le titulaire par UNE alerte urgente par passage. Un outil Tracodex (nom d'application connu) est journalisé sans alerte.
 /// Limite : une connexion plus courte que l'intervalle de sondage peut échapper au relevé.
 /// </summary>
+/// <remarks>
+/// Point 5 de la revue du 2026-12-16 (choix b) : une connexion de l'API hors de ses pools n'est plus reconnue à son nom, mais à une preuve :
+/// jeton à usage unique (<see cref="JetonsConnexion"/>, programmes lancés par l'API), pid noté au registre (connexions ponctuelles de l'API), ou
+/// adresse du 2e serveur déclaré (son API vient contrôler cette base). Un outil en ligne de commande (« Tracodex.Outil… », API souvent arrêtée) est
+/// inscrit avec une alerte NORMALE ; toute autre session, nom imité compris, garde l'alerte urgente.
+/// </remarks>
 public sealed class SurveillerConnexionsBase(ISecuriteBaseDepot depot, ISessionsApi api, IJournalSysteme journal, IAlertesTitulaire alertes, EtatSondeBase etat,
-    IHorloge horloge)
+    IHorloge horloge, JetonsConnexion? jetons = null, SecondServeur.ControleAppelantInterServeurs? autreServeur = null)
 {
     /// <summary>Une session au nom de l'API, ouverte depuis moins de ce délai, n'est pas encore jugée (le pool l'enregistre à son ouverture).</summary>
     public static readonly TimeSpan DelaiEnregistrementApi = TimeSpan.FromSeconds(3);
@@ -165,7 +213,9 @@ public sealed class SurveillerConnexionsBase(ISecuriteBaseDepot depot, ISessions
         foreach (var s in horsApi)
         {
             // Connexion de l'API en cours d'ouverture : relevée par la sonde avant d'être notée au registre (quelques millisecondes) ; revue au passage suivant
-            if (s.Application is { } nom && nom.StartsWith(NomsApplicationBase.Api, StringComparison.Ordinal) && horloge.MaintenantUtc - s.DebutSession < DelaiEnregistrementApi) continue;
+            if (s.Application is { } nom && (nom.StartsWith(NomsApplicationBase.Api, StringComparison.Ordinal) || nom.StartsWith(NomsApplicationBase.ApiPonctuelle, StringComparison.Ordinal))
+                && horloge.MaintenantUtc - s.DebutSession < DelaiEnregistrementApi) continue;
+            if (await ConnexionApiProuveeAsync(s, compteApi, ct)) continue;
             var outil = NomsApplicationBase.EstOutilTracodex(s.Application, s.Compte, compteApi);
             if (!interventionLue) (intervention, interventionLue) = (await depot.InterventionOuverteAsync(ct), true);
             await depot.EnregistrerAsync(s, outil, intervention, ct);
@@ -180,10 +230,43 @@ public sealed class SurveillerConnexionsBase(ISecuriteBaseDepot depot, ISessions
                 ["connexion"] = c.Id, ["pid"] = c.Pid, ["compte"] = c.Compte, ["application"] = c.Application,
                 ["debut_session"] = c.DebutSession, ["intervention"] = c.InterventionId
             }, ct);
-        var (detail, sms) = Message(enAttente);
-        await alertes.ConnexionBaseExterneAsync(detail, sms, ct);
-        await depot.MarquerAlerteesAsync(enAttente.Select(c => c.Id).ToList(), ct);
+        // Connexions hors logiciel : alerte urgente ; outils en ligne de commande : alerte normale (chacune marquée après son envoi)
+        var externes = enAttente.Where(c => !c.OutilTracodex).ToList();
+        var outils = enAttente.Where(c => c.OutilTracodex).ToList();
+        if (externes.Count > 0)
+        {
+            var (detail, sms) = Message(externes);
+            await alertes.ConnexionBaseExterneAsync(detail, sms, ct);
+            await depot.MarquerAlerteesAsync(externes.Select(c => c.Id).ToList(), ct);
+        }
+        if (outils.Count > 0)
+        {
+            await alertes.SurveillanceAsync(MessageOutils(outils), false, ct);
+            await depot.MarquerAlerteesAsync(outils.Select(c => c.Id).ToList(), ct);
+        }
         return enAttente.Count;
+    }
+
+    /// <summary>
+    /// Connexion de l'API prouvée (même compte que l'API) : jeton à usage unique émis par cette API, ou connexion ponctuelle venue de l'adresse
+    /// du 2e serveur déclaré (contrôle « deux principaux », relevé). Le nom seul ne suffit jamais.
+    /// </summary>
+    private async Task<bool> ConnexionApiProuveeAsync(SessionBase s, string? compteApi, CancellationToken ct)
+    {
+        if (compteApi is not { Length: > 0 } || !string.Equals(s.Compte, compteApi, StringComparison.Ordinal)) return false;
+        if (jetons?.Reconnaitre(s.Application, s.Pid, s.DebutSession) == true) return true;
+        return autreServeur is not null && NomsApplicationBase.EstConnexionApi(s.Application)
+            && s.Adresse?.Split('/')[0] is { } a && System.Net.IPAddress.TryParse(a, out var ip) && await autreServeur.AutoriseAsync(ip, ct);
+    }
+
+    /// <summary>Alerte normale (contrôle interne) : outil en ligne de commande lancé sur la base ; aucune donnée de patient.</summary>
+    public static string MessageOutils(IReadOnlyList<ConnexionExterne> outils)
+    {
+        static string Nom(string? s) => string.IsNullOrWhiteSpace(s) ? "(sans nom)" : s.Trim();
+        var lignes = outils.Take(5).Select(c => $"{Nom(c.Application)} à {c.DebutSession.ToLocalTime():HH:mm:ss}"
+            + (c.InterventionId is { } i ? $" (intervention n° {i})" : " (aucune intervention en cours)"));
+        return $"Outil Tracodex lancé sur la base de données : {string.Join(", ", lignes)}{(outils.Count > 5 ? $" et {outils.Count - 5} autre(s)" : "")}. "
+            + "Vérifiez qu'une installation ou une intervention était prévue (Administration › Sécurité de la base).";
     }
 
     /// <summary>Texte de l'alerte : comptes et applications seulement (aucune donnée de patient).</summary>

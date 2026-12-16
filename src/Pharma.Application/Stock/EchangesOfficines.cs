@@ -32,8 +32,9 @@ public sealed record SaisieConfrere(string? Nom, string? Pharmacien, string? Adr
 /// PrixUnitaire : seulement pour une valeur « libre ».</summary>
 /// <summary>Ligne d'échange. PrixAchatLot (réception, décision du 2026-12-09) : prix d'achat retenu pour le lot reçu ; vide : le prix proposé
 /// (dernier prix d'achat connu, sinon prix public) ; un autre prix exige le droit de modifier un prix.</summary>
+/// <summary>Boites (don, revue du 2026-12-16) : codes des boîtes identifiées scannées qui partent, comme à la sortie de stock.</summary>
 public sealed record SaisieLigneEchange(long? LotId, long? ProduitId, string? NumeroLot, DateOnly? DatePeremption, int Quantite, decimal? PrixUnitaire,
-    decimal? PrixAchatLot = null);
+    decimal? PrixAchatLot = null, IReadOnlyList<string>? Boites = null);
 
 /// <summary>DemandeId (script 223) : échange reçu d'un produit demandé au confrère, la demande est close avec l'échange.</summary>
 /// <summary>Remise (lot 2c-4) : échange donné en réponse à une demande reçue d'une officine du groupe, acceptée ; jamais saisie par l'API des
@@ -63,8 +64,9 @@ public sealed record ProduitEchangeable(long ProduitId, string Produit, bool Sou
     int StockVendable = 0);
 
 /// <summary>Ligne prête à écrire : don (LotId) ou réception (produit, n° de lot, péremption, prix d'achat du lot créé).</summary>
+/// <summary>Boites (don) : boîtes identifiées scannées, seules marquées « cédées » ; null : tout le lot part, toutes ses boîtes identifiées.</summary>
 public sealed record LigneEchangeAEcrire(long? LotId, long ProduitId, string Produit, string? NumeroLot, DateOnly? DatePeremption, int Quantite,
-    decimal PrixUnitaire, decimal PrixAchatLot);
+    decimal PrixUnitaire, decimal PrixAchatLot, IReadOnlyList<long>? Boites = null);
 
 public sealed record EchangeAEcrire(long ConfrereId, string Confrere, string Sens, string Valorisation, string? Commentaire, bool SousRegistre,
     IReadOnlyList<LigneEchangeAEcrire> Lignes, long UtilisateurId, long? DemandeId = null, RemiseDemandeRecue? Remise = null);
@@ -144,6 +146,9 @@ public interface IEchangesOfficines
 
     Task<IReadOnlyList<LotEchangeable>> LotsAsync(long produitId, CancellationToken ct = default);
     Task<LotEchangeable?> LotAsync(long lotId, CancellationToken ct = default);
+    /// <summary>Boîtes identifiées du lot encore en stock (code : étiquette interne, sinon n° de série).</summary>
+    Task<IReadOnlyList<Achats.BoiteEnStock>> BoitesEnStockAsync(long lotId, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<Achats.BoiteEnStock>>([]);
     Task<ProduitEchangeable?> ProduitAsync(long produitId, CancellationToken ct = default);
 
     /// <summary>Échange, lots, mouvements, boîtes, réception (échange reçu) et journal en une transaction ; le stock d'un lot cédé est
@@ -405,7 +410,10 @@ public sealed class EnregistrerEchange(IEchangesOfficines echanges, IPermissionS
                 RegleEchanges.ExigerHorsLegere(lot.SousRegistre, confrere, lot.Produit, "lot");
                 ExigerRegistre(lot.SousRegistre, parametres, lot.Produit);
                 var prix = RegleEchanges.PrixUnitaire(valorisation, lot.PrixAchat, lot.PrixPublic, l.PrixUnitaire, lot.Produit);
-                lignes.Add(new(lot.LotId, lot.ProduitId, lot.Produit, lot.NumeroLot, lot.DatePeremption, l.Quantite, prix, lot.PrixAchat));
+                // Revue du 2026-12-16 : les boîtes identifiées qui partent sont scannées (jamais les plus anciennes du lot à leur place)
+                var boites = DeclarerSortieStock.BoitesScannees(new LotEnStock(lot.LotId, lot.ProduitId, lot.Produit, lot.NumeroLot, lot.DatePeremption,
+                    lot.Quantite, lot.Bloque, lot.SousRegistre), l.Quantite, l.Boites, await echanges.BoitesEnStockAsync(lot.LotId, ct));
+                lignes.Add(new(lot.LotId, lot.ProduitId, lot.Produit, lot.NumeroLot, lot.DatePeremption, l.Quantite, prix, lot.PrixAchat, boites));
             }
             else
             {

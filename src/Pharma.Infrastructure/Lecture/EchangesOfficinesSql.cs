@@ -146,6 +146,9 @@ public sealed class EchangesOfficinesSql(NpgsqlDataSource db, Pharma.Application
         return await r.ReadAsync(ct) ? LireLot(r) : null;
     }
 
+    public async Task<IReadOnlyList<Pharma.Application.Achats.BoiteEnStock>> BoitesEnStockAsync(long lotId, CancellationToken ct = default) =>
+        await new SortiesStockSql(db).BoitesEnStockAsync(lotId, ct);
+
     public async Task<ProduitEchangeable?> ProduitAsync(long produitId, CancellationToken ct = default)
     {
         await using var cmd = db.CreateCommand("""
@@ -280,19 +283,24 @@ public sealed class EchangesOfficinesSql(NpgsqlDataSource db, Pharma.Application
                 mouvementId = (long)(await mvt.ExecuteScalarAsync(ct))!;
             }
 
-            // Boîtes suivies une à une d'un lot cédé : les plus anciennes du lot, « cédées » avec un événement
-            if (!recu)
+            // Boîtes suivies une à une d'un lot cédé (revue du 2026-12-16) : seules les boîtes scannées partent, « cédées » avec un événement ;
+            // tout le lot cédé (Boites null) : toutes ses boîtes identifiées. Une boîte scannée qui n'est plus en stock : refus
+            if (!recu && (l.Boites is null || l.Boites.Count > 0))
             {
                 await using var boites = new NpgsqlCommand("""
-                    WITH choisies AS (SELECT id FROM boite WHERE lot_id = $1 AND statut = 'en_stock' ORDER BY id LIMIT $2 FOR UPDATE),
-                    ev AS (INSERT INTO boite_evenement (boite_id, type, utilisateur_id, commentaire) SELECT id, 'echange', $3, $4 FROM choisies)
-                    UPDATE boite SET statut = 'cedee' WHERE id IN (SELECT id FROM choisies)
+                    WITH choisies AS (SELECT id FROM boite WHERE lot_id = $1 AND statut = 'en_stock' AND ($4::bigint[] IS NULL OR id = ANY($4))
+                                      ORDER BY id FOR UPDATE),
+                    ev AS (INSERT INTO boite_evenement (boite_id, type, utilisateur_id, commentaire) SELECT id, 'echange', $2, $3 FROM choisies),
+                    maj AS (UPDATE boite SET statut = 'cedee' WHERE id IN (SELECT id FROM choisies) RETURNING id)
+                    SELECT count(*)::int FROM maj
                     """, cx, tx);
                 boites.Parameters.AddWithValue(lotId);
-                boites.Parameters.AddWithValue(l.Quantite);
                 boites.Parameters.AddWithValue(e.UtilisateurId);
                 boites.Parameters.AddWithValue(reference);
-                await boites.ExecuteNonQueryAsync(ct);
+                boites.Parameters.Add(new NpgsqlParameter { Value = (object?)l.Boites?.ToArray() ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Bigint });
+                var cedees = (int)(await boites.ExecuteScalarAsync(ct))!;
+                if (l.Boites is { } scannees && cedees != scannees.Count)
+                    throw new RegleMetierException($"{l.Produit}, lot {l.NumeroLot} : une boîte scannée vient de quitter le stock. Rechargez et scannez à nouveau.", "boites_sortie");
             }
 
             await using var ligne = new NpgsqlCommand("""

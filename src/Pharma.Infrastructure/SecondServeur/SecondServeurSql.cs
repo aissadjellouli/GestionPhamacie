@@ -180,7 +180,7 @@ public static class DemarrageServeur
         {
             try
             {
-                var b = new NpgsqlConnectionStringBuilder(chaineConnexion) { Timeout = 5, Pooling = false, ApplicationName = Pharma.Application.SecuriteBase.NomsApplicationBase.ApiPonctuelle };
+                var b = new NpgsqlConnectionStringBuilder(chaineConnexion) { Timeout = 5, Pooling = false, ApplicationName = Pharma.Application.SecuriteBase.JetonsConnexion.Commun.Nom(Pharma.Application.SecuriteBase.NomsApplicationBase.ApiPonctuelle) };
                 await using var c = new NpgsqlConnection(b.ConnectionString);
                 await c.OpenAsync(ct);
                 await using (var cmd = new NpgsqlCommand("SELECT pg_is_in_recovery()", c))
@@ -211,7 +211,7 @@ public static class DemarrageServeur
         if (string.IsNullOrWhiteSpace(autreServeur) || string.IsNullOrWhiteSpace(chaineConnexion)) return (null, null);
         try
         {
-            var b = new NpgsqlConnectionStringBuilder(chaineConnexion) { Host = autreServeur.Trim(), Timeout = 3, Pooling = false, ApplicationName = Pharma.Application.SecuriteBase.NomsApplicationBase.ApiPonctuelle };
+            var b = new NpgsqlConnectionStringBuilder(chaineConnexion) { Host = autreServeur.Trim(), Timeout = 3, Pooling = false, ApplicationName = Pharma.Application.SecuriteBase.JetonsConnexion.Commun.Nom(Pharma.Application.SecuriteBase.NomsApplicationBase.ApiPonctuelle) };
             await using var c = new NpgsqlConnection(b.ConnectionString);
             await c.OpenAsync(ct);
             await using (var cmd = new NpgsqlCommand("SELECT pg_is_in_recovery()", c))

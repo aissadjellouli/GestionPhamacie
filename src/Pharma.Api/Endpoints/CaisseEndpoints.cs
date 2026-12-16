@@ -426,7 +426,7 @@ internal static class CaisseEndpoints
 
     /// <summary>Ce que l'annulation rendrait (retours déjà rendus déduits, part d'un crédit déjà remboursée).</summary>
     private static decimal ARendre(Pharma.Application.Caisse.VenteAnnulable v) =>
-        Pharma.Domain.Ventes.RegleAnnulation.Remboursement(v.Mode, v.PartPatient - Math.Min(Math.Max(v.PayeParAvoir - v.AvoirRecrediteParRetours, 0), Math.Max(v.PartPatient - v.DejaRendu, 0)), v.DejaRendu, v.SoldeCreditPatient).ARendre;
+        Pharma.Domain.Ventes.RegleAnnulation.Remboursement(v.ModeAnnulation, v.PartPatient - Math.Min(Math.Max(v.PayeParAvoir - v.AvoirRecrediteParRetours, 0), Math.Max(v.PartPatient - v.DejaRendu, 0)), v.DejaRendu, v.SoldeCreditPatient).ARendre;
 
     private static ClotureDto VersDto(ClotureVue c) =>
         new(c.SessionId, c.Compte, c.FondCaisse, c.VentesEspeces, c.Attendu, c.Ecart, c.AuDelaDuSeuil, c.SeuilEcart,
@@ -437,15 +437,15 @@ internal static class CaisseEndpoints
         v.Id, v.Numero, v.Date, v.Vendeur, v.Patient, v.Total, v.PartPatient, v.PartOrganisme, v.Mode, v.Statut,
         v.CaisseOuverte, v.DansUnBordereau, v.Lignes.Select(l => new LigneVenteAnnulableDto(l.Produit, l.Quantite, l.Montant, l.Lot)).ToList(),
         ARendre(v), v.FactureNumero, v.SoldeCreditPatient, v.VendeurId, v.PatientId,
-        RegleAnnulation.Remboursement(v.Mode, v.PartPatient, v.DejaRendu, v.SoldeCreditPatient).ReductionDette, v.Remise,
+        RegleAnnulation.Remboursement(v.ModeAnnulation, v.PartPatient, v.DejaRendu, v.SoldeCreditPatient).ReductionDette, v.Remise,
         // Régularisation : part encore due et part payée de ce qui reste (la part rendue par des retours n'est plus due, script 158)
         v.Regularisation?.Sort, v.Regularisation?.Due ?? 0, v.Regularisation?.PayeParLePatient ?? 0,
         // Vente à crédit en partie payée : trop-payé réellement encaissé, à répartir (2026-11-15) ; part payée par avoir (script 106)
-        v.Mode == "credit" ? RegleAnnulation.RemboursementCredit(Math.Max(v.PartPatient - v.DejaRendu, 0), Math.Max(v.PartPatient - v.DejaRendu, 0), v.PayeSurVente, v.SoldeCreditPatient).ARendre : 0,
+        v.ModeAnnulation == "credit" ? RegleAnnulation.RemboursementCredit(Math.Max(v.PartPatient - v.DejaRendu, 0), Math.Max(v.PartPatient - v.DejaRendu, 0), v.PayeSurVente, v.SoldeCreditPatient).ARendre : 0,
         v.PayeParAvoir, v.PatientId is null ? 0 : Math.Max(v.PayeParAvoir - v.AvoirRecrediteParRetours, 0), v.Deposee,
         // Régularisation « rendu au patient » : part pas encore retenue par des retours (script 159)
         v.Regularisation is { Sort: RegularisationPartOrganisme.AvoirPatient } ga ? ga.Restante : 0,
-        v.NonAnnulable, v.MontantRecu, v.PayeEspeces);
+        v.NonAnnulable, v.MontantRecu, v.PayeEspeces, v.ChequeImpaye);
 
     /// <summary>Un seul passage de rattrapage, borné à 5 secondes. Jamais d'erreur renvoyée au poste ; journal serveur sans identifiant ni code.</summary>
     private static async Task PrevenirCentralDuRetraitAsync(IServiceProvider services, CancellationToken ct)
@@ -482,7 +482,8 @@ internal static class CaisseEndpoints
         return commande with { ReservationQarib = d.ReservationQarib, DebutVente = d.DebutVente, RepriseInstanceId = d.RepriseInstanceId,
             Prescrits = d.Prescrits?.Select(p => new PrescritSaisi(p.ProduitId, p.QuantitePrescrite)).ToList(), RestesDelivres = d.RestesDelivres,
             AncienneOrdonnanceId = d.AncienneOrdonnanceId,
-            // Script 258 : chèque contrôlé seulement pour un paiement par chèque
-            Cheque = mode == ModePaiement.Cheque && d.Cheque is { } c ? ChequeClient.Verifier(c.Numero, c.Banque, c.Date, c.Tireur) : null };
+            // Script 258 : chèque contrôlé seulement pour un paiement par chèque, et s'il est saisi (rien à payer = aucun chèque ;
+            // s'il reste à payer, Encaisser exige le chèque)
+            Cheque = mode == ModePaiement.Cheque && d.Cheque is { } c ? ChequeClient.VerifierSiSaisi(c.Numero, c.Banque, c.Date, c.Tireur) : null };
     }
 }

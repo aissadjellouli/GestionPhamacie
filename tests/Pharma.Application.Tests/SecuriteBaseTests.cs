@@ -53,7 +53,7 @@ public class SecuriteBaseTests
         }
 
         public Task<IReadOnlyList<ConnexionExterne>> NonAlerteesAsync(CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<ConnexionExterne>>(Lignes.Where(l => !l.AlerteEnvoyee && !l.OutilTracodex).ToList());
+            Task.FromResult<IReadOnlyList<ConnexionExterne>>(Lignes.Where(l => !l.AlerteEnvoyee).ToList());
 
         public Task MarquerAlerteesAsync(IReadOnlyList<long> ids, CancellationToken ct = default)
         {
@@ -101,7 +101,12 @@ public class SecuriteBaseTests
         public Task SauvegardeEnEchecAsync(bool disqueAbsent, string detail, CancellationToken ct = default) => Task.CompletedTask;
         public Task SansSauvegardeDisqueAsync(int jours, string detail, CancellationToken ct = default) => Task.CompletedTask;
         public Task LotDelaisseAsync(string message, bool urgent, CancellationToken ct = default) => Task.CompletedTask;
-        public Task SurveillanceAsync(string message, bool urgent, CancellationToken ct = default) => Task.CompletedTask;
+        public List<(string Message, bool Urgent)> Surveillances { get; } = [];
+        public Task SurveillanceAsync(string message, bool urgent, CancellationToken ct = default)
+        {
+            Surveillances.Add((message, urgent));
+            return Task.CompletedTask;
+        }
         public Task<int> ConnexionBaseExterneAsync(string detail, string sms, CancellationToken ct = default)
         {
             if (Echec) throw new InvalidOperationException("panne");
@@ -118,7 +123,21 @@ public class SecuriteBaseTests
         public Alertes Alertes { get; } = new();
         public EtatSondeBase Etat { get; } = new();
         public Horloge Horloge { get; } = new();
-        public SurveillerConnexionsBase Sonde => new(Depot, Registre, Journal, Alertes, Etat, Horloge);
+        public JetonsConnexion Jetons { get; } = new(new TempsFixe());
+        public ControleAppelantInterServeurs Autre { get; } = new("192.168.1.21");
+        public SurveillerConnexionsBase Sonde => new(Depot, Registre, Journal, Alertes, Etat, Horloge, Jetons, Autre);
+        /// <summary>Session de l'API qui lit : donne le compte de l'API.</summary>
+        public void AvecLecteur()
+        {
+            var lecteur = Session(100, NomsApplicationBase.Api, "pharma_app");
+            Registre.Connues.Add((lecteur.Pid, lecteur.DebutSession));
+            Depot.Sessions.Add(lecteur);
+        }
+    }
+    private sealed class TempsFixe : TimeProvider
+    {
+        public DateTimeOffset Instant { get; set; } = new(SecuriteBaseTests.Maintenant.AddMinutes(-2));
+        public override DateTimeOffset GetUtcNow() => Instant;
     }
 
     private static SessionBase Session(int pid, string? application = "psql", string? compte = "postgres", int ageSecondes = 60) =>
@@ -179,37 +198,95 @@ public class SecuriteBaseTests
         Assert.Single(f.Alertes.Envoyees);
     }
 
-    [Theory]
-    [InlineData("Tracodex.Outil.Restaurer")]
-    [InlineData("Tracodex.Sauvegarde")]
-    [InlineData("Tracodex.Api")]
-    public async Task Outil_Tracodex_journalise_sans_alerte(string application)
+    [Fact]
+    public async Task Outil_en_ligne_de_commande_inscrit_avec_une_alerte_normale()
     {
+        // Revue du 2026-12-16 (point 5, choix b) : nom déclaré, jamais prouvé (l'API est souvent arrêtée) : alerte normale, plus d'exemption
         var f = new Fixture();
-        var lecteur = Session(100, NomsApplicationBase.Api, "pharma_app");   // session de l'API qui lit : donne le compte de l'API
-        f.Registre.Connues.Add((lecteur.Pid, lecteur.DebutSession));
-        f.Depot.Sessions.AddRange([lecteur, Session(400, application, "pharma_app")]);
-        Assert.Equal(0, await f.Sonde.ExecuterAsync());
-        Assert.Single(f.Depot.Lignes);
-        Assert.True(f.Depot.Lignes[0].OutilTracodex);
+        f.AvecLecteur();
+        f.Depot.Sessions.Add(Session(400, "Tracodex.Outil.Restaurer", "pharma_app"));
+        Assert.Equal(1, await f.Sonde.ExecuterAsync());
+        Assert.True(f.Depot.Lignes.Single().OutilTracodex);
         Assert.Empty(f.Alertes.Envoyees);
-        Assert.Empty(f.Journal.Entrees);
+        var (message, urgent) = Assert.Single(f.Alertes.Surveillances);
+        Assert.False(urgent);
+        Assert.Contains("Tracodex.Outil.Restaurer", message);
+        Assert.True(f.Depot.Lignes.Single().AlerteEnvoyee);
     }
 
     [Theory]
-    [InlineData("Tracodex.Outil.Restaurer", "postgres")]
-    [InlineData("Tracodex.Sauvegarde", "pharma_proprietaire")]
-    [InlineData("Tracodex.Api", null)]
-    public async Task Nom_d_outil_Tracodex_sous_un_autre_compte_que_l_API_est_signale(string application, string? compte)
+    [InlineData("Tracodex.Sauvegarde")]
+    [InlineData("Tracodex.Api")]
+    [InlineData("Tracodex.Api.0123456789abcdef")]
+    public async Task Nom_de_l_API_sans_preuve_alerte_urgente(string application)
     {
-        // Revue du 2026-12-14 : le nom d'application se falsifie ; seul le compte de l'API garde l'exemption
+        // Le nom se falsifie : sans jeton émis par l'API ni adresse du 2e serveur, connexion hors logiciel
         var f = new Fixture();
-        var lecteur = Session(100, NomsApplicationBase.Api, "pharma_app");
-        f.Registre.Connues.Add((lecteur.Pid, lecteur.DebutSession));
-        f.Depot.Sessions.AddRange([lecteur, Session(400, application, compte)]);
+        f.AvecLecteur();
+        f.Depot.Sessions.Add(Session(400, application, "pharma_app"));
         Assert.Equal(1, await f.Sonde.ExecuterAsync());
         Assert.False(f.Depot.Lignes.Single().OutilTracodex);
         Assert.Single(f.Alertes.Envoyees);
+    }
+
+    [Fact]
+    public async Task Sauvegarde_lancee_par_l_API_avec_son_jeton_ni_inscrite_ni_signalee()
+    {
+        var f = new Fixture();
+        f.AvecLecteur();
+        f.Depot.Sessions.Add(Session(400, f.Jetons.Nom(NomsApplicationBase.Sauvegarde), "pharma_app"));
+        Assert.Equal(0, await f.Sonde.ExecuterAsync());
+        Assert.Equal(0, await f.Sonde.ExecuterAsync());   // la même session reste reconnue
+        Assert.Empty(f.Depot.Lignes);
+        Assert.Empty(f.Alertes.Envoyees);
+    }
+
+    [Fact]
+    public async Task Jeton_reutilise_par_une_autre_session_alerte_urgente()
+    {
+        var f = new Fixture();
+        f.AvecLecteur();
+        var nom = f.Jetons.Nom(NomsApplicationBase.Sauvegarde);
+        f.Depot.Sessions.Add(Session(400, nom, "pharma_app"));
+        await f.Sonde.ExecuterAsync();
+        f.Depot.Sessions.Add(Session(401, nom, "pharma_app", ageSecondes: 30));   // copie du nom vu dans pg_stat_activity
+        Assert.Equal(1, await f.Sonde.ExecuterAsync());
+        Assert.Equal(401, f.Depot.Lignes.Single().Pid);
+        Assert.Single(f.Alertes.Envoyees);
+    }
+
+    [Fact]
+    public async Task Jeton_valable_seulement_sous_le_compte_de_l_API()
+    {
+        var f = new Fixture();
+        f.AvecLecteur();
+        f.Depot.Sessions.Add(Session(400, f.Jetons.Nom(NomsApplicationBase.Sauvegarde), "postgres"));
+        Assert.Equal(1, await f.Sonde.ExecuterAsync());
+        Assert.Single(f.Alertes.Envoyees);
+    }
+
+    [Theory]
+    [InlineData("192.168.1.21/32", 0)]   // API du 2e serveur déclaré : contrôle « deux principaux », relevé
+    [InlineData("192.168.1.50/32", 1)]   // autre machine du réseau : nom imité
+    [InlineData(null, 1)]
+    public async Task Connexion_de_l_API_de_l_autre_serveur_reconnue_a_son_adresse(string? adresse, int signalees)
+    {
+        var f = new Fixture();
+        f.AvecLecteur();
+        f.Depot.Sessions.Add(new SessionBase(400, "pharma_app", "Tracodex.Api.fedcba9876543210", Maintenant.AddSeconds(-60), adresse));
+        Assert.Equal(signalees, await f.Sonde.ExecuterAsync());
+        Assert.Equal(signalees, f.Depot.Lignes.Count);
+    }
+
+    [Fact]
+    public void Jeton_jamais_presente_expire_apres_dix_minutes()
+    {
+        var temps = new TempsFixe();
+        var jetons = new JetonsConnexion(temps);
+        var nom = jetons.Nom(NomsApplicationBase.ApiPonctuelle);
+        temps.Instant = temps.Instant.Add(JetonsConnexion.DelaiPremiereVue).AddSeconds(1);
+        Assert.False(jetons.Reconnaitre(nom, 400, temps.Instant.UtcDateTime));
+        Assert.True(nom.Length <= 63);
     }
 
     [Fact]

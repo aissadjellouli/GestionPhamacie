@@ -59,7 +59,14 @@ public sealed class ChequesImpayes(IChequesImpayes cheques, IPermissionService d
         var (m, f) = RegleChequeImpaye.Verifier(dateRejet, c.DateRemise, horloge.Aujourdhui, frais, motif);
         var ecrit = await cheques.DeclarerAsync(new ImpayeAEcrire(paiementId, dateRejet, f, m, utilisateurId), ct);
         if (ecrit.ImpayesDuPatient >= RegleChequeImpaye.AlerteImpayesPatient && alertes is not null)
-            await alertes.SurveillanceAsync($"Chèque impayé : {ecrit.Patient} en est à {ecrit.ImpayesDuPatient} chèques revenus impayés. Pensez à refuser ses chèques.", false, ct);
+            await alertes.SurveillanceAsync(MessageAlerte(ecrit.ImpayesDuPatient), false, ct);
         return ecrit;
     }
+
+    /// <summary>
+    /// Alerte au titulaire (e-mail, SMS) : aucune donnée de patient, comme tout point du contrôle interne ; le nom se lit à l'officine,
+    /// dans Trésorerie › Chèques remis.
+    /// </summary>
+    public static string MessageAlerte(int impayesDuPatient) =>
+        $"Chèque impayé : un patient en est à {impayesDuPatient} chèques revenus impayés. Voir Trésorerie › Chèques remis ; pensez à refuser ses chèques.";
 }

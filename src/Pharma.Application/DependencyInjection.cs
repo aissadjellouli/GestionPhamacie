@@ -576,6 +576,7 @@ public static class DependencyInjection
         // Lot « export » (2026-12-13) : connexions à la base hors API, contrôle des rôles (111b), jeton d'export à usage unique
         services.AddSingleton<SecuriteBase.EtatSondeBase>();
         services.AddSingleton<SecuriteBase.JetonsExport>();
+        services.AddSingleton(SecuriteBase.JetonsConnexion.Commun);   // jetons des connexions lancées par l'API (revue du 2026-12-16)
         services.AddScoped<SecuriteBase.SurveillerConnexionsBase>();
         services.AddScoped<SecuriteBase.ControlerSeparationRoles>();
         services.AddScoped<SecuriteBase.ConsulterSecuriteBase>();

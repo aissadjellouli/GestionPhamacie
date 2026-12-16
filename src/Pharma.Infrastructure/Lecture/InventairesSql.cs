@@ -225,7 +225,10 @@ public sealed class InventairesSql(NpgsqlDataSource db, Pharma.Application.Secur
     /// </summary>
     private static async Task VerrouLigneAsync(NpgsqlConnection cnx, NpgsqlTransaction tx, long ligneId, CancellationToken ct)
     {
-        await using (var verrou = new NpgsqlCommand("SELECT 1 FROM ligne_inventaire WHERE id = $1 FOR UPDATE", cnx, tx))
+        // FOR NO KEY UPDATE (revue du 2026-12-16) : bloque un autre comptage de la ligne, mais pas la vente du lot, dont le déclencheur du
+        // script 234 écrit ligne_inventaire_mouvement (clé étrangère : FOR KEY SHARE sur la ligne). Avec FOR UPDATE, la vente (lot puis ligne)
+        // et le comptage (ligne puis lot) s'attendaient l'un l'autre : interblocage, l'un des deux annulé.
+        await using (var verrou = new NpgsqlCommand("SELECT 1 FROM ligne_inventaire WHERE id = $1 FOR NO KEY UPDATE", cnx, tx))
         {
             verrou.Parameters.AddWithValue(ligneId);
             await verrou.ExecuteNonQueryAsync(ct);
@@ -506,10 +509,11 @@ public sealed class InventairesSql(NpgsqlDataSource db, Pharma.Application.Secur
             rayon = await cmd.ExecuteScalarAsync(ct) as string ?? throw new RegleMetierException("Cet inventaire est déjà terminé.");
         }
 
-        // Comptes relus sous le verrou : les écarts ont été calculés sur une lecture antérieure ; si un comptage a changé entre-temps, rien n'est ajusté
+        // Comptes relus sous le verrou : les écarts ont été calculés sur une lecture antérieure ; si un comptage a changé entre-temps, rien n'est ajusté.
+        // FOR NO KEY UPDATE : une vente pendant la clôture (déclencheur du script 234) ne s'interbloque pas avec ce verrou (revue du 2026-12-16)
         var relus = new Dictionary<long, (int? Compte, int? Theorique, int? CompteUnites, int? TheoriqueUnites)>();
         await using (var cmd = new NpgsqlCommand(
-            "SELECT id, compte, theorique, compte_unites, theorique_unites FROM ligne_inventaire WHERE inventaire_id = $1 FOR UPDATE", cnx, tx))
+            "SELECT id, compte, theorique, compte_unites, theorique_unites FROM ligne_inventaire WHERE inventaire_id = $1 FOR NO KEY UPDATE", cnx, tx))
         {
             cmd.Parameters.AddWithValue(id);
             await using var r = await cmd.ExecuteReaderAsync(ct);
