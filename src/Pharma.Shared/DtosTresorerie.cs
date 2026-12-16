@@ -38,6 +38,15 @@ public sealed record MouvementTresorerieRequete(long CompteId, DateOnly? Date, s
     IReadOnlyList<ImputationBordereauDto>? Bordereaux = null);
 
 public sealed record TransfertRequete(long De, long Vers, DateOnly? Date, decimal Montant, string? Reference);
+/// <summary>Chèque remis en banque (script 258) ; DateRejet renseignée s'il est revenu impayé.</summary>
+public sealed record ChequeRemisDto(long PaiementId, DateTime Recu, decimal Montant, string? Numero, string? Banque, DateOnly? DateCheque, string? Tireur,
+    long? PatientId, string? Patient, string Origine, DateOnly DateRemise, string Compte, DateOnly? DateRejet, bool VenteAnnulee);
+
+/// <summary>Déclaration d'un chèque revenu impayé : date du rejet, frais bancaires, motif.</summary>
+public sealed record ChequeImpayeRequete(DateOnly DateRejet, decimal Frais, string? Motif);
+
+public sealed record ChequeImpayeDto(long Id, string Patient, int ImpayesDuPatient);
+
 public sealed record RemiseChequesRequete(long CompteId, DateOnly? Date, string? Reference, IReadOnlyList<long> Paiements);
 public sealed record MontantRequete(decimal Montant);
 public sealed record CodeLibelleDto(string Code, string Libelle);

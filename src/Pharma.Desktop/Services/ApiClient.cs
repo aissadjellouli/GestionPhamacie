@@ -425,6 +425,11 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         GetAsync<MouvementsTresoreriePageDto?>($"api/tresorerie/comptes/{compteId}/mouvements?du={du:yyyy-MM-dd}&au={au:yyyy-MM-dd}&page={page}&taille={taille}"
             + (string.IsNullOrWhiteSpace(employe) ? "" : $"&employe={Uri.EscapeDataString(employe)}"), null);
     public Task<(AVerserDto?, string?)> AVerserAsync() => GetAsync<AVerserDto?>("api/tresorerie/a-verser", null);
+    /// <summary>Script 258 : chèques remis en banque (recherche, page) et déclaration d'un impayé.</summary>
+    public Task<(PageDto<ChequeRemisDto>?, string?)> ChequesRemisAsync(string? q, int page, int taille) =>
+        GetAsync<PageDto<ChequeRemisDto>?>("api/tresorerie/cheques-remis?" + Requete(("q", q), ("page", page.ToString()), ("taille", taille.ToString())), null);
+    public Task<(ChequeImpayeDto?, string?)> DeclarerChequeImpayeAsync(long paiementId, ChequeImpayeRequete r) =>
+        PostAsync<ChequeImpayeRequete, ChequeImpayeDto>($"api/tresorerie/cheques-remis/{paiementId}/impaye", r);
     public Task<(ChequesARemettrePageDto?, string?)> ChequesARemettreAsync(string? q, DateOnly? du, DateOnly? au, int page, int taille) =>
         GetAsync<ChequesARemettrePageDto?>("api/tresorerie/cheques-a-remettre?" + Requete(("q", q), ("du", du?.ToString("yyyy-MM-dd")), ("au", au?.ToString("yyyy-MM-dd")),
             ("page", page.ToString()), ("taille", taille.ToString())), null);

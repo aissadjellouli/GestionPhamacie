@@ -300,6 +300,7 @@ public static class DependencyInjection
         services.AddScoped<Tresorerie.SaisirMouvementTresorerie>();
         services.AddScoped<Tresorerie.TransfererTresorerie>();
         services.AddScoped<Tresorerie.RemettreCheques>();
+        services.AddScoped<Tresorerie.ChequesImpayes>();
         services.AddScoped<Tresorerie.VerserCaisseAuCoffre>();
         services.AddScoped<Factures.ConsulterFactures>();
         services.AddScoped<Factures.Facturation>();

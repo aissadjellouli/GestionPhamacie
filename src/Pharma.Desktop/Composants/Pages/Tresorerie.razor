@@ -202,6 +202,10 @@
         </section>
                 break;
 
+            case "remis":
+        <ChequesRemis />
+                break;
+
             case "saisie":
         @* Écran fixe (2026-12-07, campagne des rubriques) : le panneau défile dans son cadre quand la place manque (bandeau du bas à 1 366 × 768) *@
         <div class="cadre-defilant cadre-empile" data-hauteur-min="200">
@@ -390,7 +394,8 @@
         new("saisie", "Saisir un mouvement", "Dépense, encaissement divers, versement d’un organisme, transfert entre comptes"),
         // Libellé court (ergonomie 2026-11-27, proposition 25) : le compteur tient sur la même ligne ; « au coffre » est dans le sous-titre
         new("caisses", "Caisses à verser", "Argent des caisses clôturées à verser au coffre, et du tiroir de ce poste pendant la journée"),
-        new("cheques", "Chèques à remettre", "Chèques reçus en caisse, à déposer à la banque")
+        new("cheques", "Chèques à remettre", "Chèques reçus en caisse, à déposer à la banque"),
+        new("remis", "Chèques remis", "Chèques déposés en banque ; déclarer un chèque revenu impayé")   // script 258
     ];
 
     /// <summary>Rubrique demandée dans l'adresse (tresorerie?rubrique=…) ; un règlement venu de « Dettes et créances » ouvre la saisie.</summary>
@@ -723,6 +728,7 @@
         "remise_cheques" => "Remise de chèques",
         "reglement_grossiste" => "Règlement grossiste",
         "remboursement_carte" => "Remboursement par carte",
+        "cheque_impaye" => "Chèque impayé",
         "financement" => "Prêt ou apport du titulaire",
         "remboursement_financement" => "Remboursement (prêt ou titulaire)",
         "reglement_confrere" => "Règlement d’un confrère",

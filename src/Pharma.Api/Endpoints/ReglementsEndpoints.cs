@@ -127,7 +127,8 @@ internal static class ReglementsEndpoints
         credits.MapPost("/{patientId:long}/reglement", async (long patientId, ReglementCreditRequete req, EncaisserReglementCredit encaisser,
                 ClaimsPrincipal user, HttpRequest requete, CancellationToken ct) =>
             {
-                var r = await encaisser.ExecuterAsync(patientId, req.Montant, req.Mode, user.UtilisateurId(), requete.Poste(), req.Ventes, ct, req.CleIdempotence);
+                var cheque = req.Mode == "cheque" && req.Cheque is { } c ? Pharma.Domain.Ventes.ChequeClient.Verifier(c.Numero, c.Banque, c.Date, c.Tireur) : null;
+                var r = await encaisser.ExecuterAsync(patientId, req.Montant, req.Mode, user.UtilisateurId(), requete.Poste(), req.Ventes, ct, req.CleIdempotence, cheque);
                 return Results.Ok(new RecuCreditDto(r.Numero, r.Patient, r.Montant, r.Mode, r.ResteDu));
             });
     }

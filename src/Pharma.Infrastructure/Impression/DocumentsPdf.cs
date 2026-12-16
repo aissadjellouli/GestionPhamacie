@@ -609,7 +609,7 @@ public sealed partial class DocumentsPdf : IDocumentsPdf, Pharma.Application.Rap
             var libelle = regularisation ?? m.Type switch
             {
                 "ouverture" => "Dette à la mise en place du relevé", "reprise" => "Dette reprise de l’ancien logiciel", "vente_credit" => "Vente à crédit",
-                "remboursement" => "Encaissement de dette", "retour" => "Retour de produits", "annulation" => "Vente annulée",
+                "remboursement" => "Encaissement de dette", "retour" => "Retour de produits", "annulation" => "Vente annulée", "cheque_impaye" => "Chèque impayé",
                 _ => m.Employe is null ? "Correction hors logiciel" : "Correction par le titulaire"
             };
             string[] cellules = [Quand(m.Date), m.Vente is null || regularisation is not null ? libelle : $"{libelle} · {m.Vente}" + (m.Remise is { } rm ? $" · {rm}" : ""), (m.Montant > 0 ? "+ " : "- ") + Da(Math.Abs(m.Montant)), Da(m.SoldeApres)];

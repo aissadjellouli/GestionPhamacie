@@ -36,7 +36,7 @@ public class PetitsChifaCaisseTests
         var caisse = Lire("Pharma.Desktop", "Composants", "Pages", "Caisse.razor");
         Assert.Contains("data-champ=\"saisie_chifa_par\"", caisse);
         Assert.Contains("@bind=\"saisieChifaParId\"", caisse);
-        Assert.Contains("SaisieChifaParId: SaisieChifaVisible ? saisieChifaParId : null, RepriseAttenteId: repriseAttenteId);", caisse);
+        Assert.Contains("SaisieChifaParId: SaisieChifaVisible ? saisieChifaParId : null, RepriseAttenteId: repriseAttenteId,", caisse);
         Assert.Contains("private bool SaisieChifaVisible => volet is not null || (FactureeChifaEnvoyee && !FactureChifaEnAttente);", caisse);
         Assert.Contains("saisieChifaParId = null;", caisse[caisse.IndexOf("private void ViderPanier()", StringComparison.Ordinal)..]);
         Assert.Contains("d.Majoration10, d.SaisieChifaParId, d.FinDroit);", Lire("Pharma.Api", "Endpoints", "CaisseEndpoints.cs"));

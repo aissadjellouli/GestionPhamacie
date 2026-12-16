@@ -29,8 +29,10 @@ internal sealed class CreditsEnMemoire(decimal solde) : ICreditsClients
     public Task<SituationCredit?> SituationAsync(long id, CancellationToken ct = default) =>
         Task.FromResult<SituationCredit?>(new SituationCredit(new PatientEnCredit(id, "Patient fictif", null, solde, 5000, null), []));
     public JournalAEcrire? JournalEncaissement { get; private set; }
-    public Task<string> EncaisserAsync(long p, decimal m, string mode, long s, long u, IReadOnlyList<long>? ventes = null, CancellationToken ct = default, JournalAEcrire? journal = null, Guid? cle = null)
-    { Encaisse = (m, mode, s); JournalEncaissement = journal; ClesRecues.Add(cle); if (cle is { } k) ParCle[k] = new ReglementEnregistre("RC-000007", p, m, mode); JournalEspion.Rejouer(journal is null ? null : [journal], new ContexteJournal(0, "RC-000007")); return Task.FromResult("RC-000007"); }
+    public Pharma.Domain.Ventes.ChequeClient? ChequeRecu { get; private set; }
+    public Task<string> EncaisserAsync(long p, decimal m, string mode, long s, long u, IReadOnlyList<long>? ventes = null, CancellationToken ct = default, JournalAEcrire? journal = null, Guid? cle = null,
+        Pharma.Domain.Ventes.ChequeClient? cheque = null)
+    { ChequeRecu = cheque; Encaisse = (m, mode, s); JournalEncaissement = journal; ClesRecues.Add(cle); if (cle is { } k) ParCle[k] = new ReglementEnregistre("RC-000007", p, m, mode); JournalEspion.Rejouer(journal is null ? null : [journal], new ContexteJournal(0, "RC-000007")); return Task.FromResult("RC-000007"); }
     public Task<Pharma.Application.Commun.Page<MouvementCredit>> MouvementsAsync(long p, Pharma.Application.Commun.DemandePage page, Pharma.Application.Commun.FiltreReleve? filtre = null, CancellationToken ct = default) =>
         Task.FromResult(new Pharma.Application.Commun.Page<MouvementCredit>([], 0, page.Page, page.Taille));
     public (decimal Avant, decimal Apres, string Motif)? Correction { get; private set; }

@@ -118,6 +118,11 @@
                     else { <br /> }
                     Total @Libelles.Dinars(v.Total, 2)@(v.PartOrganisme > 0 ? $" · part organisme {Libelles.Dinars(v.PartOrganisme, 2)}" : "")
                     · payé par le patient @Libelles.Dinars(v.PartPatient, 2) (@(v.PayeParAvoir > 0 ? $"dont avoir {Libelles.Dinars(v.PayeParAvoir, 2)}, {Libelles.ModePaiement(v.Mode).ToLowerInvariant()} {Libelles.Dinars(Math.Max(v.PartPatient - v.PayeParAvoir, 0), 2)}" : Libelles.ModePaiement(v.Mode)))
+                    @* Script 259 : somme remise en espèces et rendu, pour revérifier une contestation *@
+                    @if (v.MontantRecu is { } recu && v.PayeEspeces is { } paye)
+                    {
+                        <span data-zone="recu-rendu"> · reçu @Libelles.Dinars(recu, 2), rendu @Libelles.Dinars(recu - paye, 2)</span>
+                    }
                     <button type="button" class="lien-bouton" style="margin-left: 8px" @onclick="ChangerDeVente">Changer de vente</button>
                 </div>
 

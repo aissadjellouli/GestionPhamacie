@@ -83,7 +83,9 @@ public sealed record CommandeVente(
     // Script 231 : boîtes prescrites des produits délivrés en partie (reste gardé) ; restes d'ordonnance délivrés par cette vente
     IReadOnlyList<PrescritSaisi>? Prescrits = null, IReadOnlyList<long>? RestesDelivres = null,
     // Script 233 : délivrance sur une ancienne ordonnance du patient (toujours en vente libre)
-    long? AncienneOrdonnanceId = null);
+    long? AncienneOrdonnanceId = null,
+    // Script 258 : chèque reçu (n°, banque, date, tireur), exigé avec la fiche patient pour un paiement par chèque
+    ChequeClient? Cheque = null);
 
 /// <summary>
 /// Reprise d'une instance d'ordonnance, écrite dans la transaction de la vente : boîtes de l'instance remises en stock (mouvement
@@ -687,6 +689,16 @@ public sealed partial class Encaisser(
                 RegleAvoir.VerifierUtilisation(commande.MontantAvoir, solde, vente.PartPatient, commande.PatientId is not null);
             }
             reglement = Reglement.Pour(vente, commande.Mode, commande.MontantRecu, Math.Max(commande.MontantAvoir, 0));
+            // Script 258 : chèque complet et patient connu (en cas d'impayé, la dette lui revient)
+            if (reglement.Mode == ModePaiement.Cheque && reglement.Montant > 0)
+            {
+                ChequeClient.ExigerPatient(commande.PatientId);
+                reglement = reglement with
+                {
+                    Cheque = commande.Cheque ?? throw new RegleMetierException(
+                        "Chèque : saisissez le n°, la banque, la date et le tireur du chèque.", ChequeClient.ChampNumero)
+                };
+            }
         }
         if (commande.Mode == ModePaiement.Credit && commande.MontantAvoir > 0)
             throw new RegleMetierException("L’avoir ne se combine pas avec le crédit : utilisez-le avec espèces, carte ou chèque.", "avoir");

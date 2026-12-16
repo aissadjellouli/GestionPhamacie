@@ -357,6 +357,54 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public."catalogue_grossiste" TO pharma_c
 INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('catalogue_grossiste', '{fournisseur_id,produit_id}', '{fournisseur_id,produit_id,code_grossiste,designation,prix_ht,disponible,quantite_disponible,delai_jours,import_id,maj_le,officine_id}')
     ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
 
+CREATE TABLE IF NOT EXISTS public."cheque_impaye" (
+    officine_id uuid NOT NULL,
+    "id" bigint NOT NULL,
+    sync_epoque integer NOT NULL,
+    sync_numero bigint NOT NULL,
+    sync_recu_le timestamp with time zone DEFAULT now() NOT NULL,
+    PRIMARY KEY (officine_id, "id")
+);
+ALTER TABLE public."cheque_impaye" ADD COLUMN IF NOT EXISTS "paiement_id" bigint;
+ALTER TABLE public."cheque_impaye" ADD COLUMN IF NOT EXISTS "remise_id" bigint;
+ALTER TABLE public."cheque_impaye" ADD COLUMN IF NOT EXISTS "patient_id" text;
+ALTER TABLE public."cheque_impaye" ADD COLUMN IF NOT EXISTS "date_rejet" date;
+ALTER TABLE public."cheque_impaye" ADD COLUMN IF NOT EXISTS "montant" numeric(12,2);
+ALTER TABLE public."cheque_impaye" ADD COLUMN IF NOT EXISTS "frais" numeric(12,2);
+ALTER TABLE public."cheque_impaye" ADD COLUMN IF NOT EXISTS "credit_mouvement_id" bigint;
+ALTER TABLE public."cheque_impaye" ADD COLUMN IF NOT EXISTS "utilisateur_id" bigint;
+ALTER TABLE public."cheque_impaye" ADD COLUMN IF NOT EXISTS "cree_le" timestamp with time zone;
+ALTER TABLE public."cheque_impaye" ADD COLUMN IF NOT EXISTS sync_chargement integer;
+ALTER TABLE public."cheque_impaye" ADD COLUMN IF NOT EXISTS sync_absente_le timestamp with time zone;
+ALTER TABLE public."cheque_impaye" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."cheque_impaye" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS cloisonnement ON public."cheque_impaye";
+CREATE POLICY cloisonnement ON public."cheque_impaye" USING (officine_id = cloud_officine_courante()) WITH CHECK (officine_id = cloud_officine_courante());
+GRANT SELECT, INSERT, UPDATE, DELETE ON public."cheque_impaye" TO pharma_cloud_api;
+INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('cheque_impaye', '{id}', '{id,paiement_id,remise_id,patient_id,date_rejet,montant,frais,credit_mouvement_id,utilisateur_id,cree_le,officine_id}')
+    ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
+
+CREATE TABLE IF NOT EXISTS public."cheque_impaye_vente" (
+    officine_id uuid NOT NULL,
+    "id" bigint NOT NULL,
+    sync_epoque integer NOT NULL,
+    sync_numero bigint NOT NULL,
+    sync_recu_le timestamp with time zone DEFAULT now() NOT NULL,
+    PRIMARY KEY (officine_id, "id")
+);
+ALTER TABLE public."cheque_impaye_vente" ADD COLUMN IF NOT EXISTS "cheque_impaye_id" bigint;
+ALTER TABLE public."cheque_impaye_vente" ADD COLUMN IF NOT EXISTS "vente_id" bigint;
+ALTER TABLE public."cheque_impaye_vente" ADD COLUMN IF NOT EXISTS "montant" numeric(12,2);
+ALTER TABLE public."cheque_impaye_vente" ADD COLUMN IF NOT EXISTS sync_chargement integer;
+ALTER TABLE public."cheque_impaye_vente" ADD COLUMN IF NOT EXISTS sync_absente_le timestamp with time zone;
+ALTER TABLE public."cheque_impaye_vente" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."cheque_impaye_vente" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS cloisonnement ON public."cheque_impaye_vente";
+CREATE POLICY cloisonnement ON public."cheque_impaye_vente" USING (officine_id = cloud_officine_courante()) WITH CHECK (officine_id = cloud_officine_courante());
+GRANT SELECT, INSERT, UPDATE, DELETE ON public."cheque_impaye_vente" TO pharma_cloud_api;
+INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('cheque_impaye_vente', '{id}', '{id,cheque_impaye_id,vente_id,montant,officine_id}')
+    ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
+
 CREATE TABLE IF NOT EXISTS public."chifa_code_produit" (
     officine_id uuid NOT NULL,
     "code" text NOT NULL,

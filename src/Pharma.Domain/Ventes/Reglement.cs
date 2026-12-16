@@ -14,7 +14,8 @@ public enum ModePaiement
 /// Règlement de la part du patient, en un seul mode de paiement, éventuellement précédé d'une part payée par l'avoir du patient
 /// (script 106) : Montant est alors ce qui reste à payer dans le mode choisi.
 /// </summary>
-public sealed record Reglement(ModePaiement Mode, decimal Montant, decimal? MontantRecu, decimal Avoir = 0)
+/// <param name="Cheque">Chèque reçu (script 258) : n°, banque, date, tireur ; renseigné pour un paiement par chèque.</param>
+public sealed record Reglement(ModePaiement Mode, decimal Montant, decimal? MontantRecu, decimal Avoir = 0, ChequeClient? Cheque = null)
 {
     /// <summary>
     /// Garde-fou de la caisse au clavier (2026-11-28) : un montant en espèces de 10 000 000 DA ou plus est un code-barres scanné dans un

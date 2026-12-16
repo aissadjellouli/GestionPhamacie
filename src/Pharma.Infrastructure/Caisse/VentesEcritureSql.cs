@@ -444,9 +444,11 @@ public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Se
         // 4. Paiement de la part du patient (rien à encaisser si l'organisme paie tout)
         if (a.Reglement.Montant > 0)
         {
+            // Script 258 : n°, banque, date et tireur d'un chèque
             await using var cmd = new NpgsqlCommand("""
-                INSERT INTO paiement (vente_id, patient_id, mode, montant, utilisateur_id, session_caisse_id)
-                VALUES ($1, $2, $3, $4, $5, $6)
+                INSERT INTO paiement (vente_id, patient_id, mode, montant, utilisateur_id, session_caisse_id,
+                                      cheque_numero, cheque_banque, cheque_date, cheque_tireur, montant_recu)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
                 """, cx, tx);
             cmd.Parameters.AddWithValue(venteId);
             cmd.Parameters.Add(Valeur(v.PatientId, NpgsqlDbType.Bigint));
@@ -454,6 +456,9 @@ public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Se
             cmd.Parameters.AddWithValue(a.Reglement.Montant);
             cmd.Parameters.AddWithValue(v.UtilisateurId);
             cmd.Parameters.Add(Valeur(v.SessionCaisseId, NpgsqlDbType.Bigint));
+            EcritureCheque.Parametres(cmd, a.Reglement.Cheque);
+            // Script 259 : somme remise en espèces (le rendu s'en déduit), revérifiable en cas de contestation
+            cmd.Parameters.Add(Valeur(a.Reglement.Mode == ModePaiement.Especes ? a.Reglement.MontantRecu : null, NpgsqlDbType.Numeric));
             await cmd.ExecuteNonQueryAsync(ct);
         }
         // 4 bis. Part payée par l'avoir du patient (script 106) : ligne de paiement « avoir » (jamais dans les espèces) et débit de l'avoir,

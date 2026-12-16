@@ -146,7 +146,8 @@ public sealed class CreditsClientsSql(NpgsqlDataSource db) : ICreditsClients
     }
 
     public async Task<string> EncaisserAsync(long patientId, decimal montant, string mode, long sessionCaisseId, long utilisateurId,
-        IReadOnlyList<long>? ventes = null, CancellationToken ct = default, JournalAEcrire? journal = null, Guid? cle = null)
+        IReadOnlyList<long>? ventes = null, CancellationToken ct = default, JournalAEcrire? journal = null, Guid? cle = null,
+        Pharma.Domain.Ventes.ChequeClient? cheque = null)
     {
         await using var cx = await db.OpenConnectionAsync(ct);
         await using var tx = await cx.BeginTransactionAsync(ct);
@@ -200,8 +201,9 @@ public sealed class CreditsClientsSql(NpgsqlDataSource db) : ICreditsClients
         }
         foreach (var (vente, part) in parts) await ReleveCredit.ImputerAsync(cx, tx, vente, part, ct);
         await using (var cmd = new NpgsqlCommand("""
-            INSERT INTO paiement (patient_id, mode, montant, utilisateur_id, session_caisse_id, numero_recu, cle_idempotence)
-            VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id
+            INSERT INTO paiement (patient_id, mode, montant, utilisateur_id, session_caisse_id, numero_recu, cle_idempotence,
+                                  cheque_numero, cheque_banque, cheque_date, cheque_tireur)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id
             """, cx, tx))
         {
             cmd.Parameters.AddWithValue(patientId);
@@ -211,6 +213,7 @@ public sealed class CreditsClientsSql(NpgsqlDataSource db) : ICreditsClients
             cmd.Parameters.AddWithValue(sessionCaisseId);
             cmd.Parameters.AddWithValue(id);
             cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)cle ?? DBNull.Value, NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Uuid });
+            EcritureCheque.Parametres(cmd, cheque);
             long paiement;
             try { paiement = (long)(await cmd.ExecuteScalarAsync(ct))!; }
             catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation && e.ConstraintName == "ux_paiement_cle_idempotence" && cle is { } k2)

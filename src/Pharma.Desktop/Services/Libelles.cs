@@ -336,6 +336,7 @@ public static class Libelles
         "dette_soldee_par_facture" => "Dette d’un patient soldée par une facture encaissée",
         "releve_caisse" => "Relève de caisse",
         "remise_cheques" => "Remise de chèques en banque",
+        "cheque_impaye" => "Chèque client revenu impayé",
         "reprise_chargement" => "Reprise de données chargée",
         "reprise_extraction" => "Reprise de données extraite",
         "retour_client" => "Retour client",

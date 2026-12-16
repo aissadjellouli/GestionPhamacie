@@ -326,6 +326,20 @@ public class CaisseApplicationTests
     }
 
     [Fact]
+    public async Task Cheque_exige_le_patient_et_le_cheque_complet()
+    {
+        // Script 258 : sans patient, puis sans n° / banque / date / tireur : refusé, rien n'est enregistré
+        var ventes = new VentesEspion();
+        var sansPatient = await Assert.ThrowsAsync<RegleMetierException>(() =>
+            Cas(new SessionsEnMemoire(), new DroitsFactices("caisse.vendre"), ventes).ExecuterAsync(Commande(2, 20, mode: ModePaiement.Cheque), 5, "Caisse 1"));
+        Assert.Equal("patient", sansPatient.Champ);
+        var sansCheque = await Assert.ThrowsAsync<RegleMetierException>(() =>
+            Cas(new SessionsEnMemoire(), new DroitsFactices("caisse.vendre"), ventes).ExecuterAsync(Commande(2, 20, mode: ModePaiement.Cheque, patientId: 3), 5, "Caisse 1"));
+        Assert.Equal(ChequeClient.ChampNumero, sansCheque.Champ);
+        Assert.Equal(0, ventes.Enregistrements);
+    }
+
+    [Fact]
     public async Task Vente_enregistree_avec_la_session()
     {
         var ventes = new VentesEspion();

@@ -190,7 +190,11 @@ public sealed record CommandeVenteDto(
     long? AncienneOrdonnanceId = null,   // script 233 : délivrance sur une ancienne ordonnance du patient (vente libre)
     // Q5 (2026-12-13) : jeton de vente ouverte remis par le premier calcul du panier ; renvoyé avec la clé d'encaissement à chaque calcul et à l'encaissement.
     // Seul ce jeton permet de terminer la vente quand le logiciel passe en lecture seule (code d'activation obligatoire) ; ignoré sinon.
-    string? JetonVente = null);
+    string? JetonVente = null,
+    ChequeDto? Cheque = null);   // script 258 : chèque reçu (mode « cheque »)
+
+/// <summary>Chèque reçu d'un client (script 258) : n°, banque, date portée sur le chèque, tireur (titulaire du compte).</summary>
+public sealed record ChequeDto(string? Numero, string? Banque, DateOnly? Date, string? Tireur);
 
 /// <summary>
 /// Majoration et FAE Chifa calculés (script 203) : type retenu (local_20, dix, aucune) et libellé, montant retenu, montants 20 % et 10 %
@@ -1210,7 +1214,8 @@ public sealed record VenteAnnulableDto(
     decimal ARendreAnnulation = 0, string? FactureNumero = null, decimal SoldeCreditPatient = 0, long? VendeurId = null, long? PatientId = null, decimal DetteEffaceeAnnulation = 0,
     string? Remise = null, string? RegularisationSort = null, decimal RegularisationDue = 0, decimal RegularisationTropPaye = 0,
     decimal TropPayeCredit = 0, decimal PayeParAvoir = 0, decimal AvoirRecreditable = 0, bool Deposee = false, decimal RegularisationRendueRestante = 0,
-    string? NonAnnulable = null);   // lot 3b : instance reprise ou reste d'ordonnance, « Annuler toute la vente » désactivé avec cette raison
+    string? NonAnnulable = null,   // lot 3b : instance reprise ou reste d'ordonnance, « Annuler toute la vente » désactivé avec cette raison
+    decimal? MontantRecu = null, decimal? PayeEspeces = null);   // script 259 : somme remise en espèces ; rendu = MontantRecu - PayeEspeces
 
 /// <summary>Validateur* : identifiant et code comptoir du pharmacien ou de l'assistant (vente ancienne).</summary>
 /// <summary>SolderDette : l'argent à rendre est retiré de la dette du patient (PatientDetteId : patient nommé, pour une vente sans patient).</summary>
@@ -1335,7 +1340,8 @@ public sealed record SituationCreditDto(PatientEnCreditDto Patient, IReadOnlyLis
 /// <summary>Mode : especes, carte ou cheque. Ventes : ventes à crédit cochées (2026-11-15), le montant leur est imputé ; vide : dette la plus ancienne d'abord.
 /// CleIdempotence (script 201, revue n° 17) : clé du règlement créée par le poste, renvoyée à l'identique à chaque nouvel essai ; le serveur
 /// n'enregistre le règlement qu'une fois et rend le reçu déjà émis.</summary>
-public sealed record ReglementCreditRequete(decimal Montant, string Mode, IReadOnlyList<long>? Ventes = null, Guid? CleIdempotence = null);
+public sealed record ReglementCreditRequete(decimal Montant, string Mode, IReadOnlyList<long>? Ventes = null, Guid? CleIdempotence = null,
+    ChequeDto? Cheque = null);   // script 258 : mode « cheque »
 
 /// <summary>Correction de la dette par le titulaire : nouvelle dette et motif obligatoire.</summary>
 public sealed record CorrectionCreditRequete(decimal NouvelleDette, string? Motif);

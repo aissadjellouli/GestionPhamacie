@@ -45,8 +45,9 @@ public interface ICreditsClients
     /// Cle (script 201, revue n° 17) : clé du règlement créée par le poste ; déjà enregistrée (nouvel essai, ou deux envois simultanés) :
     /// ReglementCreditDejaEnregistreException, rien n'est écrit.
     /// </remarks>
+    /// <param name="cheque">Script 258 : chèque reçu (mode « cheque »), écrit avec le paiement.</param>
     Task<string> EncaisserAsync(long patientId, decimal montant, string mode, long sessionCaisseId, long utilisateurId,
-        IReadOnlyList<long>? ventes = null, CancellationToken ct = default, JournalAEcrire? journal = null, Guid? cle = null);
+        IReadOnlyList<long>? ventes = null, CancellationToken ct = default, JournalAEcrire? journal = null, Guid? cle = null, ChequeClient? cheque = null);
     /// <summary>Revue n° 17 (script 201) : règlement déjà enregistré sous cette clé, ou null.</summary>
     Task<ReglementEnregistre?> ReglementParCleAsync(Guid cle, CancellationToken ct = default) => Task.FromResult<ReglementEnregistre?>(null);
     /// <summary>Remplace la dette (attendue : celle lue avant, sinon refus) ; le relevé inscrit une « correction » avec son motif.</summary>
@@ -90,9 +91,12 @@ public sealed class EncaisserReglementCredit(ICreditsClients credits, ISessionsC
     /// enregistrée : le reçu existant est rendu, rien n'est écrit (jamais deux règlements de la même dette) ; enregistrée pour un autre
     /// patient, un autre montant ou un autre mode : refus. Clé vide (Guid.Empty) : refusée.
     /// </summary>
+    /// <param name="cheque">Script 258 : exigé pour un règlement par chèque (n°, banque, date, tireur).</param>
     public async Task<RecuCredit> ExecuterAsync(long patientId, decimal montant, string? mode, long utilisateurId, string? poste,
-        IReadOnlyList<long>? ventes = null, CancellationToken ct = default, Guid? cle = null)
+        IReadOnlyList<long>? ventes = null, CancellationToken ct = default, Guid? cle = null, ChequeClient? cheque = null)
     {
+        if (mode == "cheque" && cheque is null)
+            throw new RegleMetierException("Chèque : saisissez le n°, la banque, la date et le tireur du chèque.", ChequeClient.ChampNumero);
         if (cle == Guid.Empty) throw new RegleMetierException("Clé du règlement invalide : rechargez la situation du patient.");
         if (cle is { } k && await credits.ReglementParCleAsync(k, ct) is { } deja) return await RecuDejaEmisAsync(deja, patientId, montant, mode, ct);
         var session = await sessions.SessionDuPosteAsync(PosteCaisse.Exiger(poste), ct)
@@ -109,7 +113,7 @@ public sealed class EncaisserReglementCredit(ICreditsClients credits, ISessionsC
                 ["tickets"] = ventes is { Count: > 0 } ? s.Ventes.Where(v => ventes.Contains(v.Id)).Select(v => v.Numero).ToList() : null }, null,
             autorisation?.AutoriseParId);
         string numero;
-        try { numero = await credits.EncaisserAsync(patientId, montant, mode!, session.Id, utilisateurId, ventes, ct, journal, cle); }
+        try { numero = await credits.EncaisserAsync(patientId, montant, mode!, session.Id, utilisateurId, ventes, ct, journal, cle, mode == "cheque" ? cheque : null); }
         catch (ReglementCreditDejaEnregistreException e)
         {
             // Envoi simultané de la même clé : l'autre requête l'a enregistré pendant celle-ci

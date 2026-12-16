@@ -1811,6 +1811,29 @@
                         }
                     </div>
                 }
+                else if (mode == "cheque" && APayerEspeces > 0)
+                {
+                    @* Script 258 : chèque reçu, n°, banque, date et tireur obligatoires, avec la fiche patient (impayé : dette du patient) *@
+                    <div class="paiement-cheque" style="display: flex; flex-wrap: wrap; gap: 8px" data-champ="cheque_numero">
+                        @if (patient is null)
+                        {
+                            <strong role="alert" class="texte-danger">Paiement par chèque : choisissez la fiche du patient (en cas d’impayé, la dette lui revient).</strong>
+                        }
+                        <label class="champ">N° du chèque
+                            <input maxlength="30" @bind="chequeNumero" @bind:event="oninput" class="@Obligatoire.Classe(string.IsNullOrWhiteSpace(chequeNumero))" />
+                        </label>
+                        <label class="champ" data-champ="cheque_banque">Banque
+                            <input maxlength="80" @bind="chequeBanque" @bind:event="oninput" class="@Obligatoire.Classe(string.IsNullOrWhiteSpace(chequeBanque))" />
+                        </label>
+                        <label class="champ" data-champ="cheque_date">Date du chèque
+                            <input type="date" @bind="chequeDate" class="@Obligatoire.Classe(chequeDate is null)" />
+                        </label>
+                        <label class="champ" data-champ="cheque_tireur">Tireur (titulaire du compte)
+                            <input maxlength="120" @bind="chequeTireur" @bind:event="oninput" placeholder="@patient?.Nom"
+                                   class="@Obligatoire.Classe(string.IsNullOrWhiteSpace(chequeTireur))" />
+                        </label>
+                    </div>
+                }
                 else if (mode == "especes")
                 {
                     @* Rendu mis en avant (2026-11-14), à côté du montant reçu : montant de cette vente seulement (aucun cumul :
@@ -2558,7 +2581,15 @@
 
     // ---- Disposition en trois parties (2026-11-15) ----
     /// <summary>Le bouton principal suit le mode choisi : « Crédit » demande en plus le patient.</summary>
-    private bool PeutEncaisserMode => Bascule.VentesSuspendues ? false : mode == "credit" ? RaisonBlocageCredit is null : PeutEncaisser && !RecuInsuffisant;   // bouton ET F12
+    private bool PeutEncaisserMode => Bascule.VentesSuspendues ? false : mode == "credit" ? RaisonBlocageCredit is null : PeutEncaisser && !RecuInsuffisant && !ChequeIncomplet;   // bouton ET F12
+
+    // ---- Script 258 : chèque reçu (n°, banque, date, tireur) et fiche patient obligatoires ----
+    private string? chequeNumero, chequeBanque, chequeTireur;
+    private DateOnly? chequeDate = DateOnly.FromDateTime(DateTime.Today);
+    private bool ChequeIncomplet => mode == "cheque" && APayerEspeces > 0 && (patient is null || string.IsNullOrWhiteSpace(chequeNumero)
+        || string.IsNullOrWhiteSpace(chequeBanque) || chequeDate is null || string.IsNullOrWhiteSpace(chequeTireur));
+    private ChequeDto? ChequeEnvoye(string modePaiement) => modePaiement == "cheque"
+        ? new ChequeDto(chequeNumero?.Trim(), chequeBanque?.Trim(), chequeDate, chequeTireur?.Trim()) : null;
     private string? RaisonBlocageMode => Bascule.VentesSuspendues ? BasculeSecours.MessageIsole : mode == "credit" ? RaisonBlocageCredit : RaisonBlocage ?? RaisonRecuInsuffisant;
 
     /// <summary>Montant à payer en espèces (part du patient moins l'avoir utilisé).</summary>
@@ -4910,7 +4941,8 @@
         Prescrits: PrescritsEnvoyes, RestesDelivres: RestesEnvoyes,   // script 231 : reste d'ordonnance
         AncienneOrdonnanceId: AncienneEnvoyee,   // script 233 : délivrance sur une ancienne ordonnance (vente libre)
         JetonVente: JetonDeLaVente,   // Q5 : vente ouverte avant le passage en lecture seule
-        SaisieChifaParId: SaisieChifaVisible ? saisieChifaParId : null, RepriseAttenteId: repriseAttenteId);
+        SaisieChifaParId: SaisieChifaVisible ? saisieChifaParId : null, RepriseAttenteId: repriseAttenteId,
+        Cheque: ChequeEnvoye(modePaiement));   // script 258
 
     // ---- « Saisie dans Chifa par » (lot A, 2026-12-01) : vide = le vendeur ; liste des employés actifs chargée une fois ----
     private long? saisieChifaParId;
@@ -5983,6 +6015,7 @@
         (restesPatient, restesDelivres, prescrits, prescritEdite) = ([], [], [], null);   // script 231
         (anciennesPatient, ancienneOrdonnance, anciennesOuvertes, erreurAnciennes) = ([], null, false, null);   // script 233
         (debutVente, debutInconnu) = (null, false);   // script 220 : la vente suivante aura son propre début
+        (chequeNumero, chequeBanque, chequeTireur, chequeDate) = (null, null, null, DateOnly.FromDateTime(DateTime.Today));   // script 258
         cleEncaissement = Guid.NewGuid();
         cleEnDoute = false;
         OublierConsigneEnDoute();

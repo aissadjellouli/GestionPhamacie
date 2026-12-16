@@ -253,6 +253,7 @@ public static class DependencyInjection
         services.AddScoped<Pharma.Application.Contacts.IContacts, Contacts.ContactsSql>();
         services.AddScoped<Pharma.Application.Securite.IDetenteursDroit, Securite.DetenteursDroitSql>();
         services.AddScoped<Pharma.Application.Tresorerie.ITresorerie, Tresorerie.TresorerieSql>();
+        services.AddScoped<Pharma.Application.Tresorerie.IChequesImpayes, Tresorerie.ChequesImpayesSql>();
         services.AddScoped<Pharma.Application.Factures.IFactures, Factures.FacturesSql>();
         services.AddScoped<Pharma.Application.Achats.IReglementsFournisseurs, Achats.ReglementsFournisseursSql>();
         services.AddScoped<Pharma.Application.Caisse.IAnnulationsReglementTiroir, Achats.ReglementsFournisseursSql>();

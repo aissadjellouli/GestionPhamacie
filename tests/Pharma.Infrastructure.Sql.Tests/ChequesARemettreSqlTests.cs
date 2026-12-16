@@ -15,7 +15,11 @@ public sealed class ChequesARemettreSqlTests(CopieSql copie) : IClassFixture<Cop
 
     // Encaissement de dette par chèque, reçu un jour ancien : aucun autre chèque de la copie ne tombe dans ces jours
     private Task<long> ChequeAsync(long patient, decimal montant, string recuLe) => D.LireAsync<long>(
-        "INSERT INTO paiement (patient_id, mode, montant, cree_le) VALUES (@p, 'cheque', @m, @d::timestamptz) RETURNING id",
+        // Script 258 : n°, banque, date et tireur obligatoires pour un chèque
+        """
+        INSERT INTO paiement (patient_id, mode, montant, cree_le, cheque_numero, cheque_banque, cheque_date, cheque_tireur)
+        VALUES (@p, 'cheque', @m, @d::timestamptz, '0001', 'BNA', @d::date, 'Tireur essai') RETURNING id
+        """,
         ("p", patient), ("m", montant), ("d", recuLe));
 
     [FactSql]

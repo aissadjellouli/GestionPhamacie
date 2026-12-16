@@ -18,7 +18,9 @@ public sealed record VenteAnnulable(
     string? Mode, string Statut, bool CaisseOuverte, bool DansUnBordereau, IReadOnlyList<LigneVenteAnnulable> Lignes,
     decimal DejaRendu = 0, decimal SoldeCreditPatient = 0, string? FactureNumero = null, long? VendeurId = null, long? PatientId = null,
     decimal PayeSurVente = 0, string? Remise = null, RegularisationVente? Regularisation = null, decimal PayeParAvoir = 0,
-    decimal AvoirRecrediteParRetours = 0, bool Deposee = false, string? NonAnnulable = null);
+    decimal AvoirRecrediteParRetours = 0, bool Deposee = false, string? NonAnnulable = null,
+    // Script 259 : somme remise en espèces par le client (rendu = MontantRecu - part payée en espèces) ; null avant le script ou autre mode
+    decimal? MontantRecu = null, decimal? PayeEspeces = null);
 
 /// <summary>
 /// Régularisation de part organisme active de la vente (script 097) : sort, montant mis à la charge du patient et part qu'il en a déjà

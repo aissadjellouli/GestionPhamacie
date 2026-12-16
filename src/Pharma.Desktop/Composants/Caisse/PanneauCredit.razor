@@ -204,6 +204,18 @@
                     }
                 </div>
             </div>
+            @if (mode == "cheque")
+            {
+                @* Script 258 : n°, banque, date et tireur obligatoires (en cas d'impayé, la dette revient au patient) *@
+                <div style="display: flex; flex-wrap: wrap; gap: 8px" data-champ="cheque_numero">
+                    <label class="champ">N° du chèque <input maxlength="30" @bind="chequeNumero" @bind:event="oninput" /></label>
+                    <label class="champ" data-champ="cheque_banque">Banque <input maxlength="80" @bind="chequeBanque" @bind:event="oninput" /></label>
+                    <label class="champ" data-champ="cheque_date">Date du chèque <input type="date" @bind="chequeDate" /></label>
+                    <label class="champ" data-champ="cheque_tireur">Tireur (titulaire du compte)
+                        <input maxlength="120" @bind="chequeTireur" @bind:event="oninput" placeholder="@situation?.Patient.Nom" />
+                    </label>
+                </div>
+            }
             @if (soldeAvoir > 0)
             {
                 <p class="detail" style="margin: 0">Avoir du patient : <strong>@Libelles.Dinars(soldeAvoir, 2)</strong> (argent que la pharmacie lui doit, séparé de sa dette).</p>
@@ -223,7 +235,7 @@
     private static string LibelleMouvement(string type, string? employe) => type switch
     {
         "ouverture" => "Dette à la mise en place du relevé", "reprise" => "Dette reprise de l’ancien logiciel", "vente_credit" => "Vente à crédit",
-        "remboursement" => "Encaissement de dette", "retour" => "Retour de produits", "annulation" => "Vente annulée",
+        "remboursement" => "Encaissement de dette", "retour" => "Retour de produits", "annulation" => "Vente annulée", "cheque_impaye" => "Chèque impayé",
         _ => employe is null ? "Correction hors logiciel" : "Correction par le titulaire"
     };
 
@@ -245,6 +257,9 @@
     private static readonly (string, string)[] Modes = [("especes", "Espèces"), ("carte", "Carte"), ("cheque", "Chèque")];
     private string? recherche, erreur, messageImpression;
     private string mode = "especes";
+    // Script 258 : chèque reçu
+    private string? chequeNumero, chequeBanque, chequeTireur;
+    private DateOnly? chequeDate = DateOnly.FromDateTime(DateTime.Today);
     private decimal montant;
     private decimal soldeAvoir;
     private List<AvoirMouvementDto> avoirMouvements = [];
@@ -460,12 +475,15 @@
         if (situation is null || enCours) return;   // double clic : un seul envoi
         if (montant <= 0 || montant > situation.Patient.Solde) { erreur = Api.SignalerChamp("montant", $"Montant entre 0,01 et {Libelles.Dinars(situation.Patient.Solde, 2)}."); return; }
         if (mode == "avoir" && montant > soldeAvoir) { erreur = Api.SignalerChamp("montant", $"Avoir insuffisant (solde : {Libelles.Dinars(soldeAvoir, 2)})."); return; }
+        if (mode == "cheque" && (string.IsNullOrWhiteSpace(chequeNumero) || string.IsNullOrWhiteSpace(chequeBanque) || chequeDate is null || string.IsNullOrWhiteSpace(chequeTireur)))
+        { erreur = Api.SignalerChamp("cheque_numero", "Chèque : saisissez le n°, la banque, la date et le tireur."); return; }
         enCours = true;
         // Revue n° 17 (script 201) : une clé par règlement, gardée pour tout nouvel essai du MÊME règlement (patient, montant, mode, ventes) :
         // après une panne, le serveur rend le reçu déjà émis au lieu de régler la dette une seconde fois
         var empreinte = $"{situation.Patient.Id}|{montant.ToString(System.Globalization.CultureInfo.InvariantCulture)}|{mode}|{string.Join(",", cochees.Order())}";
         if (cleReglement is null || empreinte != empreinteReglement) (cleReglement, empreinteReglement) = (Guid.NewGuid(), empreinte);
-        var (r, e) = await Api.ReglerCreditAsync(situation.Patient.Id, new ReglementCreditRequete(montant, mode, cochees.ToList(), cleReglement));
+        var (r, e) = await Api.ReglerCreditAsync(situation.Patient.Id, new ReglementCreditRequete(montant, mode, cochees.ToList(), cleReglement,
+            mode == "cheque" ? new ChequeDto(chequeNumero?.Trim(), chequeBanque?.Trim(), chequeDate, chequeTireur?.Trim()) : null));
         enCours = false;
         // Réponse reçue (reçu ou refus clair) : le règlement suivant aura sa propre clé ; panne : la clé est gardée
         if (e is null || (e != ApiClient.Injoignable && e != ApiClient.MessageDelaiDepasse && e != ApiClient.MessageIssueInconnue))

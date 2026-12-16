@@ -445,7 +445,7 @@ internal static class CaisseEndpoints
         v.PayeParAvoir, v.PatientId is null ? 0 : Math.Max(v.PayeParAvoir - v.AvoirRecrediteParRetours, 0), v.Deposee,
         // Régularisation « rendu au patient » : part pas encore retenue par des retours (script 159)
         v.Regularisation is { Sort: RegularisationPartOrganisme.AvoirPatient } ga ? ga.Restante : 0,
-        v.NonAnnulable);
+        v.NonAnnulable, v.MontantRecu, v.PayeEspeces);
 
     /// <summary>Un seul passage de rattrapage, borné à 5 secondes. Jamais d'erreur renvoyée au poste ; journal serveur sans identifiant ni code.</summary>
     private static async Task PrevenirCentralDuRetraitAsync(IServiceProvider services, CancellationToken ct)
@@ -481,6 +481,8 @@ internal static class CaisseEndpoints
         // Script 220 : heure du premier produit notée par le poste (durées de service), bornée à l'enregistrement de la vente
         return commande with { ReservationQarib = d.ReservationQarib, DebutVente = d.DebutVente, RepriseInstanceId = d.RepriseInstanceId,
             Prescrits = d.Prescrits?.Select(p => new PrescritSaisi(p.ProduitId, p.QuantitePrescrite)).ToList(), RestesDelivres = d.RestesDelivres,
-            AncienneOrdonnanceId = d.AncienneOrdonnanceId };
+            AncienneOrdonnanceId = d.AncienneOrdonnanceId,
+            // Script 258 : chèque contrôlé seulement pour un paiement par chèque
+            Cheque = mode == ModePaiement.Cheque && d.Cheque is { } c ? ChequeClient.Verifier(c.Numero, c.Banque, c.Date, c.Tireur) : null };
     }
 }

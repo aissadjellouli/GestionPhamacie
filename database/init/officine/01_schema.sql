@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/officine/001 à 257 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/officine/001 à 259 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration/officine depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -15,7 +15,8 @@
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
 -- par les scripts 001 à 233 (233 à 253 ajoutés à la main, en fin de fichier ; 254 reporté à la main à sa place dans le dump : colonnes,
 -- contraintes, commentaires et index de patient et demande_patient, fonction patients_inactifs_anonymiser ; 256 et 257 reportés de même :
--- vente au détail) ; à régénérer à chaque nouveau script.
+-- vente au détail ; 258 : colonnes du chèque de paiement à leur place, tables des chèques impayés et vues redéfinies en fin de
+-- fichier ; 259 : colonne paiement.montant_recu à sa place) ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -9040,7 +9041,7 @@ CREATE TABLE public.credit_mouvement (
     cree_le timestamp with time zone DEFAULT now() NOT NULL,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
     CONSTRAINT credit_mouvement_montant_check CHECK ((montant <> (0)::numeric)),
-    CONSTRAINT credit_mouvement_type_check CHECK ((type = ANY (ARRAY['ouverture'::text, 'reprise'::text, 'vente_credit'::text, 'remboursement'::text, 'retour'::text, 'annulation'::text, 'correction'::text])))
+    CONSTRAINT credit_mouvement_type_check CHECK ((type = ANY (ARRAY['ouverture'::text, 'reprise'::text, 'vente_credit'::text, 'remboursement'::text, 'retour'::text, 'annulation'::text, 'correction'::text, 'cheque_impaye'::text])))
 );
 
 
@@ -11515,6 +11516,13 @@ CREATE TABLE public.paiement (
     numero_recu text,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
     cle_idempotence uuid,
+    cheque_numero text,
+    cheque_banque text,
+    cheque_date date,
+    cheque_tireur text,
+    montant_recu numeric(12,2),
+    CONSTRAINT ck_paiement_cheque_champs CHECK ((((mode = 'cheque'::text) OR ((cheque_numero IS NULL) AND (cheque_banque IS NULL) AND (cheque_date IS NULL) AND (cheque_tireur IS NULL))) AND ((cheque_numero IS NULL) OR ((char_length(cheque_numero) >= 1) AND (char_length(cheque_numero) <= 30))) AND ((cheque_banque IS NULL) OR ((char_length(cheque_banque) >= 1) AND (char_length(cheque_banque) <= 80))) AND ((cheque_tireur IS NULL) OR ((char_length(cheque_tireur) >= 1) AND (char_length(cheque_tireur) <= 120))))),
+    CONSTRAINT ck_paiement_montant_recu CHECK (((montant_recu IS NULL) OR ((mode = 'especes'::text) AND (montant_recu >= montant)))),
     CONSTRAINT paiement_check CHECK (((vente_id IS NOT NULL) OR (patient_id IS NOT NULL))),
     CONSTRAINT paiement_mode_check CHECK ((mode = ANY (ARRAY['especes'::text, 'carte'::text, 'cheque'::text, 'credit'::text, 'remboursement_credit'::text, 'avoir'::text]))),
     CONSTRAINT paiement_montant_check CHECK ((montant > (0)::numeric))
@@ -11533,6 +11541,19 @@ COMMENT ON COLUMN public.paiement.numero_recu IS 'Numéro du reçu de règlement
 --
 
 COMMENT ON COLUMN public.paiement.cle_idempotence IS 'Clé du règlement créée par le poste, gardée pour tout nouvel essai : un même règlement n''est enregistré qu''une fois (script 201, revue n° 17) ; jamais envoyée au serveur central.';
+
+COMMENT ON COLUMN public.paiement.cheque_numero IS 'Script 258 : n° du chèque reçu (mode cheque)';
+
+COMMENT ON COLUMN public.paiement.cheque_banque IS 'Script 258 : banque du chèque reçu';
+
+COMMENT ON COLUMN public.paiement.cheque_date IS 'Script 258 : date portée sur le chèque';
+
+COMMENT ON COLUMN public.paiement.cheque_tireur IS 'Script 258 : titulaire du compte qui a signé le chèque (tireur)';
+
+COMMENT ON COLUMN public.paiement.montant_recu IS 'Script 259 : somme remise en espèces par le client (rendu = montant_recu - montant) ; null pour un autre mode ou avant le script';
+
+ALTER TABLE public.paiement
+    ADD CONSTRAINT ck_paiement_cheque_complet CHECK (((mode <> 'cheque'::text) OR ((cheque_numero IS NOT NULL) AND (cheque_banque IS NOT NULL) AND (cheque_date IS NOT NULL) AND (cheque_tireur IS NOT NULL) AND (patient_id IS NOT NULL)))) NOT VALID;
 
 
 --
@@ -29114,6 +29135,274 @@ BEGIN
     RETURN NEXT;
 END $$;
 COMMENT ON FUNCTION patient_ordonnance_purger_detail(timestamptz) IS 'Script 253 : purge Qarib (script 212) qui rend le nombre d''enveloppes effacées et de lignes supprimées, inscrits au carnet (purge_conservation)';
+
+SELECT pg_catalog.set_config('search_path', '', false);
+
+--
+-- Script 258 : chèque client (n°, banque, date, tireur) et chèques revenus impayés (reporté à la main ; vues redéfinies ici,
+-- après les tables dont elles dépendent)
+--
+
+CREATE TABLE public.cheque_impaye (
+    id bigint NOT NULL,
+    paiement_id bigint NOT NULL,
+    remise_id bigint NOT NULL,
+    patient_id bigint NOT NULL,
+    date_rejet date NOT NULL,
+    montant numeric(12,2) NOT NULL,
+    frais numeric(12,2) DEFAULT 0 NOT NULL,
+    motif text NOT NULL,
+    credit_mouvement_id bigint NOT NULL,
+    utilisateur_id bigint NOT NULL,
+    cree_le timestamp with time zone DEFAULT now() NOT NULL,
+    officine_id uuid DEFAULT public.officine_courante() NOT NULL,
+    CONSTRAINT cheque_impaye_frais_check CHECK ((frais >= (0)::numeric)),
+    CONSTRAINT cheque_impaye_montant_check CHECK ((montant > (0)::numeric)),
+    CONSTRAINT cheque_impaye_motif_check CHECK (((char_length(motif) >= 1) AND (char_length(motif) <= 300)))
+);
+
+COMMENT ON TABLE public.cheque_impaye IS 'Script 258 : chèque remis en banque puis revenu impayé (une fois par chèque) ; montant redevenu dette du patient, montant et frais sortis du compte de la remise';
+
+ALTER TABLE public.cheque_impaye ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.cheque_impaye_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+CREATE TABLE public.cheque_impaye_vente (
+    id bigint NOT NULL,
+    cheque_impaye_id bigint NOT NULL,
+    vente_id bigint NOT NULL,
+    montant numeric(12,2) NOT NULL,
+    officine_id uuid DEFAULT public.officine_courante() NOT NULL,
+    CONSTRAINT cheque_impaye_vente_montant_check CHECK ((montant > (0)::numeric))
+);
+
+COMMENT ON TABLE public.cheque_impaye_vente IS 'Script 258 : part de la dette d''un chèque impayé rattachée à une vente (comptée par v_credit_accorde dans le crédit de la vente)';
+
+ALTER TABLE public.cheque_impaye_vente ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.cheque_impaye_vente_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+ALTER TABLE ONLY public.cheque_impaye
+    ADD CONSTRAINT cheque_impaye_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.cheque_impaye
+    ADD CONSTRAINT cheque_impaye_paiement_id_key UNIQUE (paiement_id);
+ALTER TABLE ONLY public.cheque_impaye_vente
+    ADD CONSTRAINT cheque_impaye_vente_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.cheque_impaye_vente
+    ADD CONSTRAINT cheque_impaye_vente_cheque_impaye_id_vente_id_key UNIQUE (cheque_impaye_id, vente_id);
+CREATE INDEX ix_cheque_impaye_patient ON public.cheque_impaye USING btree (patient_id);
+CREATE INDEX ix_cheque_impaye_vente_vente ON public.cheque_impaye_vente USING btree (vente_id);
+ALTER TABLE ONLY public.cheque_impaye
+    ADD CONSTRAINT cheque_impaye_paiement_id_fkey FOREIGN KEY (paiement_id) REFERENCES public.paiement(id);
+ALTER TABLE ONLY public.cheque_impaye
+    ADD CONSTRAINT cheque_impaye_remise_id_fkey FOREIGN KEY (remise_id) REFERENCES public.remise_cheques(id);
+ALTER TABLE ONLY public.cheque_impaye
+    ADD CONSTRAINT cheque_impaye_patient_id_fkey FOREIGN KEY (patient_id) REFERENCES public.patient(id);
+ALTER TABLE ONLY public.cheque_impaye
+    ADD CONSTRAINT cheque_impaye_credit_mouvement_id_fkey FOREIGN KEY (credit_mouvement_id) REFERENCES public.credit_mouvement(id);
+ALTER TABLE ONLY public.cheque_impaye
+    ADD CONSTRAINT cheque_impaye_utilisateur_id_fkey FOREIGN KEY (utilisateur_id) REFERENCES public.utilisateur(id);
+ALTER TABLE ONLY public.cheque_impaye_vente
+    ADD CONSTRAINT cheque_impaye_vente_cheque_impaye_id_fkey FOREIGN KEY (cheque_impaye_id) REFERENCES public.cheque_impaye(id);
+ALTER TABLE ONLY public.cheque_impaye_vente
+    ADD CONSTRAINT cheque_impaye_vente_vente_id_fkey FOREIGN KEY (vente_id) REFERENCES public.vente(id);
+
+SELECT pg_catalog.set_config('search_path', 'public', false);
+
+CREATE OR REPLACE VIEW v_credit_accorde AS
+SELECT v.id AS vente_id,
+    v.patient_id,
+    v.numero,
+    v.date_vente,
+        CASE
+            WHEN v.statut = 'validee'::text THEN x.montant -
+            CASE
+                WHEN (EXISTS ( SELECT 1
+                   FROM paiement p
+                  WHERE p.vente_id = v.id AND p.mode = 'credit'::text)) THEN COALESCE(( SELECT sum(rc.montant_rembourse) AS sum
+                   FROM retour_client rc
+                  WHERE rc.vente_id = v.id), 0::numeric)
+                ELSE COALESCE(( SELECT sum(rl.montant_regularisation) AS sum
+                   FROM retour_client_ligne rl
+                     JOIN ligne_vente lr ON lr.id = rl.ligne_vente_id
+                  WHERE lr.vente_id = v.id), 0::numeric)
+            END
+            ELSE x.dette_retenue
+        END AS montant
+   FROM vente v
+     JOIN LATERAL ( SELECT COALESCE(( SELECT sum(p.montant) AS sum
+                   FROM paiement p
+                  WHERE p.vente_id = v.id AND p.mode = 'credit'::text), 0::numeric) + COALESCE(( SELECT sum(r.montant_patient) AS sum
+                   FROM regularisation_part_organisme r
+                  WHERE r.vente_id = v.id AND r.sort = 'charge_patient'::text AND r.statut = 'active'::text), 0::numeric) + COALESCE(( SELECT sum(bv.montant_rejete) AS sum
+                   FROM bordereau_vente bv
+                  WHERE bv.vente_id = v.id AND bv.suite = 'patient'::text), 0::numeric) + COALESCE(( SELECT sum(ci.montant) AS sum
+                   FROM cheque_impaye_vente ci
+                  WHERE ci.vente_id = v.id), 0::numeric) + COALESCE(( SELECT sum(rc.dette_avoir_retenu) AS sum
+                   FROM retour_client rc
+                  WHERE rc.vente_id = v.id), 0::numeric) AS montant,
+            COALESCE(( SELECT sum(rc.dette_avoir_retenu) AS sum
+                   FROM retour_client rc
+                  WHERE rc.vente_id = v.id), 0::numeric) AS dette_retenue) x ON v.statut = 'validee'::text AND x.montant > 0::numeric OR v.statut = 'annulee'::text AND x.dette_retenue > 0::numeric
+  WHERE v.patient_id IS NOT NULL;
+
+CREATE OR REPLACE VIEW v_mouvement_tresorerie AS
+SELECT m.compte_id,
+    m.date_mouvement AS date,
+    m.sens,
+    m.montant,
+    m.nature,
+    m.categorie,
+    m.libelle,
+    m.reference,
+    u.nom_complet AS employe,
+    'saisi'::text AS origine,
+    m.id AS source_id,
+    m.cree_le
+   FROM mouvement_tresorerie m
+     JOIN utilisateur u ON u.id = m.utilisateur_id
+UNION ALL
+ SELECT h.compte_id,
+    p.cree_le::date AS date,
+    'entree'::text AS sens,
+    sum(p.montant) AS montant,
+    'carte'::text AS nature,
+    NULL::text AS categorie,
+    'Paiements par carte du jour'::text AS libelle,
+    NULL::text AS reference,
+    NULL::text AS employe,
+    'calcule'::text AS origine,
+    NULL::bigint AS source_id,
+    max(p.cree_le) AS cree_le
+   FROM paiement p
+     JOIN compte_carte_periode h ON p.cree_le::date >= h.du AND (h.au IS NULL OR p.cree_le::date <= h.au)
+     LEFT JOIN vente v ON v.id = p.vente_id
+  WHERE p.mode = 'carte'::text AND (p.vente_id IS NULL OR (v.statut = ANY (ARRAY['validee'::text, 'annulee'::text])))
+  GROUP BY h.compte_id, (p.cree_le::date)
+UNION ALL
+ SELECT r.compte_id,
+    r.date_remise AS date,
+    'entree'::text AS sens,
+    sum(p.montant) AS montant,
+    'remise_cheques'::text AS nature,
+    NULL::text AS categorie,
+    format('Remise de %s chèque(s)'::text, count(*)) AS libelle,
+    r.reference,
+    u.nom_complet AS employe,
+    'calcule'::text AS origine,
+    r.id AS source_id,
+    r.cree_le
+   FROM remise_cheques r
+     JOIN remise_cheque_paiement rp ON rp.remise_id = r.id
+     JOIN paiement p ON p.id = rp.paiement_id
+     JOIN utilisateur u ON u.id = r.utilisateur_id
+  GROUP BY r.id, u.nom_complet
+UNION ALL
+ SELECT
+        CASE
+            WHEN g.moyen = 'especes'::text THEN ( SELECT compte_tresorerie.id
+               FROM compte_tresorerie
+              WHERE compte_tresorerie.type = 'coffre'::text)
+            ELSE g.compte_id
+        END AS compte_id,
+        CASE
+            WHEN g.moyen = 'effet'::text THEN g.echeance
+            ELSE g.date_reglement
+        END AS date,
+    'sortie'::text AS sens,
+        CASE
+            WHEN g.moyen = 'especes'::text THEN g.montant - g.part_tiroir
+            ELSE g.montant
+        END AS montant,
+    'reglement_grossiste'::text AS nature,
+    NULL::text AS categorie,
+    'Règlement '::text || f.raison_sociale AS libelle,
+    g.reference,
+    u.nom_complet AS employe,
+    'calcule'::text AS origine,
+    g.id AS source_id,
+    g.cree_le
+   FROM reglement_fournisseur g
+     JOIN fournisseur f ON f.id = g.fournisseur_id
+     JOIN utilisateur u ON u.id = g.utilisateur_id
+  WHERE g.montant > g.part_tiroir AND (g.moyen = 'especes'::text OR g.compte_id IS NOT NULL)
+UNION ALL
+ SELECT
+        CASE
+            WHEN pe.moyen = 'especes'::text THEN ( SELECT compte_tresorerie.id
+               FROM compte_tresorerie
+              WHERE compte_tresorerie.type = 'coffre'::text)
+            ELSE pe.compte_id
+        END AS compte_id,
+    pe.date_paiement AS date,
+    'sortie'::text AS sens,
+    g.montant,
+    'reglement_grossiste'::text AS nature,
+    NULL::text AS categorie,
+    (('Traite '::text || COALESCE(g.reference || ' '::text, ''::text)) || 'payée · '::text) || f.raison_sociale AS libelle,
+    pe.reference,
+    u.nom_complet AS employe,
+    'calcule'::text AS origine,
+    pe.id AS source_id,
+    pe.cree_le
+   FROM paiement_effet pe
+     JOIN reglement_fournisseur g ON g.id = pe.reglement_id
+     JOIN fournisseur f ON f.id = g.fournisseur_id
+     JOIN utilisateur u ON u.id = pe.utilisateur_id
+  WHERE g.compte_id IS NULL
+UNION ALL
+ SELECT h.compte_id,
+    x.cree_le::date AS date,
+    'sortie'::text AS sens,
+    x.montant_rembourse AS montant,
+    'remboursement_carte'::text AS nature,
+    NULL::text AS categorie,
+    x.libelle,
+    NULL::text AS reference,
+    NULL::text AS employe,
+    'calcule'::text AS origine,
+    NULL::bigint AS source_id,
+    x.cree_le
+   FROM ( SELECT annulation_vente.cree_le,
+            annulation_vente.montant_rembourse,
+            'Remboursement carte (annulation)'::text AS libelle
+           FROM annulation_vente
+          WHERE annulation_vente.mode = 'carte'::text AND annulation_vente.montant_rembourse > 0::numeric
+        UNION ALL
+         SELECT retour_client.cree_le,
+            retour_client.montant_rembourse,
+            'Remboursement carte (retour)'::text AS libelle
+           FROM retour_client
+          WHERE retour_client.mode = 'carte'::text AND retour_client.montant_rembourse > 0::numeric) x
+     JOIN compte_carte_periode h ON x.cree_le::date >= h.du AND (h.au IS NULL OR x.cree_le::date <= h.au)
+UNION ALL
+ SELECT r.compte_id,
+    c.date_rejet AS date,
+    'sortie'::text AS sens,
+    c.montant + c.frais AS montant,
+    'cheque_impaye'::text AS nature,
+    NULL::text AS categorie,
+    format('Chèque n° %s impayé (%s)'::text, p.cheque_numero, p.cheque_tireur) ||
+        CASE WHEN c.frais > 0::numeric THEN format(', frais %s DA'::text, c.frais) ELSE ''::text END AS libelle,
+    p.cheque_banque AS reference,
+    u.nom_complet AS employe,
+    'calcule'::text AS origine,
+    c.id AS source_id,
+    c.cree_le
+   FROM cheque_impaye c
+     JOIN remise_cheques r ON r.id = c.remise_id
+     JOIN paiement p ON p.id = c.paiement_id
+     JOIN utilisateur u ON u.id = c.utilisateur_id;
 
 SELECT pg_catalog.set_config('search_path', '', false);
 

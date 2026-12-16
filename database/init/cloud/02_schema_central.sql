@@ -1,14 +1,14 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DE LA BASE CENTRALE (installation neuve)
 --
--- Équivaut aux scripts database/migration/cloud/001 à 141 appliqués dans l'ordre (vérifié par le test
+-- Équivaut aux scripts database/migration/cloud/001 à 142 appliqués dans l'ordre (vérifié par le test
 -- InitCentralEquivalentScriptsTests : même structure, mêmes droits, mêmes données de référence). Pour une base centrale déjà
 -- installée, rejouer les scripts database/migration/cloud numérotés à partir du premier non passé, jamais ce fichier.
 --
 -- Base vide uniquement. S'arrête sans rien faire si la base contient déjà le schéma central.
 -- Ordre (00_creer_base_centrale.ps1) : 01_roles_central.sql, 02_schema_central.sql, 03_complements_central.sql, avec le compte propriétaire.
 --
--- Fichier produit par scripts/dev/generer_init_central.ps1 (pg_dump --no-owner d'une base construite par les scripts 001 à 141,
+-- Fichier produit par scripts/dev/generer_init_central.ps1 (pg_dump --no-owner d'une base construite par les scripts 001 à 142,
 -- partitions mensuelles de lot_recu et journalières de reseau_consultation_detail, clés vitrine_cle_id_public et patient_cle_code exclues) ; à régénérer à chaque nouveau script central. Ne pas modifier à la main.
 -- =====================================================================
 
@@ -14922,6 +14922,7 @@ CREATE FUNCTION public.cloud_miroir_credit_accorde(p_off uuid, p_vente bigint) R
                     + coalesce((SELECT sum(g.montant_patient) FROM regularisation_part_organisme g WHERE g.officine_id = p_off AND g.vente_id = p_vente
                                 AND g.sort = 'charge_patient' AND g.statut = 'active'), 0)
                     + coalesce((SELECT sum(b.montant_rejete) FROM bordereau_vente b WHERE b.officine_id = p_off AND b.vente_id = p_vente AND b.suite = 'patient'), 0)
+                    + coalesce((SELECT sum(ci.montant) FROM cheque_impaye_vente ci WHERE ci.officine_id = p_off AND ci.vente_id = p_vente), 0)
                     + (SELECT retenue FROM r) AS montant,
                       EXISTS (SELECT 1 FROM paiement p WHERE p.officine_id = p_off AND p.vente_id = p_vente AND p.mode = 'credit') AS a_credit)
     SELECT greatest(coalesce(CASE
@@ -24440,6 +24441,52 @@ COMMENT ON COLUMN public.chargement.lignes_remplacees IS 'Lignes archivées dans
 
 
 --
+-- Name: cheque_impaye; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.cheque_impaye (
+    officine_id uuid NOT NULL,
+    id bigint NOT NULL,
+    sync_epoque integer NOT NULL,
+    sync_numero bigint NOT NULL,
+    sync_recu_le timestamp with time zone DEFAULT now() NOT NULL,
+    paiement_id bigint,
+    remise_id bigint,
+    patient_id text,
+    date_rejet date,
+    montant numeric(12,2),
+    frais numeric(12,2),
+    credit_mouvement_id bigint,
+    utilisateur_id bigint,
+    cree_le timestamp with time zone,
+    sync_chargement integer,
+    sync_absente_le timestamp with time zone
+);
+
+ALTER TABLE ONLY public.cheque_impaye FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: cheque_impaye_vente; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.cheque_impaye_vente (
+    officine_id uuid NOT NULL,
+    id bigint NOT NULL,
+    sync_epoque integer NOT NULL,
+    sync_numero bigint NOT NULL,
+    sync_recu_le timestamp with time zone DEFAULT now() NOT NULL,
+    cheque_impaye_id bigint,
+    vente_id bigint,
+    montant numeric(12,2),
+    sync_chargement integer,
+    sync_absente_le timestamp with time zone
+);
+
+ALTER TABLE ONLY public.cheque_impaye_vente FORCE ROW LEVEL SECURITY;
+
+
+--
 -- Name: chifa_code_produit; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -33205,6 +33252,22 @@ COPY public.chargement (officine_id, numero, epoque, repere, motif, tables, repr
 
 
 --
+-- Data for Name: cheque_impaye; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.cheque_impaye (officine_id, id, sync_epoque, sync_numero, sync_recu_le, paiement_id, remise_id, patient_id, date_rejet, montant, frais, credit_mouvement_id, utilisateur_id, cree_le, sync_chargement, sync_absente_le) FROM stdin;
+\.
+
+
+--
+-- Data for Name: cheque_impaye_vente; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.cheque_impaye_vente (officine_id, id, sync_epoque, sync_numero, sync_recu_le, cheque_impaye_id, vente_id, montant, sync_chargement, sync_absente_le) FROM stdin;
+\.
+
+
+--
 -- Data for Name: chifa_code_produit; Type: TABLE DATA; Schema: public; Owner: -
 --
 
@@ -33383,6 +33446,8 @@ vitrine_exception	garde	\N	\N	\N	\N	paramètre : fermetures et horaires particul
 patient_cle	garde	\N	\N	\N	\N	paramètre : clé publique Qarib de l'officine (ordonnance et réservation), une ligne par version (script 212 ; classée au script 091)	\N
 patient_reglage	garde	\N	\N	\N	\N	paramètre : réglage et accord Qarib « ordonnance et réservation » de l'officine, une ligne par officine (script 212 ; classé au script 091)	\N
 mouvement_detail	fille	lot	lot_id	\N	\N	part avec son lot (vente au détail, script officine 256 ; classé au script 140)	\N
+cheque_impaye	garde	\N	\N	\N	\N	dette d'un patient née d'un chèque impayé (script officine 258 ; classé au script 142)	\N
+cheque_impaye_vente	garde	\N	\N	\N	\N	part de cette dette rattachée à une vente (script officine 258 ; classé au script 142)	\N
 \.
 
 
@@ -33399,12 +33464,12 @@ COPY public.cloud_epoque_changement (id, officine_id, ancienne_epoque, nouvelle_
 --
 
 COPY public.cloud_famille (famille, libelle, envoyee, modifie_le) FROM stdin;
-employes	Noms et identifiants du personnel	f	2026-12-15 23:49:21.644103+01
-fournisseurs	Coordonnées des fournisseurs	t	2026-12-15 23:49:21.644103+01
-courriel_commandes	Adresse courriel des commandes envoyées	t	2026-12-15 23:49:21.644103+01
-clients_factures	Adresse des clients facturés	f	2026-12-15 23:49:22.530707+01
-pharmacie	Nom, titulaire, identifiants fiscaux et coordonnées de la pharmacie	t	2026-12-15 23:49:21.644103+01
-banque	Coordonnées bancaires (n° de compte, banque, références, prêteur)	f	2026-12-15 23:49:22.530707+01
+employes	Noms et identifiants du personnel	f	2026-12-16 02:40:45.343489+01
+fournisseurs	Coordonnées des fournisseurs	t	2026-12-16 02:40:45.343489+01
+courriel_commandes	Adresse courriel des commandes envoyées	t	2026-12-16 02:40:45.343489+01
+clients_factures	Adresse des clients facturés	f	2026-12-16 02:40:46.229584+01
+pharmacie	Nom, titulaire, identifiants fiscaux et coordonnées de la pharmacie	t	2026-12-16 02:40:45.343489+01
+banque	Coordonnées bancaires (n° de compte, banque, références, prêteur)	f	2026-12-16 02:40:46.229584+01
 \.
 
 
@@ -33534,7 +33599,7 @@ COPY public.cloud_parametre (id, quota_octets_jour, renouveler_avant_j, conserva
 --
 
 COPY public.cloud_reglage_editeur (id, officine_id, langue_ticket, timbre_factures, timbre_tickets, timbre_bareme, modifie_le, modifie_par) FROM stdin;
-1	\N	fr	f	f	{"seuil": 300, "minimum": 5, "paliers": [{"taux": 1, "jusqua": 30000}, {"taux": 1.5, "jusqua": 100000}, {"taux": 2, "jusqua": null}], "tranche": 100}	2026-12-15 23:50:01.549757+01	script 135
+1	\N	fr	f	f	{"seuil": 300, "minimum": 5, "paliers": [{"taux": 1, "jusqua": 30000}, {"taux": 1.5, "jusqua": 100000}, {"taux": 2, "jusqua": null}], "tranche": 100}	2026-12-16 02:41:27.708589+01	script 135
 \.
 
 
@@ -33543,17 +33608,17 @@ COPY public.cloud_reglage_editeur (id, officine_id, langue_ticket, timbre_factur
 --
 
 COPY public.cloud_reglage_modele (perimetre, nom_table, mode, valeur, version_modele, ajouts_locaux, modifie_le, modifie_par) FROM stdin;
-tous	parametre_fiscal	impose	\N	0	t	2026-12-15 23:49:23.394274+01	script 010
-tous	regle_alerte_psychotrope	propose	\N	0	t	2026-12-15 23:49:23.394274+01	script 010
-tous	parametre_tracabilite	impose	\N	0	t	2026-12-15 23:49:23.394274+01	script 010
-tous	parametre_serialisation	impose	\N	0	t	2026-12-15 23:49:23.394274+01	script 010
-tous	parametre_substitution	propose	\N	0	t	2026-12-15 23:49:23.394274+01	script 010
-tous	motif_reglable	propose	\N	0	t	2026-12-15 23:49:23.394274+01	script 010
-tous	parametre_formulaire_sms	propose	\N	0	t	2026-12-15 23:49:23.394274+01	script 010
-tous	parametre_surveillance	propose	\N	0	t	2026-12-15 23:49:23.394274+01	script 010
-tous	parametre_alerte	propose	\N	0	t	2026-12-15 23:49:23.394274+01	script 010
-tous	parametre_inventaire	propose	\N	0	t	2026-12-15 23:49:23.394274+01	script 010
-tous	remise_automatique	propose	\N	0	t	2026-12-15 23:49:23.394274+01	script 010
+tous	parametre_fiscal	impose	\N	0	t	2026-12-16 02:40:47.099588+01	script 010
+tous	regle_alerte_psychotrope	propose	\N	0	t	2026-12-16 02:40:47.099588+01	script 010
+tous	parametre_tracabilite	impose	\N	0	t	2026-12-16 02:40:47.099588+01	script 010
+tous	parametre_serialisation	impose	\N	0	t	2026-12-16 02:40:47.099588+01	script 010
+tous	parametre_substitution	propose	\N	0	t	2026-12-16 02:40:47.099588+01	script 010
+tous	motif_reglable	propose	\N	0	t	2026-12-16 02:40:47.099588+01	script 010
+tous	parametre_formulaire_sms	propose	\N	0	t	2026-12-16 02:40:47.099588+01	script 010
+tous	parametre_surveillance	propose	\N	0	t	2026-12-16 02:40:47.099588+01	script 010
+tous	parametre_alerte	propose	\N	0	t	2026-12-16 02:40:47.099588+01	script 010
+tous	parametre_inventaire	propose	\N	0	t	2026-12-16 02:40:47.099588+01	script 010
+tous	remise_automatique	propose	\N	0	t	2026-12-16 02:40:47.099588+01	script 010
 \.
 
 
@@ -33591,6 +33656,8 @@ bordereau_vente	{id}	{id,bordereau_id,vente_id,part_organisme,ajoute_le,ajoute_p
 campagne_inventaire	{id}	{id,mode,statut,commence_le,commence_par,cloture_le,cloture_par,nombre_lots,nombre_boites,valeur_stock,commentaire,officine_id}	t
 campagne_inventaire_ligne	{campagne_id,lot_id}	{campagne_id,lot_id,produit,numero_lot,date_peremption,rayon,quantite,prix_achat_ht,valeur,officine_id}	t
 catalogue_grossiste	{fournisseur_id,produit_id}	{fournisseur_id,produit_id,code_grossiste,designation,prix_ht,disponible,quantite_disponible,delai_jours,import_id,maj_le,officine_id}	t
+cheque_impaye	{id}	{id,paiement_id,remise_id,patient_id,date_rejet,montant,frais,credit_mouvement_id,utilisateur_id,cree_le,officine_id}	t
+cheque_impaye_vente	{id}	{id,cheque_impaye_id,vente_id,montant,officine_id}	t
 client_facture	{id}	{id,raison_sociale,adresse,nif,rc,nis,article_imposition,actif,cree_le,delai_paiement_jours,officine_id}	t
 cloture_fiscale	{id}	{id,type,session_caisse_id,periode_du,periode_au,sceau_id,evenements,montant_ttc,montant_ht,montant_tva,fichier_archive,empreinte_archive,cree_le,officine_id}	t
 commande_fournisseur	{id}	{id,fournisseur_id,numero,date_commande,statut,montant_total,utilisateur_id,envoyee_email_le,envoyee_email_a,officine_id}	t
@@ -33634,6 +33701,7 @@ medecin	{id}	{id,nom,specialite,wilaya,officine_id}	t
 motif_reglable	{id}	{id,liste,code,libelle,actif,systeme,ordre,cree_le,modifie_le,effet,detail,officine_id,modele_code_central}	t
 mouvement_detail	{id}	{id,lot_id,type,unites,ligne_vente_id,reference,utilisateur_id,cree_le,officine_id,boite_id}	t
 mouvement_stock	{id}	{id,lot_id,type,quantite,reference,utilisateur_id,cree_le,reception_id,prix_achat_ht,officine_id}	t
+reception	{id}	{id,fournisseur_id,commande_id,numero_bl,numero_facture,date_reception,utilisateur_id,montant_ttc,montant_ht,remise,montant_tva,timbre,shp_total,date_facture,officine_id}	t
 mouvement_tiroir	{id}	{id,numero,evenement_caisse_id,session_caisse_id,utilisateur_id,poste,motif_code,motif_libelle,sens,detail,montant,categorie,libelle,fournisseur_id,beneficiaire,reference,patient_id,raison,reglement_fournisseur_id,mouvement_tresorerie_id,valide_par,corrige_id,motif_correction,cree_le,regularisation_id,officine_id}	t
 mouvement_tresorerie	{id}	{id,compte_id,date_mouvement,sens,montant,nature,categorie,libelle,reference,organisme_id,bordereau_id,session_caisse_id,pendant_session,automatique,transfert_de,utilisateur_id,cree_le,officine_id}	t
 paiement	{id}	{id,vente_id,patient_id,mode,montant,utilisateur_id,cree_le,session_caisse_id,numero_recu,officine_id}	t
@@ -33657,7 +33725,6 @@ patient_reglage	{id}	{id,active,delai_retrait_minutes,reserve_boites,accord,char
 pharmacie	{id}	{id,nom,titulaire,adresse,telephone,nif,chifa_officine,langue_defaut,rc,nis,article_imposition,officine_id,wilaya_code,commune,commune_id}	t
 pret_bancaire	{id}	{id,compte_id,reference,objet,montant,date_pret,document,utilisateur_id,cree_le,preteur,taux,duree_mois,officine_id,echeancier_a_remplacer}	t
 produit	{id}	{id,num_enregistrement,code_barre,nom_commercial,dci_id,laboratoire_id,dosage,forme,conditionnement,prix_public,tarif_reference,remboursable,taux_tva,classe,est_essentiel,stock_minimum,actif,cree_le,en_tension,jours_orange,jours_rouge,emplacement_id,reserve_id,a_verifier,liste_psychotrope,categorie,bloque_achat,bloque_vente,motif_blocage,sensible,classe_confirmee_par,classe_confirmee_le,fabrication_locale,contenance,officine_id,numero_attestation_classification}	t
-reception	{id}	{id,fournisseur_id,commande_id,numero_bl,numero_facture,date_reception,utilisateur_id,montant_ttc,montant_ht,remise,montant_tva,timbre,shp_total,date_facture,officine_id}	t
 reception_ligne	{id}	{id,reception_id,lot_id,produit_id,quantite,prix_achat_ht,remise_pct,prix_net_ht,ppa,shp,taux_tva,ug,ug_cout,prix_catalogue_remplace,officine_id}	t
 registre_psychotrope	{id}	{id,lot_id,ligne_vente_id,type_mouvement,quantite,solde_apres,patient_id,medecin_id,ordonnance_id,utilisateur_id,cree_le,mouvement_id,reference,numero_ordre,duree_traitement_jours,officine_id,valideur_id,porteur_code}	t
 reglage_mutualise	{nom_table}	{nom_table,mode,ajouts_locaux,mode_recu,version_modele_recue,recu_le,version_modele_appliquee,applique_le,etat,motif_rejet,version_modele_rejetee,origine,modifie_localement_le,officine_id}	t
@@ -33969,7 +34036,7 @@ COPY public.engagement_intervenant_acceptation (id, compte_id, version, societe,
 --
 
 COPY public.engagement_intervenant_version (version, texte, empreinte, publiee_le) FROM stdin;
-1	Engagement de confidentialité de l'intervenant technique — version 1\n\nJe soussigné(e), [nom et prénom], intervenant pour le compte de [société], agréé(e) par l'éditeur de Tracodex, m'engage ainsi pour toute intervention sur le matériel ou les logiciels d'une officine équipée de Tracodex.\n\n1. Objet. Je n'interviens que pour la mission décrite dans l'intervention qui m'est affectée : réparation, remplacement, installation ou mise à jour. Je ne fais rien d'autre sur le poste ou le serveur de l'officine.\n\n2. Données de l'officine. Les données présentes sur le matériel appartiennent à l'officine, responsable de leur traitement au sens de la loi n° 18-07 du 10 juin 2018. Elles comprennent des données de santé, que cette loi classe parmi les données sensibles (article 3). Je m'interdis :\n- de consulter ces données au-delà de ce qu'exige strictement la mission ;\n- de les copier, exporter, photographier, transmettre ou emporter, sur quelque support que ce soit ;\n- de me connecter à la base de données, ou d'utiliser un compte autre que le compte d'intervention fourni pour cette mission.\n\nConformément à l'article 41 de la loi n° 18-07, je ne traite ces données que sur instruction du responsable du traitement, sauf obligation légale.\n\n3. Comptes et mots de passe. Je n'utilise que le compte d'intervention temporaire ouvert par le titulaire. Je ne demande jamais le mot de passe personnel du titulaire ou d'un employé, ni celui de la base de données. Si l'on me le donne, je ne l'utilise pas et je le signale.\n\n4. Supports de données. Je ne retire et je n'emporte aucun disque, aucune clé ni aucun matériel contenant des données sans l'accord écrit du titulaire. Si un disque est remplacé, l'ancien reste à l'officine, ou il est détruit selon la procédure de l'éditeur, en présence du titulaire.\n\n5. Traces. Je suis informé(e) que mon intervention est journalisée, notamment au carnet des opérations prévu par l'article 41 bis 3 de la loi n° 18-07 : ouverture et fermeture du compte d'intervention, connexions à la base de données, arrêt des services, copies du dossier des données. Le titulaire, et l'éditeur s'il m'a affecté l'intervention, reçoivent un rapport.\n\n6. Incident. Si je constate ou provoque un accès anormal aux données (copie, perte, vol, intrusion), je préviens immédiatement le titulaire et l'éditeur.\n\n7. Secret professionnel et durée. Je suis tenu(e) au secret professionnel sur tout ce dont j'ai eu connaissance, pendant mes interventions et après celles-ci, sans limite de durée (article 40 de la loi n° 18-07).\n\n8. Sanctions. Je suis informé(e) que tout manquement peut entraîner le retrait de mon agrément et une action en responsabilité. Il peut aussi m'exposer aux sanctions pénales de la loi n° 18-07, notamment :\n- l'article 60, pour qui laisse des personnes non habilitées accéder aux données ;\n- l'article 69, pour qui, même par négligence, cause ou facilite l'usage abusif ou frauduleux des données, ou les communique à des tiers non habilités.\n\nLa tentative est punie comme l'infraction elle-même (article 73), et les peines sont doublées en cas de récidive (article 74). La révélation d'un secret confié dans le cadre de la santé relève en outre de l'article 301 du code pénal.\n\nAccepté le [date et heure], pour la version [n°] du présent engagement.	422578fa75cc06a70a0e303d333287b7225bc550619c1ecbebdd933dce933f0a	2026-12-15 23:50:00.558337+01
+1	Engagement de confidentialité de l'intervenant technique — version 1\n\nJe soussigné(e), [nom et prénom], intervenant pour le compte de [société], agréé(e) par l'éditeur de Tracodex, m'engage ainsi pour toute intervention sur le matériel ou les logiciels d'une officine équipée de Tracodex.\n\n1. Objet. Je n'interviens que pour la mission décrite dans l'intervention qui m'est affectée : réparation, remplacement, installation ou mise à jour. Je ne fais rien d'autre sur le poste ou le serveur de l'officine.\n\n2. Données de l'officine. Les données présentes sur le matériel appartiennent à l'officine, responsable de leur traitement au sens de la loi n° 18-07 du 10 juin 2018. Elles comprennent des données de santé, que cette loi classe parmi les données sensibles (article 3). Je m'interdis :\n- de consulter ces données au-delà de ce qu'exige strictement la mission ;\n- de les copier, exporter, photographier, transmettre ou emporter, sur quelque support que ce soit ;\n- de me connecter à la base de données, ou d'utiliser un compte autre que le compte d'intervention fourni pour cette mission.\n\nConformément à l'article 41 de la loi n° 18-07, je ne traite ces données que sur instruction du responsable du traitement, sauf obligation légale.\n\n3. Comptes et mots de passe. Je n'utilise que le compte d'intervention temporaire ouvert par le titulaire. Je ne demande jamais le mot de passe personnel du titulaire ou d'un employé, ni celui de la base de données. Si l'on me le donne, je ne l'utilise pas et je le signale.\n\n4. Supports de données. Je ne retire et je n'emporte aucun disque, aucune clé ni aucun matériel contenant des données sans l'accord écrit du titulaire. Si un disque est remplacé, l'ancien reste à l'officine, ou il est détruit selon la procédure de l'éditeur, en présence du titulaire.\n\n5. Traces. Je suis informé(e) que mon intervention est journalisée, notamment au carnet des opérations prévu par l'article 41 bis 3 de la loi n° 18-07 : ouverture et fermeture du compte d'intervention, connexions à la base de données, arrêt des services, copies du dossier des données. Le titulaire, et l'éditeur s'il m'a affecté l'intervention, reçoivent un rapport.\n\n6. Incident. Si je constate ou provoque un accès anormal aux données (copie, perte, vol, intrusion), je préviens immédiatement le titulaire et l'éditeur.\n\n7. Secret professionnel et durée. Je suis tenu(e) au secret professionnel sur tout ce dont j'ai eu connaissance, pendant mes interventions et après celles-ci, sans limite de durée (article 40 de la loi n° 18-07).\n\n8. Sanctions. Je suis informé(e) que tout manquement peut entraîner le retrait de mon agrément et une action en responsabilité. Il peut aussi m'exposer aux sanctions pénales de la loi n° 18-07, notamment :\n- l'article 60, pour qui laisse des personnes non habilitées accéder aux données ;\n- l'article 69, pour qui, même par négligence, cause ou facilite l'usage abusif ou frauduleux des données, ou les communique à des tiers non habilités.\n\nLa tentative est punie comme l'infraction elle-même (article 73), et les peines sont doublées en cas de récidive (article 74). La révélation d'un secret confié dans le cadre de la santé relève en outre de l'article 301 du code pénal.\n\nAccepté le [date et heure], pour la version [n°] du présent engagement.	422578fa75cc06a70a0e303d333287b7225bc550619c1ecbebdd933dce933f0a	2026-12-16 02:41:26.720764+01
 \.
 
 
@@ -34238,7 +34305,7 @@ COPY public.journal_sauvegarde (officine_id, id, sync_epoque, sync_numero, sync_
 --
 
 COPY public.journal_securite (id, le, officine_id, certificat_empreinte, evenement, detail, motif_code) FROM stdin;
-1	2026-12-15 23:49:41.234286+01	\N	\N	reseau_journal_reprise	journal des consultations converti (script 069) : 0 ligne(s) reprise(s) dans reseau_consultation_detail	\N
+1	2026-12-16 02:41:06.317443+01	\N	\N	reseau_journal_reprise	journal des consultations converti (script 069) : 0 ligne(s) reprise(s) dans reseau_consultation_detail	\N
 \.
 
 
@@ -34455,42 +34522,42 @@ COPY public.materiel_intervention_suivi (id, intervention_id, le, par, evenement
 --
 
 COPY public.materiel_marque (id, nom, origine, cree_le, cree_par) FROM stdin;
-1	Acer	referentiel	2026-12-15 23:49:52.383594+01	\N
-2	APC	referentiel	2026-12-15 23:49:52.383594+01	\N
-3	APG	referentiel	2026-12-15 23:49:52.383594+01	\N
-4	ASUS	referentiel	2026-12-15 23:49:52.383594+01	\N
-5	Azkoyen	referentiel	2026-12-15 23:49:52.383594+01	\N
-6	Bixolon	referentiel	2026-12-15 23:49:52.383594+01	\N
-7	Brother	referentiel	2026-12-15 23:49:52.383594+01	\N
-8	CashDro	referentiel	2026-12-15 23:49:52.383594+01	\N
-9	Castles Technology	referentiel	2026-12-15 23:49:52.383594+01	\N
-10	Citizen	referentiel	2026-12-15 23:49:52.383594+01	\N
-11	CyberPower	referentiel	2026-12-15 23:49:52.383594+01	\N
-12	Datalogic	referentiel	2026-12-15 23:49:52.383594+01	\N
-13	Dell	referentiel	2026-12-15 23:49:52.383594+01	\N
-14	Eaton	referentiel	2026-12-15 23:49:52.383594+01	\N
-15	Epson	referentiel	2026-12-15 23:49:52.383594+01	\N
-16	Glory	referentiel	2026-12-15 23:49:52.383594+01	\N
-17	Godex	referentiel	2026-12-15 23:49:52.383594+01	\N
-18	Honeywell	referentiel	2026-12-15 23:49:52.383594+01	\N
-19	HP	referentiel	2026-12-15 23:49:52.383594+01	\N
-20	HPRT	referentiel	2026-12-15 23:49:52.383594+01	\N
-21	Ingenico	referentiel	2026-12-15 23:49:52.383594+01	\N
-22	Legrand	referentiel	2026-12-15 23:49:52.383594+01	\N
-23	Lenovo	referentiel	2026-12-15 23:49:52.383594+01	\N
-24	Newland	referentiel	2026-12-15 23:49:52.383594+01	\N
-25	Partner Tech	referentiel	2026-12-15 23:49:52.383594+01	\N
-26	PAX	referentiel	2026-12-15 23:49:52.383594+01	\N
-27	Posiflex	referentiel	2026-12-15 23:49:52.383594+01	\N
-28	Riello	referentiel	2026-12-15 23:49:52.383594+01	\N
-29	Rongta	referentiel	2026-12-15 23:49:52.383594+01	\N
-30	Safescan	referentiel	2026-12-15 23:49:52.383594+01	\N
-31	Star Micronics	referentiel	2026-12-15 23:49:52.383594+01	\N
-32	Strongpoint	referentiel	2026-12-15 23:49:52.383594+01	\N
-33	TSC	referentiel	2026-12-15 23:49:52.383594+01	\N
-34	Verifone	referentiel	2026-12-15 23:49:52.383594+01	\N
-35	Xprinter	referentiel	2026-12-15 23:49:52.383594+01	\N
-36	Zebra	referentiel	2026-12-15 23:49:52.383594+01	\N
+1	Acer	referentiel	2026-12-16 02:41:17.795314+01	\N
+2	APC	referentiel	2026-12-16 02:41:17.795314+01	\N
+3	APG	referentiel	2026-12-16 02:41:17.795314+01	\N
+4	ASUS	referentiel	2026-12-16 02:41:17.795314+01	\N
+5	Azkoyen	referentiel	2026-12-16 02:41:17.795314+01	\N
+6	Bixolon	referentiel	2026-12-16 02:41:17.795314+01	\N
+7	Brother	referentiel	2026-12-16 02:41:17.795314+01	\N
+8	CashDro	referentiel	2026-12-16 02:41:17.795314+01	\N
+9	Castles Technology	referentiel	2026-12-16 02:41:17.795314+01	\N
+10	Citizen	referentiel	2026-12-16 02:41:17.795314+01	\N
+11	CyberPower	referentiel	2026-12-16 02:41:17.795314+01	\N
+12	Datalogic	referentiel	2026-12-16 02:41:17.795314+01	\N
+13	Dell	referentiel	2026-12-16 02:41:17.795314+01	\N
+14	Eaton	referentiel	2026-12-16 02:41:17.795314+01	\N
+15	Epson	referentiel	2026-12-16 02:41:17.795314+01	\N
+16	Glory	referentiel	2026-12-16 02:41:17.795314+01	\N
+17	Godex	referentiel	2026-12-16 02:41:17.795314+01	\N
+18	Honeywell	referentiel	2026-12-16 02:41:17.795314+01	\N
+19	HP	referentiel	2026-12-16 02:41:17.795314+01	\N
+20	HPRT	referentiel	2026-12-16 02:41:17.795314+01	\N
+21	Ingenico	referentiel	2026-12-16 02:41:17.795314+01	\N
+22	Legrand	referentiel	2026-12-16 02:41:17.795314+01	\N
+23	Lenovo	referentiel	2026-12-16 02:41:17.795314+01	\N
+24	Newland	referentiel	2026-12-16 02:41:17.795314+01	\N
+25	Partner Tech	referentiel	2026-12-16 02:41:17.795314+01	\N
+26	PAX	referentiel	2026-12-16 02:41:17.795314+01	\N
+27	Posiflex	referentiel	2026-12-16 02:41:17.795314+01	\N
+28	Riello	referentiel	2026-12-16 02:41:17.795314+01	\N
+29	Rongta	referentiel	2026-12-16 02:41:17.795314+01	\N
+30	Safescan	referentiel	2026-12-16 02:41:17.795314+01	\N
+31	Star Micronics	referentiel	2026-12-16 02:41:17.795314+01	\N
+32	Strongpoint	referentiel	2026-12-16 02:41:17.795314+01	\N
+33	TSC	referentiel	2026-12-16 02:41:17.795314+01	\N
+34	Verifone	referentiel	2026-12-16 02:41:17.795314+01	\N
+35	Xprinter	referentiel	2026-12-16 02:41:17.795314+01	\N
+36	Zebra	referentiel	2026-12-16 02:41:17.795314+01	\N
 \.
 
 
@@ -34499,150 +34566,150 @@ COPY public.materiel_marque (id, nom, origine, cree_le, cree_par) FROM stdin;
 --
 
 COPY public.materiel_modele (id, marque_id, type_materiel, nom, origine, cree_le, cree_par) FROM stdin;
-1	1	ordinateur	Veriton N2590G	referentiel	2026-12-15 23:49:52.385916+01	\N
-2	1	ordinateur	Veriton N4710GT	referentiel	2026-12-15 23:49:52.385916+01	\N
-3	2	onduleur	Back-UPS 1200	referentiel	2026-12-15 23:49:52.385916+01	\N
-4	2	onduleur	Back-UPS 700	referentiel	2026-12-15 23:49:52.385916+01	\N
-5	2	onduleur	Easy UPS BVX 1200	referentiel	2026-12-15 23:49:52.385916+01	\N
-6	2	onduleur	Easy UPS BVX 700	referentiel	2026-12-15 23:49:52.385916+01	\N
-7	3	tiroir_caisse	Series 100	referentiel	2026-12-15 23:49:52.385916+01	\N
-8	3	tiroir_caisse	Series 4000	referentiel	2026-12-15 23:49:52.385916+01	\N
-9	3	tiroir_caisse	Vasario 1616	referentiel	2026-12-15 23:49:52.385916+01	\N
-10	4	ordinateur	ExpertCenter PN54	referentiel	2026-12-15 23:49:52.385916+01	\N
-11	4	ordinateur	ExpertCenter PN64	referentiel	2026-12-15 23:49:52.385916+01	\N
-12	4	ordinateur	ExpertCenter PN65	referentiel	2026-12-15 23:49:52.385916+01	\N
-13	5	monnayeur	Cashlogy POS 1000	referentiel	2026-12-15 23:49:52.385916+01	\N
-14	5	monnayeur	Cashlogy POS 1500	referentiel	2026-12-15 23:49:52.385916+01	\N
-15	5	monnayeur	Cashlogy POSafe	referentiel	2026-12-15 23:49:52.385916+01	\N
-16	6	afficheur_client	BCD-2000	referentiel	2026-12-15 23:49:52.385916+01	\N
-17	6	afficheur_client	BCD-3000	referentiel	2026-12-15 23:49:52.385916+01	\N
-18	6	imprimante_ticket	SRP-330III	referentiel	2026-12-15 23:49:52.385916+01	\N
-19	6	imprimante_ticket	SRP-350plusV	referentiel	2026-12-15 23:49:52.385916+01	\N
-20	6	imprimante_ticket	SRP-E300	referentiel	2026-12-15 23:49:52.385916+01	\N
-21	7	imprimante_etiquettes	QL-800	referentiel	2026-12-15 23:49:52.385916+01	\N
-22	7	imprimante_etiquettes	QL-820NWBc	referentiel	2026-12-15 23:49:52.385916+01	\N
-23	7	imprimante_etiquettes	TD-4420DN	referentiel	2026-12-15 23:49:52.385916+01	\N
-24	8	monnayeur	CashDro 3	referentiel	2026-12-15 23:49:52.385916+01	\N
-25	8	monnayeur	CashDro 5	referentiel	2026-12-15 23:49:52.385916+01	\N
-26	8	monnayeur	CashDro 7	referentiel	2026-12-15 23:49:52.385916+01	\N
-27	9	lecteur_carte	Saturn 1000F2	referentiel	2026-12-15 23:49:52.385916+01	\N
-28	9	lecteur_carte	VEGA3000	referentiel	2026-12-15 23:49:52.385916+01	\N
-29	10	imprimante_ticket	CT-E301	referentiel	2026-12-15 23:49:52.385916+01	\N
-30	10	imprimante_ticket	CT-E351	referentiel	2026-12-15 23:49:52.385916+01	\N
-31	10	imprimante_ticket	CT-E601	referentiel	2026-12-15 23:49:52.385916+01	\N
-32	10	imprimante_ticket	CT-S801III	referentiel	2026-12-15 23:49:52.385916+01	\N
-33	11	onduleur	UT1000EG	referentiel	2026-12-15 23:49:52.385916+01	\N
-34	11	onduleur	Value 1000EILCD	referentiel	2026-12-15 23:49:52.385916+01	\N
-35	11	onduleur	Value Pro VP1000ELCD	referentiel	2026-12-15 23:49:52.385916+01	\N
-36	12	scanner_douchette	Gryphon GD4590	referentiel	2026-12-15 23:49:52.385916+01	\N
-37	12	scanner_douchette	Magellan 1500i	referentiel	2026-12-15 23:49:52.385916+01	\N
-38	12	scanner_douchette	QuickScan QD2590	referentiel	2026-12-15 23:49:52.385916+01	\N
-39	13	ordinateur	Dell Pro Micro	referentiel	2026-12-15 23:49:52.385916+01	\N
-40	13	ordinateur	Dell Pro Slim	referentiel	2026-12-15 23:49:52.385916+01	\N
-41	13	ordinateur	OptiPlex 7010 Micro	referentiel	2026-12-15 23:49:52.385916+01	\N
-42	13	ordinateur	OptiPlex 7020 Micro	referentiel	2026-12-15 23:49:52.385916+01	\N
-43	13	ordinateur	OptiPlex 7020 Small Form Factor	referentiel	2026-12-15 23:49:52.385916+01	\N
-44	14	onduleur	3S 700	referentiel	2026-12-15 23:49:52.385916+01	\N
-45	14	onduleur	5E Gen2 700	referentiel	2026-12-15 23:49:52.385916+01	\N
-46	14	onduleur	5P 650	referentiel	2026-12-15 23:49:52.385916+01	\N
-47	14	onduleur	Ellipse PRO 650	referentiel	2026-12-15 23:49:52.385916+01	\N
-48	15	afficheur_client	DM-D30	referentiel	2026-12-15 23:49:52.385916+01	\N
-49	15	afficheur_client	DM-D70	referentiel	2026-12-15 23:49:52.385916+01	\N
-50	15	imprimante_ticket	TM-m30III	referentiel	2026-12-15 23:49:52.385916+01	\N
-51	15	imprimante_ticket	TM-T20III	referentiel	2026-12-15 23:49:52.385916+01	\N
-52	15	imprimante_ticket	TM-T20IV	referentiel	2026-12-15 23:49:52.385916+01	\N
-53	15	imprimante_ticket	TM-T82III	referentiel	2026-12-15 23:49:52.385916+01	\N
-54	15	imprimante_ticket	TM-T82IV	referentiel	2026-12-15 23:49:52.385916+01	\N
-55	15	imprimante_ticket	TM-T88VII	referentiel	2026-12-15 23:49:52.385916+01	\N
-56	16	monnayeur	CI-10X	referentiel	2026-12-15 23:49:52.385916+01	\N
-57	16	monnayeur	CI-300X	referentiel	2026-12-15 23:49:52.385916+01	\N
-58	16	monnayeur	CI-5	referentiel	2026-12-15 23:49:52.385916+01	\N
-59	17	imprimante_etiquettes	DT2x	referentiel	2026-12-15 23:49:52.385916+01	\N
-60	17	imprimante_etiquettes	DT4x	referentiel	2026-12-15 23:49:52.385916+01	\N
-61	17	imprimante_etiquettes	G500	referentiel	2026-12-15 23:49:52.385916+01	\N
-62	17	imprimante_etiquettes	GE300	referentiel	2026-12-15 23:49:52.385916+01	\N
-63	17	imprimante_etiquettes	RT200i	referentiel	2026-12-15 23:49:52.385916+01	\N
-64	18	imprimante_etiquettes	PC42d	referentiel	2026-12-15 23:49:52.385916+01	\N
-65	18	imprimante_etiquettes	PC42t Plus	referentiel	2026-12-15 23:49:52.385916+01	\N
-66	18	imprimante_etiquettes	PC45d	referentiel	2026-12-15 23:49:52.385916+01	\N
-67	18	imprimante_etiquettes	PC45t	referentiel	2026-12-15 23:49:52.385916+01	\N
-68	18	scanner_douchette	Genesis XP 7680g	referentiel	2026-12-15 23:49:52.385916+01	\N
-69	18	scanner_douchette	Voyager XP 1470g	referentiel	2026-12-15 23:49:52.385916+01	\N
-70	18	scanner_douchette	Voyager XP 1472g	referentiel	2026-12-15 23:49:52.385916+01	\N
-71	18	scanner_douchette	Xenon Ultra 1960g	referentiel	2026-12-15 23:49:52.385916+01	\N
-72	19	ordinateur	Elite Mini 600 G9	referentiel	2026-12-15 23:49:52.385916+01	\N
-73	19	ordinateur	Elite Mini 800 G9	referentiel	2026-12-15 23:49:52.385916+01	\N
-74	19	ordinateur	Pro Mini 400 G9	referentiel	2026-12-15 23:49:52.385916+01	\N
-75	19	ordinateur	Pro Tower 400 G9	referentiel	2026-12-15 23:49:52.385916+01	\N
-76	20	imprimante_ticket	TP809	referentiel	2026-12-15 23:49:52.385916+01	\N
-77	20	imprimante_ticket	TP80K	referentiel	2026-12-15 23:49:52.385916+01	\N
-78	20	imprimante_ticket	TP80N	referentiel	2026-12-15 23:49:52.385916+01	\N
-79	21	lecteur_carte	AXIUM DX4000	referentiel	2026-12-15 23:49:52.385916+01	\N
-80	21	lecteur_carte	AXIUM DX8000	referentiel	2026-12-15 23:49:52.385916+01	\N
-81	21	lecteur_carte	Desk/3500	referentiel	2026-12-15 23:49:52.385916+01	\N
-82	21	lecteur_carte	Desk/5000	referentiel	2026-12-15 23:49:52.385916+01	\N
-83	21	lecteur_carte	Lane/5000	referentiel	2026-12-15 23:49:52.385916+01	\N
-84	21	lecteur_carte	Move/5000	referentiel	2026-12-15 23:49:52.385916+01	\N
-85	22	onduleur	Keor Multiplug 600	referentiel	2026-12-15 23:49:52.385916+01	\N
-86	22	onduleur	Keor SP 1000	referentiel	2026-12-15 23:49:52.385916+01	\N
-87	22	onduleur	Keor SPE Tower 1000	referentiel	2026-12-15 23:49:52.385916+01	\N
-88	23	ordinateur	ThinkCentre M70q Gen 5	referentiel	2026-12-15 23:49:52.385916+01	\N
-89	23	ordinateur	ThinkCentre M70s Gen 5	referentiel	2026-12-15 23:49:52.385916+01	\N
-90	23	ordinateur	ThinkCentre M90q Gen 5	referentiel	2026-12-15 23:49:52.385916+01	\N
-91	23	ordinateur	ThinkCentre neo 50q Gen 4	referentiel	2026-12-15 23:49:52.385916+01	\N
-92	23	ordinateur	ThinkCentre neo 50q Gen 5	referentiel	2026-12-15 23:49:52.385916+01	\N
-93	24	lecteur_carte	N910	referentiel	2026-12-15 23:49:52.385916+01	\N
-94	24	lecteur_carte	N950	referentiel	2026-12-15 23:49:52.385916+01	\N
-95	24	scanner_douchette	HR22 Dorada II	referentiel	2026-12-15 23:49:52.385916+01	\N
-96	24	scanner_douchette	HR23 Dorada	referentiel	2026-12-15 23:49:52.385916+01	\N
-97	24	scanner_douchette	HR32 Marlin	referentiel	2026-12-15 23:49:52.385916+01	\N
-98	25	afficheur_client	CD-7220	referentiel	2026-12-15 23:49:52.385916+01	\N
-99	26	lecteur_carte	A35	referentiel	2026-12-15 23:49:52.385916+01	\N
-100	26	lecteur_carte	A80	referentiel	2026-12-15 23:49:52.385916+01	\N
-101	26	lecteur_carte	A920Pro	referentiel	2026-12-15 23:49:52.385916+01	\N
-102	27	afficheur_client	PD-2600	referentiel	2026-12-15 23:49:52.385916+01	\N
-103	27	afficheur_client	PD-2800UE	referentiel	2026-12-15 23:49:52.385916+01	\N
-104	27	tiroir_caisse	CR-2200	referentiel	2026-12-15 23:49:52.385916+01	\N
-105	27	tiroir_caisse	CR-3100	referentiel	2026-12-15 23:49:52.385916+01	\N
-106	27	tiroir_caisse	CR-4000	referentiel	2026-12-15 23:49:52.385916+01	\N
-107	28	onduleur	iPlug 600	referentiel	2026-12-15 23:49:52.385916+01	\N
-108	28	onduleur	Vision Dual VSD 1100	referentiel	2026-12-15 23:49:52.385916+01	\N
-109	29	imprimante_etiquettes	RP310D	referentiel	2026-12-15 23:49:52.385916+01	\N
-110	29	imprimante_etiquettes	RP400A	referentiel	2026-12-15 23:49:52.385916+01	\N
-111	29	imprimante_etiquettes	RP400H	referentiel	2026-12-15 23:49:52.385916+01	\N
-112	29	imprimante_ticket	ACE H2	referentiel	2026-12-15 23:49:52.385916+01	\N
-113	29	imprimante_ticket	RP326	referentiel	2026-12-15 23:49:52.385916+01	\N
-114	29	imprimante_ticket	RP331	referentiel	2026-12-15 23:49:52.385916+01	\N
-115	30	tiroir_caisse	LD-3336	referentiel	2026-12-15 23:49:52.385916+01	\N
-116	30	tiroir_caisse	LD-4141	referentiel	2026-12-15 23:49:52.385916+01	\N
-117	30	tiroir_caisse	SD-4141	referentiel	2026-12-15 23:49:52.385916+01	\N
-118	31	afficheur_client	SCD222U	referentiel	2026-12-15 23:49:52.385916+01	\N
-119	31	imprimante_ticket	mC-Print3	referentiel	2026-12-15 23:49:52.385916+01	\N
-120	31	imprimante_ticket	TSP143IV	referentiel	2026-12-15 23:49:52.385916+01	\N
-121	31	imprimante_ticket	TSP654II	referentiel	2026-12-15 23:49:52.385916+01	\N
-122	31	tiroir_caisse	CD3-1616	referentiel	2026-12-15 23:49:52.385916+01	\N
-123	32	monnayeur	CashGuard Core	referentiel	2026-12-15 23:49:52.385916+01	\N
-124	32	monnayeur	CashGuard Premium	referentiel	2026-12-15 23:49:52.385916+01	\N
-125	32	monnayeur	CashGuard Uni	referentiel	2026-12-15 23:49:52.385916+01	\N
-126	33	imprimante_etiquettes	DA210	referentiel	2026-12-15 23:49:52.385916+01	\N
-127	33	imprimante_etiquettes	TE210	referentiel	2026-12-15 23:49:52.385916+01	\N
-128	33	imprimante_etiquettes	TE310	referentiel	2026-12-15 23:49:52.385916+01	\N
-129	33	imprimante_etiquettes	TX210	referentiel	2026-12-15 23:49:52.385916+01	\N
-130	34	lecteur_carte	P400 Plus	referentiel	2026-12-15 23:49:52.385916+01	\N
-131	34	lecteur_carte	V200c Plus	referentiel	2026-12-15 23:49:52.385916+01	\N
-132	34	lecteur_carte	V400c Plus	referentiel	2026-12-15 23:49:52.385916+01	\N
-133	34	lecteur_carte	V400m	referentiel	2026-12-15 23:49:52.385916+01	\N
-134	35	imprimante_ticket	XP-80T	referentiel	2026-12-15 23:49:52.385916+01	\N
-135	35	imprimante_ticket	XP-Q200	referentiel	2026-12-15 23:49:52.385916+01	\N
-136	36	imprimante_etiquettes	ZD230	referentiel	2026-12-15 23:49:52.385916+01	\N
-137	36	imprimante_etiquettes	ZD411	referentiel	2026-12-15 23:49:52.385916+01	\N
-138	36	imprimante_etiquettes	ZD421	referentiel	2026-12-15 23:49:52.385916+01	\N
-139	36	imprimante_etiquettes	ZD621	referentiel	2026-12-15 23:49:52.385916+01	\N
-140	36	scanner_douchette	DS2208	referentiel	2026-12-15 23:49:52.385916+01	\N
-141	36	scanner_douchette	DS2278	referentiel	2026-12-15 23:49:52.385916+01	\N
-142	36	scanner_douchette	DS4608	referentiel	2026-12-15 23:49:52.385916+01	\N
-143	36	scanner_douchette	DS4678	referentiel	2026-12-15 23:49:52.385916+01	\N
-144	36	scanner_douchette	DS9308	referentiel	2026-12-15 23:49:52.385916+01	\N
+1	1	ordinateur	Veriton N2590G	referentiel	2026-12-16 02:41:17.799538+01	\N
+2	1	ordinateur	Veriton N4710GT	referentiel	2026-12-16 02:41:17.799538+01	\N
+3	2	onduleur	Back-UPS 1200	referentiel	2026-12-16 02:41:17.799538+01	\N
+4	2	onduleur	Back-UPS 700	referentiel	2026-12-16 02:41:17.799538+01	\N
+5	2	onduleur	Easy UPS BVX 1200	referentiel	2026-12-16 02:41:17.799538+01	\N
+6	2	onduleur	Easy UPS BVX 700	referentiel	2026-12-16 02:41:17.799538+01	\N
+7	3	tiroir_caisse	Series 100	referentiel	2026-12-16 02:41:17.799538+01	\N
+8	3	tiroir_caisse	Series 4000	referentiel	2026-12-16 02:41:17.799538+01	\N
+9	3	tiroir_caisse	Vasario 1616	referentiel	2026-12-16 02:41:17.799538+01	\N
+10	4	ordinateur	ExpertCenter PN54	referentiel	2026-12-16 02:41:17.799538+01	\N
+11	4	ordinateur	ExpertCenter PN64	referentiel	2026-12-16 02:41:17.799538+01	\N
+12	4	ordinateur	ExpertCenter PN65	referentiel	2026-12-16 02:41:17.799538+01	\N
+13	5	monnayeur	Cashlogy POS 1000	referentiel	2026-12-16 02:41:17.799538+01	\N
+14	5	monnayeur	Cashlogy POS 1500	referentiel	2026-12-16 02:41:17.799538+01	\N
+15	5	monnayeur	Cashlogy POSafe	referentiel	2026-12-16 02:41:17.799538+01	\N
+16	6	afficheur_client	BCD-2000	referentiel	2026-12-16 02:41:17.799538+01	\N
+17	6	afficheur_client	BCD-3000	referentiel	2026-12-16 02:41:17.799538+01	\N
+18	6	imprimante_ticket	SRP-330III	referentiel	2026-12-16 02:41:17.799538+01	\N
+19	6	imprimante_ticket	SRP-350plusV	referentiel	2026-12-16 02:41:17.799538+01	\N
+20	6	imprimante_ticket	SRP-E300	referentiel	2026-12-16 02:41:17.799538+01	\N
+21	7	imprimante_etiquettes	QL-800	referentiel	2026-12-16 02:41:17.799538+01	\N
+22	7	imprimante_etiquettes	QL-820NWBc	referentiel	2026-12-16 02:41:17.799538+01	\N
+23	7	imprimante_etiquettes	TD-4420DN	referentiel	2026-12-16 02:41:17.799538+01	\N
+24	8	monnayeur	CashDro 3	referentiel	2026-12-16 02:41:17.799538+01	\N
+25	8	monnayeur	CashDro 5	referentiel	2026-12-16 02:41:17.799538+01	\N
+26	8	monnayeur	CashDro 7	referentiel	2026-12-16 02:41:17.799538+01	\N
+27	9	lecteur_carte	Saturn 1000F2	referentiel	2026-12-16 02:41:17.799538+01	\N
+28	9	lecteur_carte	VEGA3000	referentiel	2026-12-16 02:41:17.799538+01	\N
+29	10	imprimante_ticket	CT-E301	referentiel	2026-12-16 02:41:17.799538+01	\N
+30	10	imprimante_ticket	CT-E351	referentiel	2026-12-16 02:41:17.799538+01	\N
+31	10	imprimante_ticket	CT-E601	referentiel	2026-12-16 02:41:17.799538+01	\N
+32	10	imprimante_ticket	CT-S801III	referentiel	2026-12-16 02:41:17.799538+01	\N
+33	11	onduleur	UT1000EG	referentiel	2026-12-16 02:41:17.799538+01	\N
+34	11	onduleur	Value 1000EILCD	referentiel	2026-12-16 02:41:17.799538+01	\N
+35	11	onduleur	Value Pro VP1000ELCD	referentiel	2026-12-16 02:41:17.799538+01	\N
+36	12	scanner_douchette	Gryphon GD4590	referentiel	2026-12-16 02:41:17.799538+01	\N
+37	12	scanner_douchette	Magellan 1500i	referentiel	2026-12-16 02:41:17.799538+01	\N
+38	12	scanner_douchette	QuickScan QD2590	referentiel	2026-12-16 02:41:17.799538+01	\N
+39	13	ordinateur	Dell Pro Micro	referentiel	2026-12-16 02:41:17.799538+01	\N
+40	13	ordinateur	Dell Pro Slim	referentiel	2026-12-16 02:41:17.799538+01	\N
+41	13	ordinateur	OptiPlex 7010 Micro	referentiel	2026-12-16 02:41:17.799538+01	\N
+42	13	ordinateur	OptiPlex 7020 Micro	referentiel	2026-12-16 02:41:17.799538+01	\N
+43	13	ordinateur	OptiPlex 7020 Small Form Factor	referentiel	2026-12-16 02:41:17.799538+01	\N
+44	14	onduleur	3S 700	referentiel	2026-12-16 02:41:17.799538+01	\N
+45	14	onduleur	5E Gen2 700	referentiel	2026-12-16 02:41:17.799538+01	\N
+46	14	onduleur	5P 650	referentiel	2026-12-16 02:41:17.799538+01	\N
+47	14	onduleur	Ellipse PRO 650	referentiel	2026-12-16 02:41:17.799538+01	\N
+48	15	afficheur_client	DM-D30	referentiel	2026-12-16 02:41:17.799538+01	\N
+49	15	afficheur_client	DM-D70	referentiel	2026-12-16 02:41:17.799538+01	\N
+50	15	imprimante_ticket	TM-m30III	referentiel	2026-12-16 02:41:17.799538+01	\N
+51	15	imprimante_ticket	TM-T20III	referentiel	2026-12-16 02:41:17.799538+01	\N
+52	15	imprimante_ticket	TM-T20IV	referentiel	2026-12-16 02:41:17.799538+01	\N
+53	15	imprimante_ticket	TM-T82III	referentiel	2026-12-16 02:41:17.799538+01	\N
+54	15	imprimante_ticket	TM-T82IV	referentiel	2026-12-16 02:41:17.799538+01	\N
+55	15	imprimante_ticket	TM-T88VII	referentiel	2026-12-16 02:41:17.799538+01	\N
+56	16	monnayeur	CI-10X	referentiel	2026-12-16 02:41:17.799538+01	\N
+57	16	monnayeur	CI-300X	referentiel	2026-12-16 02:41:17.799538+01	\N
+58	16	monnayeur	CI-5	referentiel	2026-12-16 02:41:17.799538+01	\N
+59	17	imprimante_etiquettes	DT2x	referentiel	2026-12-16 02:41:17.799538+01	\N
+60	17	imprimante_etiquettes	DT4x	referentiel	2026-12-16 02:41:17.799538+01	\N
+61	17	imprimante_etiquettes	G500	referentiel	2026-12-16 02:41:17.799538+01	\N
+62	17	imprimante_etiquettes	GE300	referentiel	2026-12-16 02:41:17.799538+01	\N
+63	17	imprimante_etiquettes	RT200i	referentiel	2026-12-16 02:41:17.799538+01	\N
+64	18	imprimante_etiquettes	PC42d	referentiel	2026-12-16 02:41:17.799538+01	\N
+65	18	imprimante_etiquettes	PC42t Plus	referentiel	2026-12-16 02:41:17.799538+01	\N
+66	18	imprimante_etiquettes	PC45d	referentiel	2026-12-16 02:41:17.799538+01	\N
+67	18	imprimante_etiquettes	PC45t	referentiel	2026-12-16 02:41:17.799538+01	\N
+68	18	scanner_douchette	Genesis XP 7680g	referentiel	2026-12-16 02:41:17.799538+01	\N
+69	18	scanner_douchette	Voyager XP 1470g	referentiel	2026-12-16 02:41:17.799538+01	\N
+70	18	scanner_douchette	Voyager XP 1472g	referentiel	2026-12-16 02:41:17.799538+01	\N
+71	18	scanner_douchette	Xenon Ultra 1960g	referentiel	2026-12-16 02:41:17.799538+01	\N
+72	19	ordinateur	Elite Mini 600 G9	referentiel	2026-12-16 02:41:17.799538+01	\N
+73	19	ordinateur	Elite Mini 800 G9	referentiel	2026-12-16 02:41:17.799538+01	\N
+74	19	ordinateur	Pro Mini 400 G9	referentiel	2026-12-16 02:41:17.799538+01	\N
+75	19	ordinateur	Pro Tower 400 G9	referentiel	2026-12-16 02:41:17.799538+01	\N
+76	20	imprimante_ticket	TP809	referentiel	2026-12-16 02:41:17.799538+01	\N
+77	20	imprimante_ticket	TP80K	referentiel	2026-12-16 02:41:17.799538+01	\N
+78	20	imprimante_ticket	TP80N	referentiel	2026-12-16 02:41:17.799538+01	\N
+79	21	lecteur_carte	AXIUM DX4000	referentiel	2026-12-16 02:41:17.799538+01	\N
+80	21	lecteur_carte	AXIUM DX8000	referentiel	2026-12-16 02:41:17.799538+01	\N
+81	21	lecteur_carte	Desk/3500	referentiel	2026-12-16 02:41:17.799538+01	\N
+82	21	lecteur_carte	Desk/5000	referentiel	2026-12-16 02:41:17.799538+01	\N
+83	21	lecteur_carte	Lane/5000	referentiel	2026-12-16 02:41:17.799538+01	\N
+84	21	lecteur_carte	Move/5000	referentiel	2026-12-16 02:41:17.799538+01	\N
+85	22	onduleur	Keor Multiplug 600	referentiel	2026-12-16 02:41:17.799538+01	\N
+86	22	onduleur	Keor SP 1000	referentiel	2026-12-16 02:41:17.799538+01	\N
+87	22	onduleur	Keor SPE Tower 1000	referentiel	2026-12-16 02:41:17.799538+01	\N
+88	23	ordinateur	ThinkCentre M70q Gen 5	referentiel	2026-12-16 02:41:17.799538+01	\N
+89	23	ordinateur	ThinkCentre M70s Gen 5	referentiel	2026-12-16 02:41:17.799538+01	\N
+90	23	ordinateur	ThinkCentre M90q Gen 5	referentiel	2026-12-16 02:41:17.799538+01	\N
+91	23	ordinateur	ThinkCentre neo 50q Gen 4	referentiel	2026-12-16 02:41:17.799538+01	\N
+92	23	ordinateur	ThinkCentre neo 50q Gen 5	referentiel	2026-12-16 02:41:17.799538+01	\N
+93	24	lecteur_carte	N910	referentiel	2026-12-16 02:41:17.799538+01	\N
+94	24	lecteur_carte	N950	referentiel	2026-12-16 02:41:17.799538+01	\N
+95	24	scanner_douchette	HR22 Dorada II	referentiel	2026-12-16 02:41:17.799538+01	\N
+96	24	scanner_douchette	HR23 Dorada	referentiel	2026-12-16 02:41:17.799538+01	\N
+97	24	scanner_douchette	HR32 Marlin	referentiel	2026-12-16 02:41:17.799538+01	\N
+98	25	afficheur_client	CD-7220	referentiel	2026-12-16 02:41:17.799538+01	\N
+99	26	lecteur_carte	A35	referentiel	2026-12-16 02:41:17.799538+01	\N
+100	26	lecteur_carte	A80	referentiel	2026-12-16 02:41:17.799538+01	\N
+101	26	lecteur_carte	A920Pro	referentiel	2026-12-16 02:41:17.799538+01	\N
+102	27	afficheur_client	PD-2600	referentiel	2026-12-16 02:41:17.799538+01	\N
+103	27	afficheur_client	PD-2800UE	referentiel	2026-12-16 02:41:17.799538+01	\N
+104	27	tiroir_caisse	CR-2200	referentiel	2026-12-16 02:41:17.799538+01	\N
+105	27	tiroir_caisse	CR-3100	referentiel	2026-12-16 02:41:17.799538+01	\N
+106	27	tiroir_caisse	CR-4000	referentiel	2026-12-16 02:41:17.799538+01	\N
+107	28	onduleur	iPlug 600	referentiel	2026-12-16 02:41:17.799538+01	\N
+108	28	onduleur	Vision Dual VSD 1100	referentiel	2026-12-16 02:41:17.799538+01	\N
+109	29	imprimante_etiquettes	RP310D	referentiel	2026-12-16 02:41:17.799538+01	\N
+110	29	imprimante_etiquettes	RP400A	referentiel	2026-12-16 02:41:17.799538+01	\N
+111	29	imprimante_etiquettes	RP400H	referentiel	2026-12-16 02:41:17.799538+01	\N
+112	29	imprimante_ticket	ACE H2	referentiel	2026-12-16 02:41:17.799538+01	\N
+113	29	imprimante_ticket	RP326	referentiel	2026-12-16 02:41:17.799538+01	\N
+114	29	imprimante_ticket	RP331	referentiel	2026-12-16 02:41:17.799538+01	\N
+115	30	tiroir_caisse	LD-3336	referentiel	2026-12-16 02:41:17.799538+01	\N
+116	30	tiroir_caisse	LD-4141	referentiel	2026-12-16 02:41:17.799538+01	\N
+117	30	tiroir_caisse	SD-4141	referentiel	2026-12-16 02:41:17.799538+01	\N
+118	31	afficheur_client	SCD222U	referentiel	2026-12-16 02:41:17.799538+01	\N
+119	31	imprimante_ticket	mC-Print3	referentiel	2026-12-16 02:41:17.799538+01	\N
+120	31	imprimante_ticket	TSP143IV	referentiel	2026-12-16 02:41:17.799538+01	\N
+121	31	imprimante_ticket	TSP654II	referentiel	2026-12-16 02:41:17.799538+01	\N
+122	31	tiroir_caisse	CD3-1616	referentiel	2026-12-16 02:41:17.799538+01	\N
+123	32	monnayeur	CashGuard Core	referentiel	2026-12-16 02:41:17.799538+01	\N
+124	32	monnayeur	CashGuard Premium	referentiel	2026-12-16 02:41:17.799538+01	\N
+125	32	monnayeur	CashGuard Uni	referentiel	2026-12-16 02:41:17.799538+01	\N
+126	33	imprimante_etiquettes	DA210	referentiel	2026-12-16 02:41:17.799538+01	\N
+127	33	imprimante_etiquettes	TE210	referentiel	2026-12-16 02:41:17.799538+01	\N
+128	33	imprimante_etiquettes	TE310	referentiel	2026-12-16 02:41:17.799538+01	\N
+129	33	imprimante_etiquettes	TX210	referentiel	2026-12-16 02:41:17.799538+01	\N
+130	34	lecteur_carte	P400 Plus	referentiel	2026-12-16 02:41:17.799538+01	\N
+131	34	lecteur_carte	V200c Plus	referentiel	2026-12-16 02:41:17.799538+01	\N
+132	34	lecteur_carte	V400c Plus	referentiel	2026-12-16 02:41:17.799538+01	\N
+133	34	lecteur_carte	V400m	referentiel	2026-12-16 02:41:17.799538+01	\N
+134	35	imprimante_ticket	XP-80T	referentiel	2026-12-16 02:41:17.799538+01	\N
+135	35	imprimante_ticket	XP-Q200	referentiel	2026-12-16 02:41:17.799538+01	\N
+136	36	imprimante_etiquettes	ZD230	referentiel	2026-12-16 02:41:17.799538+01	\N
+137	36	imprimante_etiquettes	ZD411	referentiel	2026-12-16 02:41:17.799538+01	\N
+138	36	imprimante_etiquettes	ZD421	referentiel	2026-12-16 02:41:17.799538+01	\N
+139	36	imprimante_etiquettes	ZD621	referentiel	2026-12-16 02:41:17.799538+01	\N
+140	36	scanner_douchette	DS2208	referentiel	2026-12-16 02:41:17.799538+01	\N
+141	36	scanner_douchette	DS2278	referentiel	2026-12-16 02:41:17.799538+01	\N
+142	36	scanner_douchette	DS4608	referentiel	2026-12-16 02:41:17.799538+01	\N
+143	36	scanner_douchette	DS4678	referentiel	2026-12-16 02:41:17.799538+01	\N
+144	36	scanner_douchette	DS9308	referentiel	2026-12-16 02:41:17.799538+01	\N
 \.
 
 
@@ -34820,7 +34887,7 @@ COPY public.parametre_caisse (officine_id, id, sync_epoque, sync_numero, sync_re
 --
 
 COPY public.parametre_envoi_codes (id, canal, smtp_serveur, smtp_port, smtp_tls, smtp_identifiant, smtp_expediteur, smtp_mot_de_passe_chiffre, modifie_par, modifie_le, duree_provisoire_jours, inactivite_editeur_minutes, inactivite_titulaire_minutes, provisoire_controle_depuis) FROM stdin;
-1	courriel	\N	\N	starttls	\N	\N	\N	\N	\N	7	15	30	2026-12-15 23:49:32.496158+01
+1	courriel	\N	\N	starttls	\N	\N	\N	\N	\N	7	15	30	2026-12-16 02:40:57.011398+01
 \.
 
 
@@ -35114,7 +35181,7 @@ COPY public.patient_reglage (officine_id, id, sync_epoque, sync_numero, sync_rec
 --
 
 COPY public.patient_reglage_editeur (id, active, case_r1, case_r4, case_r7, case_juriste, case_anpdp, active_le, active_par, charte_version_exigee, delai_choix_minutes, delai_proposition_minutes, delai_confirmation_minutes, delai_accord_minutes, refus_confirmation_max, refus_seuil_cloture, refus_periode_jours, blocage_signalement_jours, blocage_cloture_jours, infirmes_seuil, infirmes_jours, recours_jours, renvois_max, photo_jours_max, horaire_defaut_debut_min, horaire_defaut_fin_min, conservation_dossier_jours, code_faux_max, code_faux_minutes, modifie_le, modifie_par, non_retiree_seuil_rappel, non_retiree_seuil_suspension, non_retiree_periode_jours, non_retiree_suspension_jours, ordonnances_actives_max, ordonnances_jour_max) FROM stdin;
-1	f	f	f	f	f	f	\N	\N	\N	30	15	30	30	3	5	30	730	365	3	90	7	2	7	480	1200	30	10	15	2026-12-15 23:49:48.143802+01	\N	3	5	30	30	3	10
+1	f	f	f	f	f	f	\N	\N	\N	30	15	30	30	3	5	30	730	365	3	90	7	2	7	480	1200	30	10	15	2026-12-16 02:41:13.47222+01	\N	3	5	30	30	3	10
 \.
 
 
@@ -35171,7 +35238,7 @@ COPY public.patient_stat_jour (officine_id, jour, indicateur, motif, wilaya_code
 --
 
 COPY public.patient_stat_meta (cle, valeur, pose_le) FROM stdin;
-reprise_100	faite	2026-12-15 23:49:50.995995+01
+reprise_100	faite	2026-12-16 02:41:16.411955+01
 \.
 
 
@@ -37479,7 +37546,7 @@ ZOLPIDEM	psychotrope	Arrêté interministériel du 11 août 2021 (JO n° 61) : p
 --
 
 COPY public.referentiel_version (id, version, source, publiee_le) FROM stdin;
-1	1	Script central 047 : loi 26-06 (JO 2026), loi 19-12 (JO 2019), fichier public algeria-cities	2026-12-15 23:49:35.606782+01
+1	1	Script central 047 : loi 26-06 (JO 2026), loi 19-12 (JO 2019), fichier public algeria-cities	2026-12-16 02:41:00.224208+01
 \.
 
 
@@ -37488,7 +37555,7 @@ COPY public.referentiel_version (id, version, source, publiee_le) FROM stdin;
 --
 
 COPY public.referentiel_version_historique (version, source, publiee_le, compte_id) FROM stdin;
-1	Script central 047 : loi 26-06 (JO 2026), loi 19-12 (JO 2019), fichier public algeria-cities	2026-12-15 23:49:35.606782+01	\N
+1	Script central 047 : loi 26-06 (JO 2026), loi 19-12 (JO 2019), fichier public algeria-cities	2026-12-16 02:41:00.224208+01	\N
 \.
 
 
@@ -37633,8 +37700,8 @@ COPY public.reseau_cercle (officine_id, cercle, actif, niveau, exclure_psychotro
 --
 
 COPY public.reseau_charte (version, texte, publiee_le, signatures_anterieures_valables) FROM stdin;
-1	Charte d'entraide des réseaux d'officines — version 1\r\n\r\nElle vaut pour tous les réseaux : réseaux par défaut (national, région, wilaya, daïra, commune), ouverts à tous, et réseaux d'entraide nommés par leurs membres, publics ou privés.\r\n\r\nPréambule\r\nUn réseau réunit des pharmacies qui s'entraident. Son seul but est d'améliorer et de faciliter le service rendu, et d'aider les pharmaciens, les patients et les médecins. Il n'a aucun autre objet.\r\n\r\n1. Objet\r\nUn réseau permet de : savoir si un confrère peut fournir un produit qui manque, sans connaître son stock ; orienter un patient vers une officine qui peut le servir ; demander ou rendre un dépannage urgent ; proposer des produits proches de la péremption, pour éviter leur destruction.\r\n\r\n2. Engagements de chaque membre\r\n1) Utiliser le réseau uniquement pour l'entraide décrite à l'article 1.\r\n2) Faire des recherches seulement pour un besoin réel : un patient à servir, une rupture, une urgence.\r\n3) Honorer ses engagements : un dépannage accepté est fourni, une offre réservée est remise ou annulée à temps.\r\n4) Répondre aux demandes de dépannage dans le délai affiché, ou les laisser expirer.\r\n5) Garder confidentiel ce qu'il apprend d'un confrère.\r\n6) Respecter la réglementation : délivrance, ordonnances, psychotropes, cession entre officines.\r\n7) Respecter la réciprocité : celui qui consulte accepte d'être consultable.\r\n\r\n3. Usages interdits\r\nProspection ou démarchage commercial auprès des membres, de leurs patients ou de leurs médecins ; comparaison des prix, étude de la concurrence, estimation du stock ou du chiffre d'un confrère ; recherches répétées pour deviner une quantité, ou sans besoin réel ; recherche, sollicitation ou détournement des patients ou des médecins d'un confrère ; revente, publication ou transmission à un tiers d'une information obtenue par le réseau ; toute utilisation contraire à la déontologie pharmaceutique.\r\n\r\n4. Ce que le logiciel partage, et ce qu'il ne partage jamais\r\nPartagé : « disponible oui/non » pour la quantité demandée, les offres et les demandes de dépannage, et les coordonnées de l'officine une fois l'échange accepté. Jamais partagé : la quantité en stock, les prix d'achat et les fournisseurs, les ventes et le chiffre d'affaires, les patients et les médecins. Chaque officine voit qui a consulté son stock, et quand.\r\n\r\n5. Contrôles automatiques\r\nLe logiciel limite les recherches et signale les comportements anormaux : limites dépassées plusieurs jours, essais de quantités successifs, dépannages ou offres non honorés, consultation sans réciprocité. Ces signalements sont visibles des membres, sans aucun détail de stock.\r\n\r\n6. Entrée dans un réseau\r\nLa pharmacie signe d'abord cette charte et renseigne sa localisation (la wilaya au moins). Réseau par défaut : ouvert à tous, entrée immédiate après la signature. Réseau d'entraide : entrée seulement si tous les membres acceptent la demande (réseau public : demande depuis la liste ; réseau privé : code d'invitation donné par un membre).\r\n\r\n7. Manquements et sanctions\r\nL'entrée dans un réseau, même par défaut, reste au choix du pharmacien. Une plainte d'un membre est vérifiée par le logiciel dans les journaux du serveur central, qui la confirme ou l'infirme, faits à l'appui ; les plaintes répétées et infirmées valent un rappel à l'ordre à leur auteur. Jamais d'exclusion sans rappel à l'ordre préalable ; le rappel prévient que la récidive peut mener à l'exclusion et au signalement aux membres du réseau. Premier signalement : rappel à l'ordre. Deuxième signalement en 30 jours : recherches suspendues 7 jours dans ce réseau. Réseau par défaut, en cas de récidive : décision de l'éditeur (exclusion de ce réseau, motif notifié par le serveur central). Réseau d'entraide : vote d'expulsion (droit de réponse, 72 heures, vote secret, majorité des membres sans compter le membre visé) ; le membre exclu ne peut pas redemander à entrer avant 6 mois.\r\n\r\n8. Départ\r\nUn membre peut quitter un réseau à tout moment ; ses offres et demandes ouvertes sont alors retirées. Un réseau d'entraide de deux membres disparaît au départ de l'un d'eux.\r\n\r\n9. Signature et modifications\r\nLa charte est signée dans le logiciel, en cochant « J'ai lu la charte et je m'engage à la respecter ». La signature est enregistrée au serveur central avec la pharmacie, le titulaire signataire, la date et l'heure, et la version de la charte. Une nouvelle version est proposée à tous ; tant qu'elle n'est pas signée, aucune nouvelle recherche ni adhésion. Le texte signé reste consultable à tout moment.	2026-12-15 23:49:34.269365+01	f
-2	Charte d'entraide des réseaux d'officines — version 2\r\n\r\nElle vaut pour tous les réseaux : réseaux par défaut (national, région, wilaya, daïra, commune), ouverts à tous, et réseaux d'entraide nommés par leurs membres, publics ou privés.\r\n\r\nPréambule\r\nUn réseau réunit des pharmacies qui s'entraident. Son seul but est d'améliorer et de faciliter le service rendu, et d'aider les pharmaciens, les patients et les médecins. Il n'a aucun autre objet.\r\n\r\n1. Objet\r\nUn réseau permet de : savoir si un confrère peut fournir un produit qui manque, sans connaître son stock ; orienter un patient vers une officine qui peut le servir ; demander ou rendre un dépannage urgent ; proposer des produits proches de la péremption, pour éviter leur destruction.\r\n\r\n2. Engagements de chaque membre\r\n1) Utiliser le réseau uniquement pour l'entraide décrite à l'article 1.\r\n2) Faire des recherches seulement pour un besoin réel : un patient à servir, une rupture, une urgence.\r\n3) Honorer ses engagements : un dépannage accepté est fourni, une offre réservée est remise ou annulée à temps.\r\n4) Répondre aux demandes de dépannage dans le délai affiché, ou les laisser expirer.\r\n5) Garder confidentiel ce qu'il apprend d'un confrère.\r\n6) Respecter la réglementation : délivrance, ordonnances, psychotropes, cession entre officines.\r\n\r\n3. Usages interdits\r\nProspection ou démarchage commercial auprès des membres, de leurs patients ou de leurs médecins ; comparaison des prix, étude de la concurrence, estimation du stock ou du chiffre d'un confrère ; recherches répétées pour deviner une quantité, ou sans besoin réel ; recherche, sollicitation ou détournement des patients ou des médecins d'un confrère ; revente, publication ou transmission à un tiers d'une information obtenue par le réseau ; toute utilisation contraire à la déontologie pharmaceutique.\r\n\r\n4. Ce que le logiciel partage, et ce qu'il ne partage jamais\r\nPartagé : « disponible oui/non » pour la quantité demandée, les offres et les demandes de dépannage, et les coordonnées de l'officine une fois l'échange accepté. Jamais partagé : la quantité en stock, les prix d'achat et les fournisseurs, les ventes et le chiffre d'affaires, les patients et les médecins. Chaque officine voit qui a consulté son stock, et quand.\r\n\r\n5. Contrôles automatiques\r\nLe logiciel limite les recherches et signale les comportements anormaux : limites dépassées plusieurs jours, essais de quantités successifs, dépannages ou offres non honorés. Ces signalements sont visibles des membres, sans aucun détail de stock.\r\n\r\n6. Entrée dans un réseau\r\nLa pharmacie signe d'abord cette charte et renseigne sa localisation (la wilaya au moins). Réseau par défaut : ouvert à tous, entrée immédiate après la signature. Réseau d'entraide : entrée seulement si tous les membres acceptent la demande (réseau public : demande depuis la liste ; réseau privé : code d'invitation donné par un membre).\r\n\r\n7. Manquements et sanctions\r\nL'entrée dans un réseau, même par défaut, reste au choix du pharmacien. Une plainte d'un membre est vérifiée par le logiciel dans les journaux du serveur central, qui la confirme ou l'infirme, faits à l'appui ; les plaintes répétées et infirmées valent un rappel à l'ordre à leur auteur. Jamais d'exclusion sans rappel à l'ordre préalable ; le rappel prévient que la récidive peut mener à l'exclusion et au signalement aux membres du réseau. Premier signalement : rappel à l'ordre. Deuxième signalement en 30 jours : recherches suspendues 7 jours dans ce réseau. Réseau par défaut, en cas de récidive : décision de l'éditeur (exclusion de ce réseau, motif notifié par le serveur central). Réseau d'entraide : vote d'expulsion (droit de réponse, 72 heures, vote secret, majorité des membres sans compter le membre visé) ; le membre exclu ne peut pas redemander à entrer avant 6 mois.\r\n\r\n8. Départ\r\nUn membre peut quitter un réseau à tout moment ; ses offres et demandes ouvertes sont alors retirées. Un réseau d'entraide de deux membres disparaît au départ de l'un d'eux.\r\n\r\n9. Signature et modifications\r\nLa charte est signée dans le logiciel, en cochant « J'ai lu la charte et je m'engage à la respecter ». La signature est enregistrée au serveur central avec la pharmacie, le titulaire signataire, la date et l'heure, et la version de la charte. Une nouvelle version est proposée à tous ; si elle ajoute une obligation, aucune nouvelle recherche ni adhésion tant qu'elle n'est pas signée ; si elle ne fait qu'en retirer, aucune nouvelle signature n'est exigée. Le texte signé reste consultable à tout moment.	2026-12-15 23:49:44.215014+01	t
+1	Charte d'entraide des réseaux d'officines — version 1\r\n\r\nElle vaut pour tous les réseaux : réseaux par défaut (national, région, wilaya, daïra, commune), ouverts à tous, et réseaux d'entraide nommés par leurs membres, publics ou privés.\r\n\r\nPréambule\r\nUn réseau réunit des pharmacies qui s'entraident. Son seul but est d'améliorer et de faciliter le service rendu, et d'aider les pharmaciens, les patients et les médecins. Il n'a aucun autre objet.\r\n\r\n1. Objet\r\nUn réseau permet de : savoir si un confrère peut fournir un produit qui manque, sans connaître son stock ; orienter un patient vers une officine qui peut le servir ; demander ou rendre un dépannage urgent ; proposer des produits proches de la péremption, pour éviter leur destruction.\r\n\r\n2. Engagements de chaque membre\r\n1) Utiliser le réseau uniquement pour l'entraide décrite à l'article 1.\r\n2) Faire des recherches seulement pour un besoin réel : un patient à servir, une rupture, une urgence.\r\n3) Honorer ses engagements : un dépannage accepté est fourni, une offre réservée est remise ou annulée à temps.\r\n4) Répondre aux demandes de dépannage dans le délai affiché, ou les laisser expirer.\r\n5) Garder confidentiel ce qu'il apprend d'un confrère.\r\n6) Respecter la réglementation : délivrance, ordonnances, psychotropes, cession entre officines.\r\n7) Respecter la réciprocité : celui qui consulte accepte d'être consultable.\r\n\r\n3. Usages interdits\r\nProspection ou démarchage commercial auprès des membres, de leurs patients ou de leurs médecins ; comparaison des prix, étude de la concurrence, estimation du stock ou du chiffre d'un confrère ; recherches répétées pour deviner une quantité, ou sans besoin réel ; recherche, sollicitation ou détournement des patients ou des médecins d'un confrère ; revente, publication ou transmission à un tiers d'une information obtenue par le réseau ; toute utilisation contraire à la déontologie pharmaceutique.\r\n\r\n4. Ce que le logiciel partage, et ce qu'il ne partage jamais\r\nPartagé : « disponible oui/non » pour la quantité demandée, les offres et les demandes de dépannage, et les coordonnées de l'officine une fois l'échange accepté. Jamais partagé : la quantité en stock, les prix d'achat et les fournisseurs, les ventes et le chiffre d'affaires, les patients et les médecins. Chaque officine voit qui a consulté son stock, et quand.\r\n\r\n5. Contrôles automatiques\r\nLe logiciel limite les recherches et signale les comportements anormaux : limites dépassées plusieurs jours, essais de quantités successifs, dépannages ou offres non honorés, consultation sans réciprocité. Ces signalements sont visibles des membres, sans aucun détail de stock.\r\n\r\n6. Entrée dans un réseau\r\nLa pharmacie signe d'abord cette charte et renseigne sa localisation (la wilaya au moins). Réseau par défaut : ouvert à tous, entrée immédiate après la signature. Réseau d'entraide : entrée seulement si tous les membres acceptent la demande (réseau public : demande depuis la liste ; réseau privé : code d'invitation donné par un membre).\r\n\r\n7. Manquements et sanctions\r\nL'entrée dans un réseau, même par défaut, reste au choix du pharmacien. Une plainte d'un membre est vérifiée par le logiciel dans les journaux du serveur central, qui la confirme ou l'infirme, faits à l'appui ; les plaintes répétées et infirmées valent un rappel à l'ordre à leur auteur. Jamais d'exclusion sans rappel à l'ordre préalable ; le rappel prévient que la récidive peut mener à l'exclusion et au signalement aux membres du réseau. Premier signalement : rappel à l'ordre. Deuxième signalement en 30 jours : recherches suspendues 7 jours dans ce réseau. Réseau par défaut, en cas de récidive : décision de l'éditeur (exclusion de ce réseau, motif notifié par le serveur central). Réseau d'entraide : vote d'expulsion (droit de réponse, 72 heures, vote secret, majorité des membres sans compter le membre visé) ; le membre exclu ne peut pas redemander à entrer avant 6 mois.\r\n\r\n8. Départ\r\nUn membre peut quitter un réseau à tout moment ; ses offres et demandes ouvertes sont alors retirées. Un réseau d'entraide de deux membres disparaît au départ de l'un d'eux.\r\n\r\n9. Signature et modifications\r\nLa charte est signée dans le logiciel, en cochant « J'ai lu la charte et je m'engage à la respecter ». La signature est enregistrée au serveur central avec la pharmacie, le titulaire signataire, la date et l'heure, et la version de la charte. Une nouvelle version est proposée à tous ; tant qu'elle n'est pas signée, aucune nouvelle recherche ni adhésion. Le texte signé reste consultable à tout moment.	2026-12-16 02:40:58.959532+01	f
+2	Charte d'entraide des réseaux d'officines — version 2\r\n\r\nElle vaut pour tous les réseaux : réseaux par défaut (national, région, wilaya, daïra, commune), ouverts à tous, et réseaux d'entraide nommés par leurs membres, publics ou privés.\r\n\r\nPréambule\r\nUn réseau réunit des pharmacies qui s'entraident. Son seul but est d'améliorer et de faciliter le service rendu, et d'aider les pharmaciens, les patients et les médecins. Il n'a aucun autre objet.\r\n\r\n1. Objet\r\nUn réseau permet de : savoir si un confrère peut fournir un produit qui manque, sans connaître son stock ; orienter un patient vers une officine qui peut le servir ; demander ou rendre un dépannage urgent ; proposer des produits proches de la péremption, pour éviter leur destruction.\r\n\r\n2. Engagements de chaque membre\r\n1) Utiliser le réseau uniquement pour l'entraide décrite à l'article 1.\r\n2) Faire des recherches seulement pour un besoin réel : un patient à servir, une rupture, une urgence.\r\n3) Honorer ses engagements : un dépannage accepté est fourni, une offre réservée est remise ou annulée à temps.\r\n4) Répondre aux demandes de dépannage dans le délai affiché, ou les laisser expirer.\r\n5) Garder confidentiel ce qu'il apprend d'un confrère.\r\n6) Respecter la réglementation : délivrance, ordonnances, psychotropes, cession entre officines.\r\n\r\n3. Usages interdits\r\nProspection ou démarchage commercial auprès des membres, de leurs patients ou de leurs médecins ; comparaison des prix, étude de la concurrence, estimation du stock ou du chiffre d'un confrère ; recherches répétées pour deviner une quantité, ou sans besoin réel ; recherche, sollicitation ou détournement des patients ou des médecins d'un confrère ; revente, publication ou transmission à un tiers d'une information obtenue par le réseau ; toute utilisation contraire à la déontologie pharmaceutique.\r\n\r\n4. Ce que le logiciel partage, et ce qu'il ne partage jamais\r\nPartagé : « disponible oui/non » pour la quantité demandée, les offres et les demandes de dépannage, et les coordonnées de l'officine une fois l'échange accepté. Jamais partagé : la quantité en stock, les prix d'achat et les fournisseurs, les ventes et le chiffre d'affaires, les patients et les médecins. Chaque officine voit qui a consulté son stock, et quand.\r\n\r\n5. Contrôles automatiques\r\nLe logiciel limite les recherches et signale les comportements anormaux : limites dépassées plusieurs jours, essais de quantités successifs, dépannages ou offres non honorés. Ces signalements sont visibles des membres, sans aucun détail de stock.\r\n\r\n6. Entrée dans un réseau\r\nLa pharmacie signe d'abord cette charte et renseigne sa localisation (la wilaya au moins). Réseau par défaut : ouvert à tous, entrée immédiate après la signature. Réseau d'entraide : entrée seulement si tous les membres acceptent la demande (réseau public : demande depuis la liste ; réseau privé : code d'invitation donné par un membre).\r\n\r\n7. Manquements et sanctions\r\nL'entrée dans un réseau, même par défaut, reste au choix du pharmacien. Une plainte d'un membre est vérifiée par le logiciel dans les journaux du serveur central, qui la confirme ou l'infirme, faits à l'appui ; les plaintes répétées et infirmées valent un rappel à l'ordre à leur auteur. Jamais d'exclusion sans rappel à l'ordre préalable ; le rappel prévient que la récidive peut mener à l'exclusion et au signalement aux membres du réseau. Premier signalement : rappel à l'ordre. Deuxième signalement en 30 jours : recherches suspendues 7 jours dans ce réseau. Réseau par défaut, en cas de récidive : décision de l'éditeur (exclusion de ce réseau, motif notifié par le serveur central). Réseau d'entraide : vote d'expulsion (droit de réponse, 72 heures, vote secret, majorité des membres sans compter le membre visé) ; le membre exclu ne peut pas redemander à entrer avant 6 mois.\r\n\r\n8. Départ\r\nUn membre peut quitter un réseau à tout moment ; ses offres et demandes ouvertes sont alors retirées. Un réseau d'entraide de deux membres disparaît au départ de l'un d'eux.\r\n\r\n9. Signature et modifications\r\nLa charte est signée dans le logiciel, en cochant « J'ai lu la charte et je m'engage à la respecter ». La signature est enregistrée au serveur central avec la pharmacie, le titulaire signataire, la date et l'heure, et la version de la charte. Une nouvelle version est proposée à tous ; si elle ajoute une obligation, aucune nouvelle recherche ni adhésion tant qu'elle n'est pas signée ; si elle ne fait qu'en retirer, aucune nouvelle signature n'est exigée. Le texte signé reste consultable à tout moment.	2026-12-16 02:41:09.274023+01	t
 \.
 
 
@@ -37651,7 +37718,7 @@ COPY public.reseau_charte_lecture (officine_id, version, compte_id, partie, affi
 --
 
 COPY public.reseau_charte_reglage (id, lecture_minimale_secondes, exige_depuis, relecture_anterieures, lecture_partie_secondes) FROM stdin;
-t	120	2026-12-15 23:49:37.407208+01	f	15
+t	120	2026-12-16 02:41:02.55779+01	f	15
 \.
 
 
@@ -37902,7 +37969,7 @@ COPY public.reseau_recherche_jour (officine_cherche, jour, recherches, recherche
 --
 
 COPY public.reseau_rs4_reglage (id, active, limite_jour, limite_minute, essais_quantites, plafond_defaut, resultats_max, modifie_le, modifie_par) FROM stdin;
-1	f	50	10	3	5	20	2026-12-15 23:49:38.966448+01	\N
+1	f	50	10	3	5	20	2026-12-16 02:41:04.135028+01	\N
 \.
 
 
@@ -38120,7 +38187,7 @@ COPY public.vitrine_alerte (id, publication_active, pouls_le, alerte_depuis, cou
 --
 
 COPY public.vitrine_charte (version, texte_fr, texte_ar, texte_en, empreinte_fr, empreinte_ar, empreinte_en, ajoute_obligation, publiee_le, publiee_par) FROM stdin;
-1	Charte de publication de Tracodex Qarib (version 1, texte provisoire à relire par le juriste avant toute ouverture au public).\n\n1. Objet. Tracodex Qarib montre au public le nom, l'adresse, les numéros de téléphone, les horaires et l'état (ouverte, fermée, de garde) des officines qui l'ont accepté. Rien d'autre n'est publié : aucune donnée de patient, de stock, de prix ni de comptabilité.\n\n2. Accord. Seul le pharmacien titulaire donne l'accord, après avoir lu cette charte en entier. L'accord est daté et conservé avec la version lue.\n\n3. Exactitude. L'officine s'engage à publier des informations exactes et à les tenir à jour : horaires, fermetures exceptionnelles, téléphones.\n\n4. Retrait. L'officine peut retirer son accord à tout moment depuis son logiciel ; elle disparaît de Tracodex Qarib en quelques minutes.\n\n5. Données publiques. Les informations publiées sont visibles de tous et peuvent être recopiées par des tiers que l'éditeur ne contrôle pas.\n\n6. Aucune publicité. Tracodex Qarib ne contient aucune publicité et ne classe pas les officines contre rémunération.\n\n7. Gardes. Les pharmacies de garde figurent dans les gardes avec leur nom, leur adresse, leur téléphone et leurs horaires de garde, même sans accord de publication.\n\n8. Retrait par l'éditeur. L'éditeur peut retirer une officine dont les informations sont fausses ou abusives, et masque une officine qui n'a plus de contact avec le serveur depuis plusieurs jours (15 jours par défaut).	ميثاق النشر في «تراكودكس قريب» (الإصدار 1، نص مؤقت يراجعه المستشار القانوني قبل أي فتح للجمهور).\n\n1. الغرض. يعرض «تراكودكس قريب» للجمهور اسم الصيدلية وعنوانها وأرقام هاتفها ومواقيت عملها وحالتها (مفتوحة، مغلقة، مناوبة) متى وافقت على ذلك. لا يُنشر أي شيء آخر: لا معطيات المرضى ولا المخزون ولا الأسعار ولا المحاسبة.\n\n2. الموافقة. لا يعطي الموافقة إلا الصيدلي المالك بعد قراءة هذا الميثاق كاملاً. تُسجَّل الموافقة بتاريخها ومعها الإصدار الذي قُرئ.\n\n3. الدقة. تلتزم الصيدلية بنشر معلومات صحيحة وتحديثها: مواقيت العمل وحالات الغلق الاستثنائي وأرقام الهاتف.\n\n4. السحب. يمكن للصيدلية سحب موافقتها في أي وقت من برنامجها، وتختفي من «تراكودكس قريب» في دقائق.\n\n5. معطيات عمومية. المعلومات المنشورة مرئية للجميع ويمكن لأطراف لا يتحكم فيها الناشر نسخها.\n\n6. لا إشهار. لا يتضمن «تراكودكس قريب» أي إشهار ولا يرتّب الصيدليات مقابل مال.\n\n7. المناوبات. تظهر الصيدليات المناوبة في قائمة المناوبات باسمها وعنوانها وهاتفها ومواقيت مناوبتها، حتى دون موافقة على النشر.\n\n8. السحب من الناشر. يمكن للناشر سحب صيدلية تكون معلوماتها خاطئة أو مسيئة، ويُخفي الصيدلية التي انقطع اتصالها بالخادم منذ عدة أيام (15 يوماً افتراضياً).	Tracodex Qarib publication charter (version 1, provisional text to be reviewed by the legal adviser before any opening to the public).\n\n1. Purpose. Tracodex Qarib shows the public the name, address, phone numbers, opening hours and status (open, closed, on duty) of the pharmacies that have agreed to it. Nothing else is published: no patient data, no stock, no prices, no accounting.\n\n2. Agreement. Only the owner pharmacist gives the agreement, after reading this charter in full. The agreement is dated and kept together with the version that was read.\n\n3. Accuracy. The pharmacy undertakes to publish accurate information and to keep it up to date: opening hours, exceptional closures, phone numbers.\n\n4. Withdrawal. The pharmacy may withdraw its agreement at any time from its software; it disappears from Tracodex Qarib within minutes.\n\n5. Public data. Published information is visible to everyone and may be copied by third parties that the publisher does not control.\n\n6. No advertising. Tracodex Qarib contains no advertising and does not rank pharmacies for payment.\n\n7. Duty pharmacies. Pharmacies on duty appear in the duty list with their name, address, phone number and duty hours, even without a publication agreement.\n\n8. Withdrawal by the publisher. The publisher may remove a pharmacy whose information is false or abusive, and hides a pharmacy that has had no contact with the server for several days (15 days by default).	458358c2efce7c034a7915ca3cfc2850af2dc9fcaa2a68ecfa6e6ff21e8cadad	e319a5dc068fc44c254af8bd8240f4eadbe0ed3a4d79f2b50287fc228e252ece	6a1e1dc3d8257f5fd3bb910b9feb81cdfe7fb8874d7f32187998775d47dcc721	f	2026-12-15 23:49:44.783646+01	\N
+1	Charte de publication de Tracodex Qarib (version 1, texte provisoire à relire par le juriste avant toute ouverture au public).\n\n1. Objet. Tracodex Qarib montre au public le nom, l'adresse, les numéros de téléphone, les horaires et l'état (ouverte, fermée, de garde) des officines qui l'ont accepté. Rien d'autre n'est publié : aucune donnée de patient, de stock, de prix ni de comptabilité.\n\n2. Accord. Seul le pharmacien titulaire donne l'accord, après avoir lu cette charte en entier. L'accord est daté et conservé avec la version lue.\n\n3. Exactitude. L'officine s'engage à publier des informations exactes et à les tenir à jour : horaires, fermetures exceptionnelles, téléphones.\n\n4. Retrait. L'officine peut retirer son accord à tout moment depuis son logiciel ; elle disparaît de Tracodex Qarib en quelques minutes.\n\n5. Données publiques. Les informations publiées sont visibles de tous et peuvent être recopiées par des tiers que l'éditeur ne contrôle pas.\n\n6. Aucune publicité. Tracodex Qarib ne contient aucune publicité et ne classe pas les officines contre rémunération.\n\n7. Gardes. Les pharmacies de garde figurent dans les gardes avec leur nom, leur adresse, leur téléphone et leurs horaires de garde, même sans accord de publication.\n\n8. Retrait par l'éditeur. L'éditeur peut retirer une officine dont les informations sont fausses ou abusives, et masque une officine qui n'a plus de contact avec le serveur depuis plusieurs jours (15 jours par défaut).	ميثاق النشر في «تراكودكس قريب» (الإصدار 1، نص مؤقت يراجعه المستشار القانوني قبل أي فتح للجمهور).\n\n1. الغرض. يعرض «تراكودكس قريب» للجمهور اسم الصيدلية وعنوانها وأرقام هاتفها ومواقيت عملها وحالتها (مفتوحة، مغلقة، مناوبة) متى وافقت على ذلك. لا يُنشر أي شيء آخر: لا معطيات المرضى ولا المخزون ولا الأسعار ولا المحاسبة.\n\n2. الموافقة. لا يعطي الموافقة إلا الصيدلي المالك بعد قراءة هذا الميثاق كاملاً. تُسجَّل الموافقة بتاريخها ومعها الإصدار الذي قُرئ.\n\n3. الدقة. تلتزم الصيدلية بنشر معلومات صحيحة وتحديثها: مواقيت العمل وحالات الغلق الاستثنائي وأرقام الهاتف.\n\n4. السحب. يمكن للصيدلية سحب موافقتها في أي وقت من برنامجها، وتختفي من «تراكودكس قريب» في دقائق.\n\n5. معطيات عمومية. المعلومات المنشورة مرئية للجميع ويمكن لأطراف لا يتحكم فيها الناشر نسخها.\n\n6. لا إشهار. لا يتضمن «تراكودكس قريب» أي إشهار ولا يرتّب الصيدليات مقابل مال.\n\n7. المناوبات. تظهر الصيدليات المناوبة في قائمة المناوبات باسمها وعنوانها وهاتفها ومواقيت مناوبتها، حتى دون موافقة على النشر.\n\n8. السحب من الناشر. يمكن للناشر سحب صيدلية تكون معلوماتها خاطئة أو مسيئة، ويُخفي الصيدلية التي انقطع اتصالها بالخادم منذ عدة أيام (15 يوماً افتراضياً).	Tracodex Qarib publication charter (version 1, provisional text to be reviewed by the legal adviser before any opening to the public).\n\n1. Purpose. Tracodex Qarib shows the public the name, address, phone numbers, opening hours and status (open, closed, on duty) of the pharmacies that have agreed to it. Nothing else is published: no patient data, no stock, no prices, no accounting.\n\n2. Agreement. Only the owner pharmacist gives the agreement, after reading this charter in full. The agreement is dated and kept together with the version that was read.\n\n3. Accuracy. The pharmacy undertakes to publish accurate information and to keep it up to date: opening hours, exceptional closures, phone numbers.\n\n4. Withdrawal. The pharmacy may withdraw its agreement at any time from its software; it disappears from Tracodex Qarib within minutes.\n\n5. Public data. Published information is visible to everyone and may be copied by third parties that the publisher does not control.\n\n6. No advertising. Tracodex Qarib contains no advertising and does not rank pharmacies for payment.\n\n7. Duty pharmacies. Pharmacies on duty appear in the duty list with their name, address, phone number and duty hours, even without a publication agreement.\n\n8. Withdrawal by the publisher. The publisher may remove a pharmacy whose information is false or abusive, and hides a pharmacy that has had no contact with the server for several days (15 days by default).	458358c2efce7c034a7915ca3cfc2850af2dc9fcaa2a68ecfa6e6ff21e8cadad	e319a5dc068fc44c254af8bd8240f4eadbe0ed3a4d79f2b50287fc228e252ece	6a1e1dc3d8257f5fd3bb910b9feb81cdfe7fb8874d7f32187998775d47dcc721	f	2026-12-16 02:41:09.869755+01	\N
 \.
 
 
@@ -38137,7 +38204,7 @@ COPY public.vitrine_cle_publique (cle_id, alg, cle_publique, role, ajoutee_le, r
 --
 
 COPY public.vitrine_diffusion (id, adresse_officielle, qr_ticket, texte_fr, texte_ar, modifie_le, modifie_par) FROM stdin;
-1	\N	f	Pharmacies ouvertes et de garde près de chez vous	الصيدليات المفتوحة والمناوبة بالقرب منك	2026-12-15 23:49:46.067293+01	\N
+1	\N	f	Pharmacies ouvertes et de garde près de chez vous	الصيدليات المفتوحة والمناوبة بالقرب منك	2026-12-16 02:41:11.187647+01	\N
 \.
 
 
@@ -38194,7 +38261,7 @@ COPY public.vitrine_jour_ferie (jour, libelle_fr, libelle_ar, libelle_en, ajoute
 --
 
 COPY public.vitrine_mentions (id, ed_raison_sociale, ed_forme_juridique, ed_adresse, ed_rc, ed_nif, ed_directeur, ed_telephone, ed_courriel, heb_nom, heb_adresse, heb_telephone, droits_adresse, droits_courriel, journal_proxy_jours, modifie_le, modifie_par) FROM stdin;
-1	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	2026-12-15 23:49:46.356088+01	\N
+1	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	2026-12-16 02:41:11.491463+01	\N
 \.
 
 
@@ -38211,7 +38278,7 @@ COPY public.vitrine_publication (officine_id, id, sync_epoque, sync_numero, sync
 --
 
 COPY public.vitrine_reglage (id, active, conditions_levees, active_le, active_par, charte_version_exigee, gardes_validite_heures, officine_silence_jours, modifie_le, modifie_par) FROM stdin;
-1	f	f	\N	\N	1	6	15	2026-12-15 23:49:44.792838+01	\N
+1	f	f	\N	\N	1	6	15	2026-12-16 02:41:09.880938+01	\N
 \.
 
 
@@ -38759,6 +38826,22 @@ ALTER TABLE ONLY public.certificat
 
 ALTER TABLE ONLY public.chargement
     ADD CONSTRAINT chargement_pkey PRIMARY KEY (officine_id, numero);
+
+
+--
+-- Name: cheque_impaye cheque_impaye_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cheque_impaye
+    ADD CONSTRAINT cheque_impaye_pkey PRIMARY KEY (officine_id, id);
+
+
+--
+-- Name: cheque_impaye_vente cheque_impaye_vente_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cheque_impaye_vente
+    ADD CONSTRAINT cheque_impaye_vente_pkey PRIMARY KEY (officine_id, id);
 
 
 --
@@ -41243,6 +41326,20 @@ CREATE INDEX ix_abs_campagne_inventaire_ligne_ac3b7a71 ON public.campagne_invent
 --
 
 CREATE INDEX ix_abs_catalogue_grossiste_ce471894 ON public.catalogue_grossiste USING btree (officine_id, sync_absente_le) WHERE (sync_absente_le IS NOT NULL);
+
+
+--
+-- Name: ix_abs_cheque_impaye_55a99da7; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_abs_cheque_impaye_55a99da7 ON public.cheque_impaye USING btree (officine_id, sync_absente_le) WHERE (sync_absente_le IS NOT NULL);
+
+
+--
+-- Name: ix_abs_cheque_impaye_vente_c35fdc9d; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_abs_cheque_impaye_vente_c35fdc9d ON public.cheque_impaye_vente USING btree (officine_id, sync_absente_le) WHERE (sync_absente_le IS NOT NULL);
 
 
 --
@@ -47149,6 +47246,18 @@ ALTER TABLE public.catalogue_grossiste ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.chargement ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: cheque_impaye; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.cheque_impaye ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: cheque_impaye_vente; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.cheque_impaye_vente ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: chifa_code_produit; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -47255,6 +47364,20 @@ CREATE POLICY cloisonnement ON public.catalogue_grossiste USING ((officine_id = 
 --
 
 CREATE POLICY cloisonnement ON public.chargement USING ((officine_id = public.cloud_officine_courante())) WITH CHECK ((officine_id = public.cloud_officine_courante()));
+
+
+--
+-- Name: cheque_impaye cloisonnement; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY cloisonnement ON public.cheque_impaye USING ((officine_id = public.cloud_officine_courante())) WITH CHECK ((officine_id = public.cloud_officine_courante()));
+
+
+--
+-- Name: cheque_impaye_vente cloisonnement; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY cloisonnement ON public.cheque_impaye_vente USING ((officine_id = public.cloud_officine_courante())) WITH CHECK ((officine_id = public.cloud_officine_courante()));
 
 
 --
@@ -55722,6 +55845,20 @@ GRANT SELECT(octets_recus) ON TABLE public.chargement TO pharma_cloud_etat;
 --
 
 GRANT SELECT(lignes_remplacees) ON TABLE public.chargement TO pharma_cloud_etat;
+
+
+--
+-- Name: TABLE cheque_impaye; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.cheque_impaye TO pharma_cloud_api;
+
+
+--
+-- Name: TABLE cheque_impaye_vente; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.cheque_impaye_vente TO pharma_cloud_api;
 
 
 --

@@ -72,6 +72,21 @@ internal static class TresorerieEndpoints
         t.MapPost("/cheques-a-remettre/selection", async (SelectionChequesRequete r, ConsulterTresorerie c, ClaimsPrincipal user, CancellationToken ct) =>
             Results.Ok((await c.SelectionChequesAsync(r.Paiements, user.UtilisateurId(), ct)).Select(x => new ChequeChoisiDto(x.PaiementId, x.Montant)).ToList()));
 
+        // Script 258 : chèques remis en banque, déclaration d'un impayé (droit tresorerie.gerer, contrôlé par le cas d'usage)
+        t.MapGet("/cheques-remis", async (string? q, int? page, int? taille, Pharma.Application.Tresorerie.ChequesImpayes c, ClaimsPrincipal user,
+                CancellationToken ct) =>
+            {
+                var p = (await c.ListerAsync(q, DemandePage.Lire(page, taille), user.UtilisateurId(), ct)).Vers(x => new ChequeRemisDto(x.PaiementId, x.Recu,
+                    x.Montant, x.Numero, x.Banque, x.DateCheque, x.Tireur, x.PatientId, x.Patient, x.Origine, x.DateRemise, x.Compte, x.DateRejet, x.VenteAnnulee));
+                return Results.Ok(new PageDto<ChequeRemisDto>(p.Lignes, p.Total, p.Numero, p.Taille));
+            });
+        t.MapPost("/cheques-remis/{paiementId:long}/impaye", async (long paiementId, ChequeImpayeRequete r, Pharma.Application.Tresorerie.ChequesImpayes c,
+                ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var e = await c.DeclarerAsync(paiementId, r.DateRejet, r.Frais, r.Motif, user.UtilisateurId(), ct);
+                return Results.Ok(new ChequeImpayeDto(e.Id, e.Patient, e.ImpayesDuPatient));
+            });
+
         t.MapPost("/remises-cheques", async (RemiseChequesRequete r, RemettreCheques s, ClaimsPrincipal user, CancellationToken ct) =>
             Results.Ok(new IdentifiantDto(await s.ExecuterAsync(r.CompteId, r.Date, r.Reference, r.Paiements, user.UtilisateurId(), ct))));
 

@@ -45,8 +45,12 @@ public sealed class AnnulationsVenteSql(NpgsqlDataSource db) : IAnnulationsVente
                -- retenue par des retours (script 159)
                CASE WHEN g.sort = 'avoir_patient' THEN {AvoirRetenu} ELSE rr.rendu END,
                -- Vente non annulable (instance reprise, reste d'ordonnance), raison affichée au poste (lot 3b)
-               {MarqueNonAnnulable}
+               {MarqueNonAnnulable},
+               -- Script 259 : somme remise en espèces et part payée en espèces (rendu = différence)
+               pe.montant_recu, pe.montant
         FROM vente v
+        LEFT JOIN LATERAL (SELECT p.montant_recu, p.montant FROM paiement p
+                           WHERE p.vente_id = v.id AND p.mode = 'especes' AND p.montant_recu IS NOT NULL ORDER BY p.id LIMIT 1) pe ON true
         JOIN utilisateur u ON u.id = v.utilisateur_id
         LEFT JOIN patient pa ON pa.id = v.patient_id
         LEFT JOIN session_caisse s ON s.id = v.session_caisse_id
@@ -230,7 +234,8 @@ public sealed class AnnulationsVenteSql(NpgsqlDataSource db) : IAnnulationsVente
                     r.GetDecimal(12), r.GetDecimal(13), r.IsDBNull(14) ? null : r.GetString(14), r.GetInt64(15), r.IsDBNull(16) ? null : r.GetInt64(16), r.GetDecimal(17),
                     RemiseVente.Complement(r.IsDBNull(18) ? null : r.GetString(18), r.IsDBNull(19) ? null : r.GetString(19)),
                     r.IsDBNull(20) ? null : new RegularisationVente(r.GetInt64(20), r.GetString(21), r.GetDecimal(22), r.GetDecimal(23), r.GetDecimal(27)), r.GetDecimal(24), r.GetDecimal(25),
-                    r.GetBoolean(26), r.IsDBNull(28) ? null : r.GetString(28))));
+                    r.GetBoolean(26), r.IsDBNull(28) ? null : r.GetString(28),
+                    r.IsDBNull(29) ? null : r.GetDecimal(29), r.IsDBNull(30) ? null : r.GetDecimal(30))));
         if (ventes.Count == 0) return [];
 
         var lignes = new Dictionary<long, List<LigneVenteAnnulable>>();

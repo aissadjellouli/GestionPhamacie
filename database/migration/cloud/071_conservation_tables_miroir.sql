@@ -265,6 +265,13 @@ CREATE TRIGGER trg_cloud_miroir_ancre_non_vidable BEFORE TRUNCATE ON cloud_miroi
 
 -- ---- 5. Soldes calculés au central (mêmes règles que les vues de l'officine, sur les lignes présentes) ----
 -- Crédit accordé d'une vente (v_credit_accorde de l'officine) ; 0 si aucun
+-- Garde de rejeu (2026-12-16) : définition remplacée par le script 142 (chèque impayé rattaché à la vente) ; rejouer ce script après 142
+-- ne la ramène pas en arrière (marqueur : corps de la fonction qui lit cheque_impaye_vente).
+DO $rejeu142$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc WHERE oid = to_regprocedure('public.cloud_miroir_credit_accorde(uuid,bigint)') AND prosrc LIKE '%cheque_impaye_vente%') THEN
+        RAISE NOTICE 'cloud_miroir_credit_accorde : définition plus récente (script 142) gardée';
+    ELSE
+        EXECUTE $def142$
 CREATE OR REPLACE FUNCTION cloud_miroir_credit_accorde(p_off uuid, p_vente bigint) RETURNS numeric
 LANGUAGE sql STABLE AS $$
     WITH v AS (SELECT x.statut, x.patient_id FROM vente x WHERE x.officine_id = p_off AND x.id = p_vente),
@@ -284,7 +291,10 @@ LANGUAGE sql STABLE AS $$
         WHEN v.statut = 'annulee' THEN (SELECT retenue FROM r)
         ELSE 0 END, 0), 0)
     FROM v, m
-$$;
+$$
+$def142$;
+    END IF;
+END $rejeu142$;
 
 -- Instant où une facture client est réglée (reste à 0, calcul de v_facture_client) ; NULL si elle ne l'est pas ou est absente.
 -- La part réglée à crédit d'une vente n'est comptée que si son crédit est purgé (soldé avant la limite) : sinon la facture reste due.

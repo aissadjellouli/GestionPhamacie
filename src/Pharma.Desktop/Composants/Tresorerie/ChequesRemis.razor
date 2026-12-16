@@ -1,0 +1,109 @@
+﻿@inject ApiClient Api
+@inject HistoriqueNavigation Historique
+
+@* Trésorerie › Chèques remis (script 258) : chèques clients déposés en banque ; « Déclarer impayé » sur un chèque revenu de la
+   banque : le montant redevient une dette du patient (rattachée à la vente payée) et sort du compte de la remise, frais compris. *@
+<section class="panneau" aria-labelledby="t-cheques-remis">
+    <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap">
+        <h2 id="t-cheques-remis">Chèques remis en banque</h2>
+        <input type="search" placeholder="N°, tireur, banque, patient, ticket" aria-label="Rechercher un chèque remis" maxlength="100"
+               @bind="recherche" @bind:event="oninput" @onkeydown="ToucheRechercheAsync" style="max-width: 320px" />
+    </div>
+    @if (erreur is not null) { <div class="erreur" role="alert" style="margin: 0">@erreur</div> }
+    else if (message is not null) { <div class="succes" role="status" style="margin: 0">@message</div> }
+    @if (cheques is null) { <p class="detail">Chargement…</p> }
+    else if (cheques.Count == 0) { <p class="vide">Aucun chèque remis en banque.</p> }
+    else
+    {
+        <div class="tableau-defilant">
+            <table class="tableau">
+                <thead><tr><th>Remis le</th><th>Banque de dépôt</th><th>N°</th><th>Banque</th><th>Tireur</th><th>Patient</th><th>Origine</th><th class="num">Montant</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var c in cheques)
+                    {
+                        <tr>
+                            <td>@c.DateRemise.ToString("dd/MM/yyyy")</td>
+                            <td>@c.Compte</td>
+                            <td>@(c.Numero ?? "—")</td>
+                            <td>@(c.Banque ?? "—")</td>
+                            <td>@(c.Tireur ?? "—")</td>
+                            <td>@(c.Patient ?? "—")</td>
+                            <td>@c.Origine</td>
+                            <td class="num">@Libelles.Dinars(c.Montant, 2)</td>
+                            <td>
+                                @if (c.DateRejet is { } rejet) { <span class="pastille urgent">Impayé le @rejet.ToString("dd/MM/yyyy")</span> }
+                                else if (c.PatientId is not null && !c.VenteAnnulee)
+                                {
+                                    <button type="button" class="lien-bouton" disabled="@enCours" @onclick="() => Ouvrir(c)">Déclarer impayé</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <Pagination Total="total" Numero="page" Taille="taille" Libelle="Pages des chèques remis" OnChange="p => ChargerAsync(p.Numero, p.Taille)" />
+    }
+    @if (choisi is { } ch)
+    {
+        <div class="cadre" role="dialog" aria-label="Déclarer le chèque impayé" style="margin-top: 8px">
+            <p style="margin: 0 0 6px"><strong>Chèque n° @ch.Numero</strong> de @ch.Tireur, @Libelles.Dinars(ch.Montant, 2), remis le @ch.DateRemise.ToString("dd/MM/yyyy").
+                Le montant redevient une dette de @ch.Patient.</p>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end">
+                <label class="champ" data-champ="date_rejet">Date du rejet <input type="date" @bind="dateRejet" /></label>
+                <label class="champ" data-champ="frais">Frais bancaires (DA) <input type="number" min="0" step="0.01" @bind="frais" /></label>
+                <label class="champ" data-champ="motif" style="flex: 1 1 260px">Motif du rejet <input maxlength="300" @bind="motif" @bind:event="oninput" placeholder="Ex. : sans provision" /></label>
+                <button type="button" class="btn" disabled="@(enCours || string.IsNullOrWhiteSpace(motif))" @onclick="DeclarerAsync">Déclarer impayé</button>
+                <button type="button" class="btn secondaire" disabled="@enCours" @onclick="() => choisi = null">Annuler</button>
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    private List<ChequeRemisDto>? cheques;
+    private int total, page = 1, taille = 50;
+    private string? recherche, erreur, message, motif;
+    private bool enCours;
+    private ChequeRemisDto? choisi;
+    private DateOnly? dateRejet = DateOnly.FromDateTime(DateTime.Today);
+    private decimal frais;
+
+    protected override Task OnInitializedAsync()
+    {
+        // « ← Retour » : recherche et page retrouvées
+        Historique.Suivre("cheques-remis", e => { e.Mettre("q", recherche); e.Mettre("page", page); e.Mettre("taille", taille); });
+        var r = Historique.Restaurer("cheques-remis");
+        if (r is not null) (recherche, page, taille) = (r.Texte("q"), r.Entier("page") ?? 1, r.Entier("taille") ?? taille);
+        return ChargerAsync(page < 1 ? 1 : page, taille);
+    }
+
+    private async Task ChargerAsync(int numero, int t)
+    {
+        var (r, e) = await Api.ChequesRemisAsync(string.IsNullOrWhiteSpace(recherche) ? null : recherche.Trim(), numero, t);
+        if (e is not null) { erreur = e; return; }
+        (cheques, total, page, taille) = (r!.Lignes.ToList(), r.Total, r.Numero, r.Taille);
+    }
+
+    private async Task ToucheRechercheAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await ChargerAsync(1, taille);
+    }
+
+    private void Ouvrir(ChequeRemisDto c) =>
+        (choisi, dateRejet, frais, motif, erreur, message) = (c, DateOnly.FromDateTime(DateTime.Today), 0, null, null, null);
+
+    private async Task DeclarerAsync()
+    {
+        if (choisi is not { } c || enCours) return;
+        if (dateRejet is not { } d) { erreur = Api.SignalerChamp("date_rejet", "Saisissez la date du rejet."); return; }
+        enCours = true;
+        var (r, e) = await Api.DeclarerChequeImpayeAsync(c.PaiementId, new ChequeImpayeRequete(d, frais, motif?.Trim()));
+        enCours = false;
+        if (e is not null) { erreur = e; return; }
+        message = $"Chèque n° {c.Numero} déclaré impayé : {Libelles.Dinars(c.Montant, 2)} redevenus dette de {r!.Patient}"
+            + (r.ImpayesDuPatient >= 2 ? $" ({r.ImpayesDuPatient} chèques impayés pour ce patient : le titulaire est prévenu)." : ".");
+        choisi = null;
+        await ChargerAsync(page, taille);
+    }
+}
