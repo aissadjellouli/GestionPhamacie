@@ -170,6 +170,7 @@ public static class DependencyInjection
         // Lot B Chifa (script 206) : factures signées lues dans une copie de STOCK.mdb ; contrôle de notre vente avant signature
         services.AddScoped<Application.Chifa.IFacturesChifaOfficine, Chifa.FacturesChifaOfficineSql>();
         services.AddScoped<Application.Chifa.IProduitsControleChifa, Chifa.ProduitsControleChifaSql>();
+        services.AddScoped<Application.Chifa.ITraitementsChifa, Chifa.TraitementsChifaSql>();
         // Démonstration : aucune copie lue (lecture coupée, comme la reprise ODBC)
         services.AddSingleton<Application.Chifa.ILecteurCopieStockChifa>(sp => new Chifa.LecteurCopieStockChifa(
             options.ModeDemo ? null : options.CopieStockChifa, sp.GetRequiredService<ILogger<Chifa.LecteurCopieStockChifa>>()));

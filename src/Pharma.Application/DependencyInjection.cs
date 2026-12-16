@@ -57,6 +57,7 @@ public static class DependencyInjection
         services.AddScoped<Chifa.FacturesChifaOfficineService>();
         services.AddScoped<Chifa.ControlerVenteChifa>();
         services.AddScoped<Chifa.ListerChifaVente>();
+        services.AddScoped<Chifa.ReglerTraitementsChifa>();
         services.AddScoped<GarderPatientVoletChifa>();
         services.AddScoped<AssocierCodeChifa>();
         services.AddScoped<CreerPatientVoletChifa>();

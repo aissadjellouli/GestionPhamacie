@@ -1746,7 +1746,7 @@
                                 aria-haspopup="dialog" title="Liste à saisir dans CHIFA-Officine : code CNAS, nom CNAS, quantité, durée"
                                 @onclick="OuvrirListeChifaAsync">
                             <span class="detail">Liste CHIFA</span>
-                            <span class="controle-chifa-nombre">@listeChifa!.Count produit@(listeChifa.Count > 1 ? "s" : "")</span>
+                            <span class="controle-chifa-nombre">@listeChifa!.Count produit@(listeChifa.Count > 1 ? "s" : "")@(TraitementsACompleter > 0 ? $" · {TraitementsACompleter} à compléter" : "")</span>
                         </button>
                     }
                     @if (tiersPayant)
@@ -2105,14 +2105,15 @@
     <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-liste-chifa" @onkeydown="ToucheListeChifa">
         <section class="panneau" tabindex="-1" @ref="fenetreListeChifa" style="width: min(900px, 96vw); max-height: 92vh; display: flex; flex-direction: column; gap: 10px">
             <h2 id="t-liste-chifa" style="margin: 0">Liste CHIFA de la vente</h2>
-            <p class="detail" style="margin: 0">À saisir dans CHIFA-Officine, dans cet ordre : code CNAS, nom CNAS, quantité, durée. Les prestations et les produits non remboursables n’en font pas partie.</p>
+            <p class="detail" style="margin: 0">À saisir dans CHIFA-Officine, dans cet ordre : code CNAS, nom CNAS, quantité, durée, posologie. Les prestations et les produits non remboursables n’en font pas partie.
+                Changez la durée ou la posologie si l’ordonnance dit autre chose que le réglage : rien n’est bloquant, le pharmacien décide.</p>
             @if (listeChifa!.Any(l => l.CodeCnas is null))
             {
                 <div class="erreur" role="alert" data-champ="liste_chifa_sans_code">Produit sans code CNAS : associez-le avant de saisir la facture dans CHIFA-Officine.</div>
             }
             <div class="cadre-defilant" style="flex: 1 1 auto; min-height: 120px; overflow: auto">
                 <table class="tableau" style="min-width: 640px">
-                    <thead><tr><th scope="col">Code CNAS</th><th scope="col">Nom CNAS</th><th scope="col" class="nombre">Quantité</th><th scope="col" class="nombre">Durée</th></tr></thead>
+                    <thead><tr><th scope="col">Code CNAS</th><th scope="col">Nom CNAS</th><th scope="col" class="nombre">Quantité</th><th scope="col">Durée</th><th scope="col">Posologie</th></tr></thead>
                     <tbody>
                         @foreach (var l in listeChifa!)
                         {
@@ -2128,13 +2129,65 @@
                                     <td>@l.Produit</td>
                                 }
                                 <td class="nombre">@l.Quantite</td>
-                                <td class="nombre">@(l.DureeJours is { } dj ? $"{dj} j" : "—")</td>
+                                @* Lot 2 du connecteur Chifa (script 261) : durée proposée par le réglage, changée en un clic ; psychotrope : durée de l'ordonnance *@
+                                <td data-champ="duree_chifa">
+                                    @if (l.SourceDuree == ChoixTraitementChifa.SourceOrdonnance)
+                                    {
+                                        <span>@l.DureeJours j</span> <span class="detail">(ordonnance)</span>
+                                    }
+                                    else
+                                    {
+                                        <div style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center">
+                                            @foreach (var duree in ChoixTraitementChifa.DureesProposees)
+                                            {
+                                                var produitDuree = l.ProduitId;
+                                                <button type="button" class="btn @(l.DureeJours == duree ? "btn-primaire" : "btn-secondaire")" aria-pressed="@(l.DureeJours == duree)"
+                                                        @onclick="() => ChoisirDureeAsync(produitDuree, duree)">@duree j</button>
+                                            }
+                                            <input type="text" inputmode="numeric" style="width: 4.5em" aria-label="@($"Autre durée (jours) pour {l.Produit}")" placeholder="autre"
+                                                   value="@(l.DureeJours is { } dj && !ChoixTraitementChifa.DureesProposees.Contains(dj) ? dj.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")"
+                                                   @onchange="e => AutreDureeAsync(l.ProduitId, e.Value)" />
+                                        </div>
+                                        <span class="detail">@(l.DureeJours is null ? "durée à choisir" : ChoixTraitementChifa.LibelleSource(l.SourceDuree))</span>
+                                    }
+                                </td>
+                                <td data-champ="posologie_chifa">
+                                    @{ var saisie = SaisiePosologie(l); }
+                                    <div style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center">
+                                        <input type="text" inputmode="decimal" style="width: 4em" aria-label="@($"Quantité par prise pour {l.Produit}")" placeholder="1"
+                                               value="@saisie.ParPrise" @oninput="e => saisie.ParPrise = SaisieMontant.Normaliser(e.Value)" @onchange="() => PosologieChangeeAsync(l.ProduitId)" />
+                                        <input type="text" list="unites-chifa" style="width: 8em" aria-label="@($"Unité pour {l.Produit}")" placeholder="comprimé"
+                                               value="@saisie.Unite" @oninput="e => saisie.Unite = Texte(e.Value)" @onchange="() => PosologieChangeeAsync(l.ProduitId)" />
+                                        <span>×</span>
+                                        <input type="text" inputmode="numeric" style="width: 3em" aria-label="@($"Prises par jour pour {l.Produit}")" placeholder="3"
+                                               value="@saisie.ParJour" @oninput="e => saisie.ParJour = Texte(e.Value)" @onchange="() => PosologieChangeeAsync(l.ProduitId)" />
+                                        <span>par jour</span>
+                                    </div>
+                                    @if (saisie.Erreur is { } erreurPosologie)
+                                    {
+                                        <span class="texte-urgent" role="alert">@erreurPosologie</span>
+                                    }
+                                    else if (l.Posologie is null)
+                                    {
+                                        <span class="detail">posologie à renseigner</span>
+                                    }
+                                </td>
                             </tr>
+                            @if (l.Avertissement is { } avertissement)
+                            {
+                                <tr data-champ="avertissement_quantite_chifa"><td colspan="5"><span class="texte-urgent" role="status">⚠ @avertissement</span></td></tr>
+                            }
                         }
                     </tbody>
                 </table>
             </div>
-            <p class="detail" style="margin: 0">« — » : durée non connue de la caisse (connue seulement pour un psychotrope ou stupéfiant, avec la durée du traitement saisie).</p>
+            <datalist id="unites-chifa">
+                @foreach (var unite in ChoixTraitementChifa.UnitesProposees)
+                {
+                    <option value="@unite"></option>
+                }
+            </datalist>
+            <p class="detail" style="margin: 0">Psychotrope ou stupéfiant : durée du traitement de l’ordonnance. Les autres durées viennent du réglage (produit, sinon général) tant que vous ne les changez pas.</p>
             <div class="actions" style="display: flex; justify-content: flex-end">
                 <button type="button" class="btn" @onclick="FermerListeChifa">Fermer</button>
             </div>
@@ -2151,6 +2204,91 @@
     private bool focaliserListeChifa;
     private ElementReference fenetreListeChifa;
     private bool ListeChifaVisible => OrganismeChifa && listeChifa is { Count: > 0 };
+
+    // ---- Durée et posologie par produit (lot 2 du connecteur Chifa, script 261) ----
+    /// <summary>Choix du vendeur par produit (durée, posologie) ; le reste vient du réglage, calculé par le serveur.</summary>
+    private readonly Dictionary<long, TraitementChifaDto> choixTraitements = [];
+    /// <summary>Texte des champs de posologie par produit, gardé tel que tapé.</summary>
+    private readonly Dictionary<long, PosologieSaisie> saisiesPosologie = [];
+
+    private sealed class PosologieSaisie
+    {
+        public string ParPrise { get; set; } = "";
+        public string Unite { get; set; } = "";
+        public string ParJour { get; set; } = "";
+        public string? Erreur { get; set; }
+    }
+
+    private static string Texte(object? valeur) => valeur?.ToString() ?? "";
+
+    private int TraitementsACompleter => listeChifa?.Count(l => l.DureeJours is null || l.Posologie is null) ?? 0;
+
+    /// <summary>Champs de la posologie : saisie en cours, sinon posologie retenue (choix ou réglage du produit).</summary>
+    private PosologieSaisie SaisiePosologie(LigneListeChifaDto l)
+    {
+        if (saisiesPosologie.TryGetValue(l.ProduitId, out var s)) return s;
+        s = l.Posologie is { } p
+            ? new PosologieSaisie { ParPrise = SaisieMontant.Texte(p.ParPrise), Unite = p.Unite, ParJour = p.PrisesParJour.ToString(System.Globalization.CultureInfo.InvariantCulture) }
+            : new PosologieSaisie();
+        saisiesPosologie[l.ProduitId] = s;
+        return s;
+    }
+
+    private TraitementChifaDto Choix(long produitId) =>
+        choixTraitements.TryGetValue(produitId, out var c) ? c : new TraitementChifaDto(produitId, null, null);
+
+    private Task RafraichirListeChifaAsync() => ActualiserListeChifaAsync(++requeteListe, requeteCalcul, LignesListeChifa());
+
+    private Task ChoisirDureeAsync(long produitId, int duree)
+    {
+        choixTraitements[produitId] = Choix(produitId) with { DureeJours = duree, SourceDuree = ChoixTraitementChifa.SourceVendeur };
+        return RafraichirListeChifaAsync();
+    }
+
+    private Task AutreDureeAsync(long produitId, object? valeur)
+    {
+        var texte = valeur?.ToString()?.Trim() ?? "";
+        int? duree = int.TryParse(texte, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var j)
+                     && j is >= 1 and <= ChoixTraitementChifa.DureeMax ? j : null;
+        if (texte.Length > 0 && duree is null) return Task.CompletedTask;   // valeur hors bornes : ignorée, le champ garde la durée affichée
+        // Champ vidé : la durée revient au réglage
+        choixTraitements[produitId] = Choix(produitId) with { DureeJours = duree, SourceDuree = duree is null ? null : ChoixTraitementChifa.SourceVendeur };
+        return RafraichirListeChifaAsync();
+    }
+
+    /// <summary>Posologie prise en compte quand les trois champs sont valides ; trois champs vides : retour au réglage du produit.</summary>
+    private Task PosologieChangeeAsync(long produitId)
+    {
+        if (!saisiesPosologie.TryGetValue(produitId, out var s)) return Task.CompletedTask;
+        s.Erreur = null;
+        var unite = s.Unite.Trim();
+        if (s.ParPrise.Length == 0 && unite.Length == 0 && s.ParJour.Trim().Length == 0)
+        {
+            choixTraitements[produitId] = Choix(produitId) with { Posologie = null };
+            saisiesPosologie.Remove(produitId);
+            return RafraichirListeChifaAsync();
+        }
+        var parPrise = SaisieMontant.Lire(s.ParPrise);
+        var parJour = int.TryParse(s.ParJour.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var pj) ? pj : 0;
+        if (parPrise is null || unite.Length == 0 || parJour == 0) return Task.CompletedTask;   // saisie en cours : rien d'envoyé
+        if (parPrise is <= 0 or > 100 || parJour > 24 || unite.Length > 30)
+        {
+            s.Erreur = "Posologie : 0,01 à 100 par prise, 1 à 24 prises par jour, unité de 30 caractères au plus.";
+            return Task.CompletedTask;
+        }
+        choixTraitements[produitId] = Choix(produitId) with { Posologie = new PosologieChifaDto(parPrise.Value, unite, parJour) };
+        return RafraichirListeChifaAsync();
+    }
+
+    /// <summary>Durée et posologie envoyées à l'encaissement : celles montrées dans la liste, pour les produits encore au panier.</summary>
+    private List<TraitementChifaDto>? TraitementsEnvoyes()
+    {
+        if (!tiersPayant || !OrganismeChifa || listeChifa is not { Count: > 0 }) return null;
+        var auPanier = lignes.Where(l => !l.EstPrestation).Select(l => l.ProduitId).ToHashSet();
+        var envoi = listeChifa.Where(l => auPanier.Contains(l.ProduitId) && (l.DureeJours is not null || l.Posologie is not null))
+            .Select(l => new TraitementChifaDto(l.ProduitId, l.DureeJours, l.Posologie, l.SourceDuree)).ToList();
+        return envoi.Count == 0 ? null : envoi;
+    }
 
     private async Task OuvrirListeChifaAsync()
     {
@@ -2175,7 +2313,7 @@
         if (envoi.Count == 0) { (listeChifa, listeChifaOuverte, listeChifaIndisponible) = (null, false, false); return; }
         List<LigneListeChifaDto>? r;
         string? err;
-        try { (r, err) = await Api.ListerVenteChifaAsync(new ListeChifaRequete(envoi, DureeEnvoyee)); }
+        try { (r, err) = await Api.ListerVenteChifaAsync(new ListeChifaRequete(envoi, DureeEnvoyee, choixTraitements.Count == 0 ? null : choixTraitements.Values.ToList())); }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { (r, err) = (null, e.Message); }
         if (numero != requeteListe || calcul != requeteCalcul) return;
         (listeChifa, listeChifaIndisponible) = err is null && r is not null ? (r, false) : (null, true);
@@ -5003,7 +5141,8 @@
         AncienneOrdonnanceId: AncienneEnvoyee,   // script 233 : délivrance sur une ancienne ordonnance (vente libre)
         JetonVente: JetonDeLaVente,   // Q5 : vente ouverte avant le passage en lecture seule
         SaisieChifaParId: SaisieChifaVisible ? saisieChifaParId : null, RepriseAttenteId: repriseAttenteId,
-        Cheque: ChequeEnvoye(modePaiement));   // script 258
+        Cheque: ChequeEnvoye(modePaiement),   // script 258
+        Traitements: TraitementsEnvoyes());   // script 261 : durée et posologie par produit (vente CNAS ou CASNOS)
 
     // ---- « Saisie dans Chifa par » (lot A, 2026-12-01) : vide = le vendeur ; liste des employés actifs chargée une fois ----
     private long? saisieChifaParId;
@@ -6077,6 +6216,8 @@
         (anciennesPatient, ancienneOrdonnance, anciennesOuvertes, erreurAnciennes) = ([], null, false, null);   // script 233
         (debutVente, debutInconnu) = (null, false);   // script 220 : la vente suivante aura son propre début
         (chequeNumero, chequeBanque, chequeTireur, chequeDate) = (null, null, null, DateOnly.FromDateTime(DateTime.Today));   // script 258
+        choixTraitements.Clear();   // script 261 : durées et posologies choisies pour la vente terminée
+        saisiesPosologie.Clear();
         cleEncaissement = Guid.NewGuid();
         cleEnDoute = false;
         OublierConsigneEnDoute();

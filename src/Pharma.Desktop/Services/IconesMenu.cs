@@ -79,7 +79,7 @@ public static class IconesMenu
         ["admin/reglage-fiscal"] = Document, ["admin/taux-tva"] = Pourcent, ["admin/seuils"] = Courbe, ["admin/saisons"] = Calendrier,
         ["admin/emplacements"] = Repere, ["admin/reglage-tracabilite"] = Loupe, ["admin/psychotropes"] = Registre, ["admin/prestations"] = Pouls,
         ["admin/indications"] = Gelule, ["admin/contenances"] = Cartons, ["admin/nomenclature"] = Liste, ["admin/serialisation"] = DataMatrix,
-        ["admin/centres-payeurs"] = Carte, ["admin/conflits-facture-chifa"] = Doublon, ["admin/nomenclature-cnas"] = Liste, ["admin/historique-chifa"] = Import,
+        ["admin/centres-payeurs"] = Carte, ["admin/conflits-facture-chifa"] = Doublon, ["admin/traitements-chifa"] = Liste, ["admin/nomenclature-cnas"] = Liste, ["admin/historique-chifa"] = Import,
         ["admin/imprimantes"] = Imprimante, ["admin/sauvegardes"] = Base, ["admin/second-serveur"] = Serveur, ["admin/securite-base"] = Cadenas, ["admin/protection-donnees"] = Cadenas, ["admin/materiel"] = Outil,
         ["admin/synchronisation"] = Synchro, ["admin/pharmacie"] = Officine, ["admin/postes"] = Ecran, ["admin/reseau"] = Reseau, ["admin/vitrine"] = Vitrine,
         ["admin/qarib"] = Ordonnance, ["admin/offre"] = Cadeau, ["admin/reprise"] = Import, ["admin/doublons-import"] = Doublon, ["admin/profils-reprise"] = Reglages,

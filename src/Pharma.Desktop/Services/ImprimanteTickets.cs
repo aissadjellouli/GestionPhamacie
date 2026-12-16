@@ -323,6 +323,7 @@ public sealed class ImprimanteTickets(ReglagesPoste reglages)
             {
                 P(l.Designation, gras: true);
                 P($"  {l.QuantiteDuree}");
+                if (l.TextePosologie is { } posologie) P($"  {posologie}");   // lot 2 du connecteur Chifa (script 261)
             }
         }
         Separateur();

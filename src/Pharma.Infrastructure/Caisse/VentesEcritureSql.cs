@@ -305,6 +305,9 @@ public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Se
         if (a.AncienneOrdonnance is { } ancienne)
             await AnciennesOrdonnancesSql.EcrireAsync(cx, tx, ancienne, venteId, v.UtilisateurId, autorisation?.AutoriseParId, ct);
 
+        // 3 quinquies. Durée et posologie Chifa (script 261) : une ligne par produit, dans la transaction de la vente
+        if (a.Traitements is { Count: > 0 } traitements) await Chifa.TraitementsChifaSql.EcrireVenteAsync(cx, tx, venteId, traitements, ct);
+
         var boitesRattachees = new HashSet<long>();
         foreach (var l in v.Lignes)
         {

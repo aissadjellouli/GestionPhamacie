@@ -221,9 +221,36 @@ internal static class ChifaEndpoints
         // Liste CHIFA de la vente (passerelle P1) : code CNAS, nom CNAS, quantité, durée ; lecture seule, rien n'est écrit
         api.MapPost("/chifa/liste-vente", async (ListeChifaRequete r, ListerChifaVente lister, ClaimsPrincipal user, CancellationToken ct) =>
                 Results.Ok((await lister.ExecuterAsync(r.Lignes?.Select(l => new EntreeListeChifa(l.ProduitId, l.Quantite)).ToList(), r.DureeTraitementJours,
-                        user.UtilisateurId(), ct))
-                    .Select(x => new LigneListeChifaDto(x.ProduitId, x.Produit, x.CodeCnas, x.NomCnas, x.Quantite, x.DureeJours)).ToList()))
+                        user.UtilisateurId(), ct, ConversionsDto.Traitements(r.Traitements)))
+                    .Select(ConversionsDto.Dto).ToList()))
            .ExigerPermission(Permissions.CaisseVendre)
+           .GererErreursMetier();
+
+        // Durées et posologies Chifa (lot 2 du connecteur Chifa, script 261) : durée générale et réglage par produit (droit admin.parametres)
+        api.MapGet("/admin/chifa/traitements", async (ReglerTraitementsChifa regler, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var (general, produits) = await regler.ListerAsync(user.UtilisateurId(), ct);
+                return Results.Ok(new TraitementsChifaDto(general,
+                    produits.Select(p => new DefautTraitementProduitDto(p.ProduitId, p.Produit, p.DureeJours, ConversionsDto.Dto(p.Posologie))).ToList(),
+                    RegleTraitementChifa.DureesProposees, RegleTraitementChifa.UnitesProposees));
+            })
+           .ExigerPermission(Permissions.AdminParametres)
+           .GererErreursMetier();
+        api.MapPut("/admin/chifa/traitements/general", async (DureeGeneraleChifaRequete r, ReglerTraitementsChifa regler, ClaimsPrincipal user,
+                CancellationToken ct) =>
+            {
+                await regler.ReglerDureeGeneraleAsync(r.Duree, user.UtilisateurId(), ct);
+                return Results.NoContent();
+            })
+           .ExigerPermission(Permissions.AdminParametres)
+           .GererErreursMetier();
+        api.MapPut("/admin/chifa/traitements/produits/{produitId:long}", async (long produitId, TraitementProduitChifaRequete r, ReglerTraitementsChifa regler,
+                ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                await regler.ReglerProduitAsync(produitId, r.DureeJours, ConversionsDto.Posologie(r.Posologie), user.UtilisateurId(), ct);
+                return Results.NoContent();
+            })
+           .ExigerPermission(Permissions.AdminParametres)
            .GererErreursMetier();
     }
 

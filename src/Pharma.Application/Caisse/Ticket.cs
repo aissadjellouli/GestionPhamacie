@@ -124,7 +124,8 @@ public interface ITicketLecture
 /// central au moment du ticket ; rien lu aujourd'hui (central injoignable, synchronisation non activée) : aucune ligne. QR de Qarib : voir ci-dessous.
 /// </summary>
 public sealed class ObtenirTicket(ITicketLecture tickets, IPharmacie pharmacie, Gardes.MemoireGardes? gardes = null, IHorloge? horloge = null,
-    Vitrine.IDiffusionVitrineDepot? diffusion = null, Chifa.IProduitsControleChifa? produitsChifa = null, ILangueTicket? langue = null)
+    Vitrine.IDiffusionVitrineDepot? diffusion = null, Chifa.IProduitsControleChifa? produitsChifa = null, ILangueTicket? langue = null,
+    Chifa.ITraitementsChifa? traitementsChifa = null)
 {
     public async Task<TicketVente> ExecuterAsync(long venteId, CancellationToken ct = default)
     {
@@ -135,7 +136,7 @@ public sealed class ObtenirTicket(ITicketLecture tickets, IPharmacie pharmacie, 
         // QR de Tracodex Qarib (chantier « Diffusion ») : valeur gardée en base, jamais d'appel au central au moment du ticket ; seulement si l'option est
         // active, l'interrupteur de l'éditeur ouvert et l'officine publiée (sinon rien n'est imprimé)
         var qr = diffusion is null ? null : Vitrine.RegleDiffusionVitrine.QrTicket(await diffusion.LireAsync(ct));
-        var liste = await ListeChifaAsync(t, ct);
+        var liste = await ListeChifaAsync(t, venteId, ct);
         // Langue du ticket : réglage de l'éditeur descendu du central (jamais un appel au central au moment du ticket)
         var langueTicket = langue is null ? "fr" : await langue.LireAsync(ct);
         return t with { Pharmacie = p.Nom, Adresse = p.Adresse, Telephone = p.Telephone, Nif = p.Nif, Garde = garde.Count == 0 ? null : garde, Qr = qr, ListeChifa = liste,
@@ -144,13 +145,18 @@ public sealed class ObtenirTicket(ITicketLecture tickets, IPharmacie pharmacie, 
 
     /// <summary>
     /// Liste CHIFA du ticket (passerelle, lot P1, 2026-12-01) : vente validée en tiers payant CNAS ou CASNOS seulement ; mêmes règles que l'aperçu
-    /// de la caisse (ListeChifaVente). Aucune liste si aucun produit n'est retenu. La durée vient du registre (psychotrope ou stupéfiant).
+    /// de la caisse (ListeChifaVente). Aucune liste si aucun produit n'est retenu. Durée et posologie : celles écrites avec la vente (script
+    /// 261) ; à défaut (vente plus ancienne), la durée du registre (psychotrope ou stupéfiant).
     /// </summary>
-    private async Task<IReadOnlyList<Pharma.Domain.Ventes.LigneListeChifa>?> ListeChifaAsync(TicketVente t, CancellationToken ct)
+    private async Task<IReadOnlyList<Pharma.Domain.Ventes.LigneListeChifa>?> ListeChifaAsync(TicketVente t, long venteId, CancellationToken ct)
     {
         if (produitsChifa is null || t.Statut != "validee" || !Pharma.Domain.Ventes.VignettesVente.Concerne(t.Organisme)) return null;
+        var ecrits = traitementsChifa is null ? new Dictionary<long, Pharma.Domain.Ventes.TraitementChifa>()
+            : (await traitementsChifa.LireVenteAsync(venteId, ct)).ToDictionary(x => x.ProduitId);
         var entrees = t.Lignes.Where(l => l.ProduitId is not null)
-            .Select(l => new Pharma.Domain.Ventes.EntreeListeChifa(l.ProduitId!.Value, l.Quantite, l.DureeJours)).ToList();
+            .Select(l => ecrits.GetValueOrDefault(l.ProduitId!.Value) is { } e
+                ? new Pharma.Domain.Ventes.EntreeListeChifa(l.ProduitId!.Value, l.Quantite, e.DureeJours ?? l.DureeJours, e.Posologie)
+                : new Pharma.Domain.Ventes.EntreeListeChifa(l.ProduitId!.Value, l.Quantite, l.DureeJours)).ToList();
         if (entrees.Count == 0) return null;
         var lus = await produitsChifa.LireAsync(entrees.Select(e => e.ProduitId).Distinct().ToList(), horloge?.Aujourdhui ?? DateOnly.FromDateTime(DateTime.Now), ct);
         var liste = Pharma.Domain.Ventes.ListeChifaVente.Construire(entrees, lus.ToDictionary(x => x.ProduitId));

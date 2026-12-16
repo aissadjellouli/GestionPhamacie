@@ -196,7 +196,8 @@ public sealed record CommandeVenteDto(
     // Q5 (2026-12-13) : jeton de vente ouverte remis par le premier calcul du panier ; renvoyé avec la clé d'encaissement à chaque calcul et à l'encaissement.
     // Seul ce jeton permet de terminer la vente quand le logiciel passe en lecture seule (code d'activation obligatoire) ; ignoré sinon.
     string? JetonVente = null,
-    ChequeDto? Cheque = null);   // script 258 : chèque reçu (mode « cheque »)
+    ChequeDto? Cheque = null,   // script 258 : chèque reçu (mode « cheque »)
+    IReadOnlyList<TraitementChifaDto>? Traitements = null);   // script 261 : durée et posologie par produit (vente CNAS ou CASNOS)
 
 /// <summary>Chèque reçu d'un client (script 258) : n°, banque, date portée sur le chèque, tireur (titulaire du compte).</summary>
 public sealed record ChequeDto(string? Numero, string? Banque, DateOnly? Date, string? Tireur);

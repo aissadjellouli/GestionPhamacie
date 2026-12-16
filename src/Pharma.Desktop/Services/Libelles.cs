@@ -229,6 +229,8 @@ public static class Libelles
         "ouverture_caisse" => "Ouverture de caisse",
         "fond_caisse_corrige" => "Fond de caisse corrigé",
         "fond_caisse_poste" => "Fond de caisse d’un poste",
+        "traitement_chifa_general" => "Durée Chifa proposée par défaut",
+        "traitement_chifa_produit" => "Durée et posologie Chifa d’un produit",
         "taches_laissees_poste" => "Facture et retour laissés sur les postes",
         "droits_modifies" => "Droits modifiés",
         "utilisateur_cree" => "Compte créé",
@@ -545,6 +547,8 @@ public static class Libelles
                 "ouverture_caisse" or "fond_caisse_corrige" => $"{T("poste")} : fond {Dinars(N("fond"), 2)} (proposé {Dinars(N("fond_propose"), 2)})"
                                                             + (B("corrige") ? $" · écart {Dinars(N("ecart"), 2)}" : "") + (B("compte_par_coupure") ? " · compté par coupure" : ""),
                 "fond_caisse_poste" => $"{T("poste")} : {(T("avant") is "—" ? "fond général" : Dinars(N("avant"), 2))} → {(T("apres") is "—" ? "fond général" : Dinars(N("apres"), 2))}",
+                "traitement_chifa_general" => $"{(T("avant") is "—" ? "aucune" : $"{T("avant")} j")} → {(T("apres") is "—" ? "aucune" : $"{T("apres")} j")}",
+                "traitement_chifa_produit" => $"{T("produit")} : durée {T("duree_avant")} → {T("duree_apres")} · posologie {T("posologie_avant")} → {T("posologie_apres")}",
                 "taches_laissees_poste" => $"{ConservationTachesLaissees(T("avant"))} → {ConservationTachesLaissees(T("apres"))}",
                 "droits_modifies" => Droits(d),
                 "utilisateur_cree" => $"{T("nom")} ({T("identifiant")}), rôle {T("role")}",

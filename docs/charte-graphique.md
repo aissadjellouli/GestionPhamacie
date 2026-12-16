@@ -445,6 +445,12 @@ panneaux côte à côte, chaque tableau en cadre défilant et paginé). Registre
 « Alerte du registre des psychotropes » (voile). Alertes du registre et Suivi des antibiotiques **mesurés et corrigés le 2026-11-16**
 (voir plus haut) ; ligne des filtres du registre et fenêtre de la Caisse : à vérifier.
 
+**Ajouté le 2026-12-16 (lot 2 du connecteur Chifa, script 261, À MESURER sur le poste : non mesuré)** : Réglages › Chifa › Durées et posologies
+(`/admin/traitements-chifa`) : deux panneaux (durée générale, réglage par produit avec recherche), une ligne par produit réglé ; page attendue
+à 0 px avec peu de produits, jamais vérifiée avec un poste lancé (une longue liste de produits réglés peut défiler). Fenêtre « Liste CHIFA » de la
+Caisse : colonnes Durée (boutons 3, 7, 10, 14, 21 j et « autre ») et Posologie ajoutées, avertissement de quantité sous la ligne ; non mesurée
+(elle défile déjà dans son cadre).
+
 ### Écran trop chargé : menu vertical de rubriques
 
 Un écran qui empile trop de panneaux est découpé en **rubriques**, avec le menu vertical de l'Administration (même rendu :

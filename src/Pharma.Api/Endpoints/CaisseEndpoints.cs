@@ -224,7 +224,7 @@ internal static class CaisseEndpoints
                         l.Reduction, l.PctReduction, l.DonPartiel, l.TauxTva)).ToList(),
                     t.MontantBrut, t.Remise, t.PartOrganisme, t.PartPatient, t.Mode, t.Pharmacie, t.Adresse, t.Telephone, t.Nif, t.Retours, t.DonPartiel, t.EcartChifa, t.Client, t.MajorationChifa, t.PayeParAvoir, t.Garde,
                     t.FaeChifa, t.MajorationLibelle, t.Vignettes, t.Qr is { } q ? new QrTicketDto(q.Adresse, q.TexteFr, q.TexteAr) : null,
-                    t.ListeChifa?.Select(l => new LigneListeChifaDto(l.ProduitId, l.Produit, l.CodeCnas, l.NomCnas, l.Quantite, l.DureeJours)).ToList(),
+                    t.ListeChifa?.Select(ConversionsDto.Dto).ToList(),
                     t.DroitTimbre, t.Langue));
             })
            .ExigerPermission(Permissions.CaisseVendre);
@@ -484,6 +484,8 @@ internal static class CaisseEndpoints
             AncienneOrdonnanceId = d.AncienneOrdonnanceId,
             // Script 258 : chèque contrôlé seulement pour un paiement par chèque, et s'il est saisi (rien à payer = aucun chèque ;
             // s'il reste à payer, Encaisser exige le chèque)
-            Cheque = mode == ModePaiement.Cheque && d.Cheque is { } c ? ChequeClient.VerifierSiSaisi(c.Numero, c.Banque, c.Date, c.Tireur) : null };
+            Cheque = mode == ModePaiement.Cheque && d.Cheque is { } c ? ChequeClient.VerifierSiSaisi(c.Numero, c.Banque, c.Date, c.Tireur) : null,
+            // Script 261 : durée et posologie par produit (vente CNAS ou CASNOS), vérifiées par Encaisser
+            Traitements = ConversionsDto.Traitements(d.Traitements) };
     }
 }

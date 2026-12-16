@@ -2180,6 +2180,19 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public Task<(List<LigneListeChifaDto>?, string?)> ListerVenteChifaAsync(ListeChifaRequete r) =>
         PostAsync<ListeChifaRequete, List<LigneListeChifaDto>>("api/chifa/liste-vente", r);
 
+    // Durées et posologies Chifa (lot 2 du connecteur Chifa, script 261)
+    public Task<(TraitementsChifaDto?, string?)> TraitementsChifaAsync() => GetAsync<TraitementsChifaDto?>("api/admin/chifa/traitements", null);
+    public async Task<(bool, string?)> ReglerDureeGeneraleChifaAsync(int? duree)
+    {
+        var err = (await EnvoyerCorpsAsync<DureeGeneraleChifaRequete, object>(HttpMethod.Put, "api/admin/chifa/traitements/general", new(duree))).Item2;
+        return (err is null, err);
+    }
+    public async Task<(bool, string?)> ReglerTraitementProduitChifaAsync(long produitId, TraitementProduitChifaRequete r)
+    {
+        var err = (await EnvoyerCorpsAsync<TraitementProduitChifaRequete, object>(HttpMethod.Put, $"api/admin/chifa/traitements/produits/{produitId}", r)).Item2;
+        return (err is null, err);
+    }
+
     // ---- Sérialisation DataMatrix : file hors ligne (script 120) ----
     public Task<(EtatSerialisationDto?, string?)> EtatSerialisationAsync() => GetAsync<EtatSerialisationDto?>("api/serialisation/etat", null);
     public Task<(PageDto<OperationSerialisationDto>?, string?)> FileSerialisationAsync(string? statut, int page, int taille) =>

@@ -108,6 +108,7 @@
         ("admin/emplacements", "admin.parametres"),
         ("admin/motifs", "admin.parametres"),
         ("admin/centres-payeurs", "admin.parametres"),
+        ("admin/traitements-chifa", "admin.parametres"),
         ("admin/conflits-facture-chifa", "role.titulaire"),
         ("admin/nomenclature-cnas", "role.titulaire"),
         ("admin/prestations", "catalogue.creer"),
@@ -169,6 +170,7 @@
         ("Chifa", "Centres payeurs, nomenclature de la CNAS, numéros de facture Chifa.", [
             new("Centres payeurs Chifa", "admin/centres-payeurs", "admin.parametres", "centre payeur cnas casnos carte chifa"),
             new("Conflits de n° de facture", "admin/conflits-facture-chifa", "role.titulaire", "facture numéro conflit chifa"),
+            new("Durées et posologies", "admin/traitements-chifa", "admin.parametres", "durée posologie traitement ordonnance chifa"),
             new("Nomenclature CNAS", "admin/nomenclature-cnas", "role.titulaire", "cnas majoration tarif de référence"),
             new("Organismes repris", "admin/historique-chifa", "chifa.bordereaux", "historique bordereau organisme repris")]),
         ("Matériel et sauvegardes", "Imprimantes, sauvegardes, 2e serveur, sécurité de la base, matériel et dépannage, synchronisation.", [

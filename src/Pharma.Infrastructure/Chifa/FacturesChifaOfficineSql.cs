@@ -330,10 +330,11 @@ public sealed class ProduitsControleChifaSql(NpgsqlDataSource db) : IProduitsCon
                    NULLIF(trim(concat_ws(' ', n.nom_commercial, n.dosage, n.conditionnement)), ''),
                    (SELECT COALESCE(sum(lo.quantite_disponible), 0)::int FROM lot lo
                     WHERE lo.produit_id = p.id AND NOT lo.bloque AND lo.quantite_disponible > 0 AND lo.date_peremption > $2),
-                   p.classe, p.liste_psychotrope
+                   p.classe, p.liste_psychotrope, p.contenance, d.duree_jours, d.par_prise, d.unite, d.prises_par_jour
             FROM produit p
             LEFT JOIN v_produit_code_cnas pc ON pc.produit_id = p.id
             LEFT JOIN nomenclature_cnas n ON n.code = pc.code
+            LEFT JOIN traitement_defaut_produit d ON d.produit_id = p.id
             WHERE p.id = ANY ($1)
             """);
         cmd.Parameters.AddWithValue(produitIds.ToArray());
@@ -345,7 +346,10 @@ public sealed class ProduitsControleChifaSql(NpgsqlDataSource db) : IProduitsCon
                 r.IsDBNull(4) ? null : r.GetString(4), r.GetBoolean(5), r.IsDBNull(6) ? null : r.GetString(6), r.GetInt32(7),
                 // SHP par boîte (même règle que Produit.ShpParBoite) : hors tarif de référence (décision du titulaire du 2026-12-01)
                 Pharma.Domain.Achats.RegleShp.ParBoite(r.GetString(8), r.IsDBNull(9) ? null : r.GetString(9)),
-                r.GetString(8) is "psychotrope" or "stupefiant"));
+                r.GetString(8) is "psychotrope" or "stupefiant",
+                // Lot 2 du connecteur Chifa (script 261) : contenance et réglage du produit (durée et posologie proposées)
+                r.IsDBNull(10) ? null : r.GetInt32(10), r.IsDBNull(11) ? null : r.GetInt32(11),
+                r.IsDBNull(12) ? null : new PosologieChifa(r.GetDecimal(12), r.GetString(13), r.GetInt32(14))));
         return liste;
     }
 }

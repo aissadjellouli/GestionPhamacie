@@ -85,7 +85,9 @@ public sealed record CommandeVente(
     // Script 233 : délivrance sur une ancienne ordonnance du patient (toujours en vente libre)
     long? AncienneOrdonnanceId = null,
     // Script 258 : chèque reçu (n°, banque, date, tireur), exigé avec la fiche patient pour un paiement par chèque
-    ChequeClient? Cheque = null);
+    ChequeClient? Cheque = null,
+    // Script 261 (lot 2 du connecteur Chifa) : durée et posologie par produit d'une vente CNAS ou CASNOS, telles que montrées dans la liste CHIFA
+    IReadOnlyList<TraitementChifa>? Traitements = null);
 
 /// <summary>
 /// Reprise d'une instance d'ordonnance, écrite dans la transaction de la vente : boîtes de l'instance remises en stock (mouvement
@@ -180,7 +182,8 @@ public sealed record VenteAEnregistrer(
     PersonneVente? RemisA = null, PersonneVente? Pour = null, string? MotifSansVoletCode = null, string? MotifSansVoletTexte = null,
     IReadOnlyList<JournalAEcrire>? Journaux = null, long? RepriseAttenteId = null, string? Poste = null, long? SaisieChifaPar = null,
     long? ValideurSansImageId = null, string? ReservationQarib = null, DateTime? DebutLe = null, RepriseInstanceAEcrire? RepriseInstance = null,
-    RestesAEcrire? Restes = null, AncienneOrdonnanceAEcrire? AncienneOrdonnance = null);
+    RestesAEcrire? Restes = null, AncienneOrdonnanceAEcrire? AncienneOrdonnance = null,
+    IReadOnlyList<TraitementChifa>? Traitements = null);
 
 /// <summary>
 /// Plafond de crédit revérifié dans la transaction d'encaissement (patient verrouillé, solde relu) : deux ventes à crédit simultanées
@@ -766,6 +769,10 @@ public sealed partial class Encaisser(
         if (anciennePrep.Journal is { } journalAncienne) journaux.Add(journalAncienne(autorisePar));   // A3 : toujours au journal
 
         var sousRegistre = produits.Values.Where(p => p.EstSousRegistre).Select(p => p.Id).ToHashSet();
+        // Durée et posologie Chifa (script 261) : vente CNAS ou CASNOS seulement, écrites avec la vente ; jamais bloquant si incomplètes
+        var traitements = Chifa.TraitementsVenteChifa.Preparer(commande.Traitements, commande.TiersPayant && VignettesVente.Concerne(codeOrganisme),
+            vente.Lignes.Where(l => l.ProduitId is not null).Select(l => l.ProduitId!.Value).ToHashSet(), sousRegistre,
+            commande.Ordonnance?.DureeTraitementJours);
         long id;
         string numero;
         try
@@ -774,7 +781,7 @@ public sealed partial class Encaisser(
                 new VenteAEnregistrer(vente, reglement, commande.Ordonnance, sousRegistre, credit, BoitesParLot(commande), volet,
                     commande.CleEncaissement, peutDepasser, canal, factureChifa, remisA, pour, motifSansVolet?.Code, motifSansVolet?.Texte, journaux,
                     commande.RepriseAttenteId, PosteCaisse.Exiger(poste), saisieChifaPar, valideSansImage, commande.ReservationQarib, commande.DebutVente, repriseInst.Reprise, restesPrep.Restes,
-                    anciennePrep.Ecriture), ct);
+                    anciennePrep.Ecriture, traitements), ct);
         }
         catch (EncaissementDejaEnregistreException e)
         {

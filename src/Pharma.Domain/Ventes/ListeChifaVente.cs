@@ -1,13 +1,20 @@
 namespace Pharma.Domain.Ventes;
 
-/// <summary>Ligne de la vente (une par lot servi) proposée à la liste CHIFA : DureeJours = durée du traitement connue de la caisse, sinon null.</summary>
-public sealed record EntreeListeChifa(long ProduitId, int Quantite, int? DureeJours = null);
+/// <summary>
+/// Ligne de la vente (une par lot servi) proposée à la liste CHIFA : DureeJours = durée du traitement connue de la caisse, sinon null ;
+/// Posologie (lot 2 du connecteur Chifa, 2026-12-16) : celle retenue pour le produit, sinon null.
+/// </summary>
+public sealed record EntreeListeChifa(long ProduitId, int Quantite, int? DureeJours = null, PosologieChifa? Posologie = null);
 
 /// <summary>
 /// Ligne de la liste CHIFA d'une vente : ce que la personne qui saisit dans CHIFA-Officine recopie (code CNAS, nom CNAS, quantité, durée).
 /// CodeCnas null : produit remboursable sans code CNAS, à associer (jamais un code inventé). DureeJours null : durée non connue de la caisse.
 /// </summary>
-public sealed record LigneListeChifa(long ProduitId, string Produit, string? CodeCnas, string? NomCnas, int Quantite, int? DureeJours)
+/// <param name="Posologie">Lot 2 du connecteur Chifa (2026-12-16) : posologie retenue, null si non renseignée.</param>
+/// <param name="SourceDuree">D'où vient la durée (RegleTraitementChifa.Source…) ; null si inconnue.</param>
+/// <param name="Avertissement">Quantité qui ne correspond pas à la posologie × la durée (jamais bloquant) ; null sinon.</param>
+public sealed record LigneListeChifa(long ProduitId, string Produit, string? CodeCnas, string? NomCnas, int Quantite, int? DureeJours,
+    PosologieChifa? Posologie = null, string? SourceDuree = null, string? Avertissement = null)
 {
     public bool SansCode => CodeCnas is null;
 }
@@ -38,7 +45,8 @@ public static class ListeChifaVente
         foreach (var g in lignes.Where(l => l.Quantite > 0).GroupBy(l => l.ProduitId))
         {
             if (!produits.TryGetValue(g.Key, out var p) || !Retenu(p.Remboursable, p.TarifReference)) continue;
-            liste.Add(new LigneListeChifa(p.ProduitId, p.Nom, p.CodeCnas, p.NomCnas, g.Sum(l => l.Quantite), g.Max(l => l.DureeJours)));
+            liste.Add(new LigneListeChifa(p.ProduitId, p.Nom, p.CodeCnas, p.NomCnas, g.Sum(l => l.Quantite), g.Max(l => l.DureeJours),
+                g.Select(l => l.Posologie).FirstOrDefault(x => x is not null)));
         }
         return liste;
     }
@@ -50,4 +58,33 @@ public static class ListeChifaVente
     /// <summary>Seconde ligne imprimée : quantité puis durée.</summary>
     public static string QuantiteDuree(LigneListeChifa l) =>
         $"Qté {l.Quantite} · {(l.DureeJours is { } d ? $"durée {d} j" : TexteDureeInconnue)}";
+
+    /// <summary>
+    /// Durée, posologie et avertissement de quantité de chaque ligne (lot 2 du connecteur Chifa, 2026-12-16). Durée : choix du vendeur,
+    /// sinon durée de l'ordonnance (psychotrope ou stupéfiant : toujours celle de l'ordonnance, jamais changée dans la liste), sinon réglage
+    /// du produit, sinon réglage général. Posologie : celle du vendeur, sinon celle réglée pour le produit.
+    /// </summary>
+    public static IReadOnlyList<LigneListeChifa> Completer(IReadOnlyList<LigneListeChifa> liste, IReadOnlyDictionary<long, ProduitControleChifa> produits,
+        IReadOnlyDictionary<long, TraitementChifa>? choix, int? dureeOrdonnance, int? dureeGenerale)
+    {
+        ArgumentNullException.ThrowIfNull(liste);
+        ArgumentNullException.ThrowIfNull(produits);
+        return liste.Select(l =>
+        {
+            var p = produits.GetValueOrDefault(l.ProduitId);
+            var c = choix?.GetValueOrDefault(l.ProduitId);
+            var psychotrope = p?.SousRegistre == true;
+            var (duree, source) = RegleTraitementChifa.Duree(psychotrope ? null : c?.DureeJours, psychotrope ? dureeOrdonnance : null,
+                p?.DureeDefaut, dureeGenerale);
+            var posologie = c?.Posologie ?? p?.PosologieDefaut;
+            return l with
+            {
+                DureeJours = duree, SourceDuree = source, Posologie = posologie,
+                Avertissement = RegleTraitementChifa.AvertissementQuantite(l.Quantite, posologie, duree, p?.Contenance)
+            };
+        }).ToList();
+    }
+
+    /// <summary>Troisième ligne imprimée (lot 2 du connecteur Chifa) : posologie, ou rien si elle n'est pas renseignée.</summary>
+    public static string? TextePosologie(LigneListeChifa l) => l.Posologie?.Texte;
 }

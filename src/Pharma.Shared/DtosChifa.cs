@@ -140,13 +140,50 @@ public sealed record ResultatControleChifaDto(long ProduitId, string Produit, st
 
 /// <summary>Liste CHIFA de la vente (passerelle, lot P1) : lignes du panier (une par lot servi) et durée du traitement de l'ordonnance saisie (facultative).</summary>
 public sealed record EntreeListeChifaDto(long ProduitId, int Quantite);
-public sealed record ListeChifaRequete(IReadOnlyList<EntreeListeChifaDto> Lignes, int? DureeTraitementJours = null);
+/// <summary>Traitements : choix du vendeur (durée, posologie) par produit, lot 2 du connecteur Chifa (script 261).</summary>
+public sealed record ListeChifaRequete(IReadOnlyList<EntreeListeChifaDto> Lignes, int? DureeTraitementJours = null,
+    IReadOnlyList<TraitementChifaDto>? Traitements = null);
+
+/// <summary>Posologie (lot 2 du connecteur Chifa, script 261) : quantité par prise, unité, prises par jour.</summary>
+public sealed record PosologieChifaDto(decimal ParPrise, string Unite, int PrisesParJour)
+{
+    /// <summary>Même texte que le serveur (PosologieChifa.Texte) : « 1 comprimé × 3 par jour ».</summary>
+    public string Texte => $"{ParPrise.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} {Unite} × {PrisesParJour} par jour";
+}
+
+/// <summary>Choix proposés à l'écran (mêmes valeurs que RegleTraitementChifa côté serveur, vérifié par un test).</summary>
+public static class ChoixTraitementChifa
+{
+    public static readonly IReadOnlyList<int> DureesProposees = [3, 7, 10, 14, 21];
+    public const int DureeMax = 3650;
+    public static readonly IReadOnlyList<string> UnitesProposees =
+        ["comprimé", "gélule", "sachet", "cuillère", "ml", "goutte", "suppositoire", "ampoule", "application", "inhalation", "injection"];
+    public const string SourceVendeur = "vendeur", SourceOrdonnance = "ordonnance", SourceProduit = "produit", SourceGeneral = "general";
+
+    /// <summary>D'où vient la durée, en clair à l'écran.</summary>
+    public static string? LibelleSource(string? source) => source switch
+    {
+        SourceVendeur => "choisie", SourceOrdonnance => "ordonnance", SourceProduit => "réglage du produit", SourceGeneral => "réglage général", _ => null
+    };
+}
+
+/// <summary>Durée et posologie d'un produit de la vente Chifa ; SourceDuree : vendeur, ordonnance, produit ou general.</summary>
+public sealed record TraitementChifaDto(long ProduitId, int? DureeJours, PosologieChifaDto? Posologie, string? SourceDuree = null);
+
+/// <summary>Réglages des durées et posologies Chifa (script 261) : durée générale, produits réglés, choix proposés à l'écran.</summary>
+public sealed record TraitementsChifaDto(int? DureeGenerale, IReadOnlyList<DefautTraitementProduitDto> Produits, IReadOnlyList<int> DureesProposees,
+    IReadOnlyList<string> UnitesProposees);
+public sealed record DefautTraitementProduitDto(long ProduitId, string Produit, int? DureeJours, PosologieChifaDto? Posologie);
+public sealed record DureeGeneraleChifaRequete(int? Duree);
+public sealed record TraitementProduitChifaRequete(int? DureeJours, PosologieChifaDto? Posologie);
 
 /// <summary>
 /// Ligne de la liste CHIFA, dans l'ordre à recopier dans CHIFA-Officine : code CNAS, nom CNAS, quantité, durée. CodeCnas null : « code CNAS à associer ».
 /// DureeJours null : durée non connue de la caisse. Textes identiques sur l'écran, le ticket imprimé et le ticket PDF.
+/// Lot 2 du connecteur Chifa (script 261) : Posologie, SourceDuree (vendeur, ordonnance, produit, general) et Avertissement de quantité.
 /// </summary>
-public sealed record LigneListeChifaDto(long ProduitId, string Produit, string? CodeCnas, string? NomCnas, int Quantite, int? DureeJours)
+public sealed record LigneListeChifaDto(long ProduitId, string Produit, string? CodeCnas, string? NomCnas, int Quantite, int? DureeJours,
+    PosologieChifaDto? Posologie = null, string? SourceDuree = null, string? Avertissement = null)
 {
     public const string Titre = "Liste CHIFA";
     public const string TexteSansCode = "code CNAS à associer";
@@ -156,4 +193,7 @@ public sealed record LigneListeChifaDto(long ProduitId, string Produit, string? 
 
     /// <summary>Quantité puis durée.</summary>
     public string QuantiteDuree => $"Qté {Quantite} · {(DureeJours is { } d ? $"durée {d} j" : "durée —")}";
+
+    /// <summary>Posologie imprimée sous la quantité ; null si elle n'est pas renseignée.</summary>
+    public string? TextePosologie => Posologie?.Texte;
 }

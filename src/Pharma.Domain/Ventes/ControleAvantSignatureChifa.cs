@@ -3,9 +3,12 @@ namespace Pharma.Domain.Ventes;
 /// <summary>
 /// Produit de la vente vu par le contrôle : remboursable, tarif de référence, code CNAS (et présence dans la liste CNAS), stock vendable,
 /// SHP par boîte (compris dans le prix de vente, hors tarif de référence), psychotrope ou stupéfiant (SousRegistre : durée du traitement connue).
+/// Contenance (unités par boîte), DureeDefaut et PosologieDefaut (réglage du produit, lot 2 du connecteur Chifa, 2026-12-16) : servent
+/// à la durée et à la posologie proposées dans la liste CHIFA et au contrôle de la quantité ; null si inconnus.
 /// </summary>
 public sealed record ProduitControleChifa(long ProduitId, string Nom, bool Remboursable, decimal? TarifReference, string? CodeCnas, bool CodeCnasEnListe,
-    string? NomCnas, int StockVendable, decimal Shp = 0, bool SousRegistre = false);
+    string? NomCnas, int StockVendable, decimal Shp = 0, bool SousRegistre = false, int? Contenance = null, int? DureeDefaut = null,
+    PosologieChifa? PosologieDefaut = null);
 
 /// <summary>
 /// Ligne du panier envoyée au contrôle (une ligne par lot servi : les lignes d'un même produit sont regroupées). PrixChifa : prix lu sur le

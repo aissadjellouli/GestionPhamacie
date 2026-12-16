@@ -1,0 +1,213 @@
+@page "/admin/traitements-chifa"
+@inject ApiClient Api
+
+@* Durée et posologie Chifa (lot 2 du connecteur Chifa, script 261, décisions du titulaire du 2026-12-16) : durée proposée pour tout produit
+   et réglage par produit (durée, posologie), qui l'emporte. Le vendeur les change dans la liste CHIFA de la caisse si l'ordonnance dit autre
+   chose ; rien n'est bloquant. Chaque changement est journalisé. *@
+<div class="page admin">
+    <NavAdmin Actif="admin/traitements-chifa" />
+
+    <div class="admin-contenu">
+        <div class="titre-page">
+            <div>
+                <h1>Durées et posologies Chifa</h1>
+                <p class="sous-titre">Proposées dans la liste CHIFA de la caisse ; le vendeur les change si l’ordonnance dit autre chose. Psychotrope ou stupéfiant : toujours la durée de l’ordonnance.</p>
+            </div>
+            <div class="actions-titre messages-titre">
+                @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+                @if (message is not null) { <div class="succes" role="status">@message</div> }
+            </div>
+        </div>
+
+        @if (reglages is null)
+        {
+            <p class="detail">@(erreur is null ? "Chargement…" : "")</p>
+        }
+        else
+        {
+            <div class="cartes-regles">
+                <section class="panneau carte-regles" aria-labelledby="t-duree-generale">
+                    <h2 id="t-duree-generale">Durée proposée pour tout produit</h2>
+                    <p class="detail">Sert quand le produit n’a pas de durée réglée. Vide : aucune durée proposée, le vendeur la choisit.</p>
+                    <div class="ligne-regle">
+                        <label for="duree-generale"><b>Durée (jours)</b><small>@(reglages.DureeGenerale is { } dg ? $"Actuelle : {dg} jours" : "Aucune")</small></label>
+                        <span class="valeur-regle">
+                            <input id="duree-generale" data-champ="duree_generale" type="text" inputmode="numeric" style="width: 6em" @bind="dureeGenerale" />
+                            <button type="button" class="btn btn-secondaire" disabled="@enCours" @onclick="EnregistrerDureeGeneraleAsync">Enregistrer</button>
+                        </span>
+                    </div>
+                </section>
+
+                <section class="panneau carte-regles" aria-labelledby="t-produits">
+                    <h2 id="t-produits">Durée et posologie d’un produit</h2>
+                    <p class="detail">L’emportent sur la durée générale. Laissez tout vide puis enregistrez pour retirer le réglage d’un produit.</p>
+                    <div class="ligne-regle">
+                        <label for="recherche-produit"><b>Ajouter un produit</b><small>Nom commercial, au moins 2 lettres.</small></label>
+                        <span class="valeur-regle">
+                            <input id="recherche-produit" type="search" style="width: 16em" @bind="recherche" @bind:event="oninput" @onkeydown="ToucheRecherche" />
+                            <button type="button" class="btn btn-secondaire" disabled="@(enCours || (recherche?.Trim().Length ?? 0) < 2)" @onclick="RechercherAsync">Chercher</button>
+                        </span>
+                    </div>
+                    @if (resultats is { Count: > 0 })
+                    {
+                        <ul class="liste-simple" data-zone="resultats-produits">
+                            @foreach (var p in resultats)
+                            {
+                                var produit = p;
+                                <li><button type="button" class="btn btn-lien" @onclick="() => Ajouter(produit)">@produit.NomCommercial @produit.Dosage @produit.Forme</button></li>
+                            }
+                        </ul>
+                    }
+                    @foreach (var r in lignes)
+                    {
+                        var ligne = r;
+                        <div class="ligne-regle" data-champ="traitement_produit">
+                            <span class="libelle-regle"><b>@ligne.Produit</b><small>@ligne.Resume</small></span>
+                            <span class="valeur-regle" style="flex-wrap: wrap; gap: 4px">
+                                <input type="text" inputmode="numeric" style="width: 4em" aria-label="@($"Durée (jours) pour {ligne.Produit}")" placeholder="jours"
+                                       value="@ligne.Duree" @oninput="e => ligne.Duree = Texte(e.Value)" />
+                                <span>j ·</span>
+                                <input type="text" inputmode="decimal" style="width: 4em" aria-label="@($"Quantité par prise pour {ligne.Produit}")" placeholder="1"
+                                       value="@ligne.ParPrise" @oninput="e => ligne.ParPrise = SaisieMontant.Normaliser(e.Value)" />
+                                <input type="text" list="unites-reglage" style="width: 8em" aria-label="@($"Unité pour {ligne.Produit}")" placeholder="comprimé"
+                                       value="@ligne.Unite" @oninput="e => ligne.Unite = Texte(e.Value)" />
+                                <span>×</span>
+                                <input type="text" inputmode="numeric" style="width: 3em" aria-label="@($"Prises par jour pour {ligne.Produit}")" placeholder="3"
+                                       value="@ligne.ParJour" @oninput="e => ligne.ParJour = Texte(e.Value)" />
+                                <span>par jour</span>
+                                <button type="button" class="btn btn-secondaire" disabled="@enCours" @onclick="() => EnregistrerProduitAsync(ligne)">Enregistrer</button>
+                            </span>
+                        </div>
+                    }
+                    <datalist id="unites-reglage">
+                        @foreach (var unite in reglages.UnitesProposees)
+                        {
+                            <option value="@unite"></option>
+                        }
+                    </datalist>
+                </section>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private TraitementsChifaDto? reglages;
+    private string? dureeGenerale;
+    private readonly List<LigneReglage> lignes = [];
+    private string? recherche;
+    private List<ProduitDto>? resultats;
+    private string? erreur, message;
+    private bool enCours;
+
+    private sealed class LigneReglage
+    {
+        public long ProduitId { get; init; }
+        public string Produit { get; init; } = "";
+        public string Duree { get; set; } = "";
+        public string ParPrise { get; set; } = "";
+        public string Unite { get; set; } = "";
+        public string ParJour { get; set; } = "";
+        public string Resume { get; set; } = "";
+    }
+
+    private static string Texte(object? valeur) => valeur?.ToString() ?? "";
+
+    protected override Task OnInitializedAsync() => ChargerAsync();
+
+    private async Task ChargerAsync()
+    {
+        var (r, err) = await Api.TraitementsChifaAsync();
+        erreur = err;
+        if (r is null) return;
+        reglages = r;
+        dureeGenerale = r.DureeGenerale?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        lignes.Clear();
+        lignes.AddRange(r.Produits.Select(Ligne));
+    }
+
+    private static LigneReglage Ligne(DefautTraitementProduitDto p) => new()
+    {
+        ProduitId = p.ProduitId, Produit = p.Produit,
+        Duree = p.DureeJours?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "",
+        ParPrise = p.Posologie is { } po ? SaisieMontant.Texte(po.ParPrise) : "", Unite = p.Posologie?.Unite ?? "",
+        ParJour = p.Posologie?.PrisesParJour.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "",
+        Resume = string.Join(" · ", new[] { p.DureeJours is { } d ? $"{d} jours" : null, p.Posologie?.Texte }.Where(x => x is not null))
+    };
+
+    private static int? Entier(string texte) =>
+        int.TryParse(texte.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
+
+    private async Task EnregistrerDureeGeneraleAsync()
+    {
+        (erreur, message) = (null, null);
+        var texte = dureeGenerale?.Trim() ?? "";
+        var duree = Entier(texte);
+        if (texte.Length > 0 && duree is not (>= 1 and <= ChoixTraitementChifa.DureeMax))
+        {
+            erreur = $"Durée : de 1 à {ChoixTraitementChifa.DureeMax} jours, ou vide.";
+            return;
+        }
+        enCours = true;
+        try
+        {
+            var (ok, err) = await Api.ReglerDureeGeneraleChifaAsync(duree);
+            if (!ok) { erreur = err; return; }
+            message = duree is null ? "Plus de durée générale." : $"Durée générale : {duree} jours.";
+            await ChargerAsync();
+        }
+        finally { enCours = false; }
+    }
+
+    private async Task EnregistrerProduitAsync(LigneReglage l)
+    {
+        (erreur, message) = (null, null);
+        var duree = l.Duree.Trim().Length == 0 ? null : Entier(l.Duree);
+        if (l.Duree.Trim().Length > 0 && duree is not (>= 1 and <= ChoixTraitementChifa.DureeMax))
+        {
+            erreur = $"{l.Produit} : durée de 1 à {ChoixTraitementChifa.DureeMax} jours, ou vide.";
+            return;
+        }
+        PosologieChifaDto? posologie = null;
+        var champs = new[] { l.ParPrise.Trim(), l.Unite.Trim(), l.ParJour.Trim() };
+        if (champs.Any(c => c.Length > 0))
+        {
+            if (SaisieMontant.Lire(l.ParPrise) is not { } parPrise || Entier(l.ParJour) is not { } parJour || l.Unite.Trim().Length == 0)
+            {
+                erreur = $"{l.Produit} : posologie complète (quantité par prise, unité, prises par jour) ou vide.";
+                return;
+            }
+            posologie = new PosologieChifaDto(parPrise, l.Unite.Trim(), parJour);
+        }
+        enCours = true;
+        try
+        {
+            var (ok, err) = await Api.ReglerTraitementProduitChifaAsync(l.ProduitId, new TraitementProduitChifaRequete(duree, posologie));
+            if (!ok) { erreur = err; return; }
+            message = duree is null && posologie is null ? $"{l.Produit} : réglage retiré." : $"{l.Produit} : réglage enregistré.";
+            await ChargerAsync();
+        }
+        finally { enCours = false; }
+    }
+
+    private async Task ToucheRecherche(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && (recherche?.Trim().Length ?? 0) >= 2) await RechercherAsync();
+    }
+
+    private async Task RechercherAsync()
+    {
+        (erreur, message) = (null, null);
+        var (r, err) = await Api.RechercherProduitsAsync(recherche!.Trim());
+        erreur = err;
+        resultats = r?.Take(20).ToList();
+    }
+
+    private void Ajouter(ProduitDto p)
+    {
+        resultats = null;
+        recherche = null;
+        if (lignes.Any(l => l.ProduitId == p.Id)) return;
+        lignes.Insert(0, new LigneReglage { ProduitId = p.Id, Produit = p.NomCommercial, Resume = "Pas encore réglé" });
+    }
+}

@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/officine/001 à 260 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/officine/001 à 261 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration/officine depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -8529,6 +8529,87 @@ CREATE TABLE public.fond_caisse_poste (
 --
 
 COMMENT ON TABLE public.fond_caisse_poste IS 'Script 260 : fond de caisse réglé par le titulaire pour un poste ; l''emporte sur parametre_caisse.fond_caisse_defaut';
+
+
+--
+-- Name: parametre_traitement_chifa; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.parametre_traitement_chifa (
+    id integer DEFAULT 1 NOT NULL,
+    duree_defaut integer,
+    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
+    modifie_par bigint,
+    CONSTRAINT parametre_traitement_chifa_id_check CHECK ((id = 1)),
+    CONSTRAINT parametre_traitement_chifa_duree_defaut_check CHECK (((duree_defaut IS NULL) OR ((duree_defaut >= 1) AND (duree_defaut <= 3650)))),
+    CONSTRAINT parametre_traitement_chifa_pkey PRIMARY KEY (id)
+);
+
+
+--
+-- Name: TABLE parametre_traitement_chifa; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.parametre_traitement_chifa IS 'Script 261 : durée du traitement proposée par défaut dans une vente Chifa (une ligne, id = 1)';
+
+
+--
+-- Name: traitement_defaut_produit; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.traitement_defaut_produit (
+    produit_id bigint NOT NULL,
+    duree_jours integer,
+    par_prise numeric(6,2),
+    unite text,
+    prises_par_jour integer,
+    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
+    modifie_par bigint,
+    CONSTRAINT traitement_defaut_produit_duree_jours_check CHECK (((duree_jours IS NULL) OR ((duree_jours >= 1) AND (duree_jours <= 3650)))),
+    CONSTRAINT traitement_defaut_produit_par_prise_check CHECK (((par_prise IS NULL) OR ((par_prise > (0)::numeric) AND (par_prise <= (100)::numeric)))),
+    CONSTRAINT traitement_defaut_produit_unite_check CHECK (((unite IS NULL) OR ((char_length(btrim(unite)) >= 1) AND (char_length(btrim(unite)) <= 30)))),
+    CONSTRAINT traitement_defaut_produit_prises_par_jour_check CHECK (((prises_par_jour IS NULL) OR ((prises_par_jour >= 1) AND (prises_par_jour <= 24)))),
+    CONSTRAINT ck_traitement_defaut_posologie CHECK ((((par_prise IS NULL) = (unite IS NULL)) AND ((unite IS NULL) = (prises_par_jour IS NULL)))),
+    CONSTRAINT ck_traitement_defaut_renseigne CHECK (((duree_jours IS NOT NULL) OR (par_prise IS NOT NULL))),
+    CONSTRAINT traitement_defaut_produit_pkey PRIMARY KEY (produit_id)
+);
+
+
+--
+-- Name: TABLE traitement_defaut_produit; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.traitement_defaut_produit IS 'Script 261 : durée et posologie proposées pour un produit dans une vente Chifa ; l''emportent sur parametre_traitement_chifa';
+
+
+--
+-- Name: vente_traitement_chifa; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.vente_traitement_chifa (
+    vente_id bigint NOT NULL,
+    produit_id bigint NOT NULL,
+    duree_jours integer,
+    source_duree text,
+    par_prise numeric(6,2),
+    unite text,
+    prises_par_jour integer,
+    CONSTRAINT vente_traitement_chifa_duree_jours_check CHECK (((duree_jours IS NULL) OR ((duree_jours >= 1) AND (duree_jours <= 3650)))),
+    CONSTRAINT vente_traitement_chifa_source_duree_check CHECK (((source_duree IS NULL) OR (source_duree = ANY (ARRAY['vendeur'::text, 'ordonnance'::text, 'produit'::text, 'general'::text])))),
+    CONSTRAINT vente_traitement_chifa_par_prise_check CHECK (((par_prise IS NULL) OR ((par_prise > (0)::numeric) AND (par_prise <= (100)::numeric)))),
+    CONSTRAINT vente_traitement_chifa_unite_check CHECK (((unite IS NULL) OR ((char_length(btrim(unite)) >= 1) AND (char_length(btrim(unite)) <= 30)))),
+    CONSTRAINT vente_traitement_chifa_prises_par_jour_check CHECK (((prises_par_jour IS NULL) OR ((prises_par_jour >= 1) AND (prises_par_jour <= 24)))),
+    CONSTRAINT ck_vente_traitement_posologie CHECK ((((par_prise IS NULL) = (unite IS NULL)) AND ((unite IS NULL) = (prises_par_jour IS NULL)))),
+    CONSTRAINT ck_vente_traitement_source CHECK (((duree_jours IS NULL) = (source_duree IS NULL))),
+    CONSTRAINT vente_traitement_chifa_pkey PRIMARY KEY (vente_id, produit_id)
+);
+
+
+--
+-- Name: TABLE vente_traitement_chifa; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.vente_traitement_chifa IS 'Script 261 : durée et posologie retenues pour un produit d''une vente CNAS ou CASNOS (liste CHIFA, saisie dans CHIFA-Officine)';
 
 
 --
@@ -24706,6 +24787,46 @@ ALTER TABLE ONLY public.comptage_ouverture_caisse
 
 ALTER TABLE ONLY public.fond_caisse_poste
     ADD CONSTRAINT fond_caisse_poste_modifie_par_fkey FOREIGN KEY (modifie_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: parametre_traitement_chifa parametre_traitement_chifa_modifie_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.parametre_traitement_chifa
+    ADD CONSTRAINT parametre_traitement_chifa_modifie_par_fkey FOREIGN KEY (modifie_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: traitement_defaut_produit traitement_defaut_produit_produit_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.traitement_defaut_produit
+    ADD CONSTRAINT traitement_defaut_produit_produit_id_fkey FOREIGN KEY (produit_id) REFERENCES public.produit(id);
+
+
+--
+-- Name: traitement_defaut_produit traitement_defaut_produit_modifie_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.traitement_defaut_produit
+    ADD CONSTRAINT traitement_defaut_produit_modifie_par_fkey FOREIGN KEY (modifie_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: vente_traitement_chifa vente_traitement_chifa_vente_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vente_traitement_chifa
+    ADD CONSTRAINT vente_traitement_chifa_vente_id_fkey FOREIGN KEY (vente_id) REFERENCES public.vente(id);
+
+
+--
+-- Name: vente_traitement_chifa vente_traitement_chifa_produit_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vente_traitement_chifa
+    ADD CONSTRAINT vente_traitement_chifa_produit_id_fkey FOREIGN KEY (produit_id) REFERENCES public.produit(id);
 
 
 --

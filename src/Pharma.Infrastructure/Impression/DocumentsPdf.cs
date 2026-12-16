@@ -553,6 +553,12 @@ public sealed partial class DocumentsPdf : IDocumentsPdf, Pharma.Application.Rap
                 d.Format.KeepWithNext = true;
                 var q = section.AddParagraph("  " + Pharma.Domain.Ventes.ListeChifaVente.QuantiteDuree(l));
                 q.Format.SpaceAfter = Unit.FromPoint(2);
+                // Lot 2 du connecteur Chifa (script 261) : posologie sous la quantité, si elle est renseignée
+                if (Pharma.Domain.Ventes.ListeChifaVente.TextePosologie(l) is { } posologie)
+                {
+                    q.Format.KeepWithNext = true;
+                    section.AddParagraph("  " + posologie).Format.SpaceAfter = Unit.FromPoint(2);
+                }
             }
         }
         var note = section.AddParagraph(V(L("merci")));

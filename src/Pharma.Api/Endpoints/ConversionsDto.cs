@@ -12,6 +12,18 @@ namespace Pharma.Api.Endpoints;
 /// <summary>Modèles de l'Application vers le contrat HTTP partagé avec les postes (Pharma.Shared).</summary>
 internal static class ConversionsDto
 {
+    // ---- Durée et posologie Chifa (lot 2 du connecteur Chifa, script 261) ----
+    public static Pharma.Domain.Ventes.PosologieChifa? Posologie(PosologieChifaDto? p) =>
+        p is null ? null : new Pharma.Domain.Ventes.PosologieChifa(p.ParPrise, p.Unite ?? "", p.PrisesParJour);
+
+    public static PosologieChifaDto? Dto(Pharma.Domain.Ventes.PosologieChifa? p) => p is null ? null : new PosologieChifaDto(p.ParPrise, p.Unite, p.PrisesParJour);
+
+    public static IReadOnlyList<Pharma.Domain.Ventes.TraitementChifa>? Traitements(IReadOnlyList<TraitementChifaDto>? t) =>
+        t?.Select(x => new Pharma.Domain.Ventes.TraitementChifa(x.ProduitId, x.DureeJours, Posologie(x.Posologie), x.SourceDuree)).ToList();
+
+    public static LigneListeChifaDto Dto(Pharma.Domain.Ventes.LigneListeChifa l) => new(l.ProduitId, l.Produit, l.CodeCnas, l.NomCnas, l.Quantite,
+        l.DureeJours, Dto(l.Posologie), l.SourceDuree, l.Avertissement);
+
     public static ConnexionReponse VersDto(this Session s) => new(s.Jeton, s.NomComplet, s.ExpireLe, s.DoitChangerMotDePasse);
 
     public static ProduitDto VersDto(this ProduitResume p) =>
