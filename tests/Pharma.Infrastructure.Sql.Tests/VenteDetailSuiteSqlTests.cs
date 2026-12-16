@@ -115,6 +115,25 @@ public sealed class VenteDetailSuiteSqlTests(CopieSql copie) : IClassFixture<Cop
     }
 
     [FactSql]
+    public async Task Un_comptage_d_unites_n_est_jamais_ecrase_il_est_efface_puis_refait()
+    {
+        var (employe, lot, boites, vente) = await LotIdentifieAsync(2);
+        await SortirAsync(lot, await LigneAsync(vente, lot, 15), 15, employe, boites[0]);   // 5 restantes
+        var inv = await D.InventaireAsync(employe, (lot, 1));
+        var sql = new InventairesSql(copie.Source);
+
+        await sql.EnregistrerUnitesAsync(inv.Lignes[0], 4, employe);
+        var e = await Assert.ThrowsAsync<RegleMetierException>(() => sql.EnregistrerUnitesAsync(inv.Lignes[0], 6, employe));
+        Assert.Contains("déjà comptées (4)", e.Message);
+        Assert.Equal(4, await D.LireAsync<int>("SELECT compte_unites FROM ligne_inventaire WHERE id = @i", ("i", inv.Lignes[0])));
+
+        await sql.EnregistrerUnitesAsync(inv.Lignes[0], null, employe);
+        Assert.Equal(0, await Compter("SELECT count(*) FROM ligne_inventaire WHERE id = @i AND (compte_unites IS NOT NULL OR theorique_unites IS NOT NULL)", ("i", inv.Lignes[0])));
+        await sql.EnregistrerUnitesAsync(inv.Lignes[0], 6, employe);
+        Assert.Equal(6, await D.LireAsync<int>("SELECT compte_unites FROM ligne_inventaire WHERE id = @i", ("i", inv.Lignes[0])));
+    }
+
+    [FactSql]
     public async Task Unites_perimees_sorties_sans_boite_entiere()
     {
         var (employe, lot, boites, vente) = await LotIdentifieAsync(2);

@@ -112,7 +112,10 @@ public sealed class ProduitsModificationSql(NpgsqlDataSource db) : IProduitsModi
             classe.Parameters.AddWithValue(f.Id);
             classe.Parameters.AddWithValue(f.Classe);
             if (await classe.ExecuteScalarAsync(ct) is string avant && avant is not ("psychotrope" or "stupefiant"))
+            {
                 await Catalogue.NomenclatureSql.InscrireOuvertureAsync(cnx, tx, f.Id, utilisateurId, ct);
+                await Catalogue.VenteDetailProduitsSql.RetirerSousRegistreAsync(cnx, tx, f.Id, utilisateurId, ct);
+            }
         }
         await tx.CommitAsync(ct);
     }

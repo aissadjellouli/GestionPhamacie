@@ -19,6 +19,13 @@ public static class VenteDetailSql
     /// produit). Colonnes : cree_le, type, lot_id, utilisateur_id, reference, unites (positives), valeur. Lu par les rapports des sorties,
     /// le pilotage et la surveillance, qui lisent les boîtes dans mouvement_stock.
     /// </summary>
+    /// <summary>
+    /// Stock d'un lot en boîtes équivalentes (relecture du 2026-12-16) : boîtes entières + unités des boîtes ouvertes ÷ contenance du produit
+    /// (figée tant que le lot a des unités ouvertes). Sert à la valeur du stock ; <paramref name="lot"/> : alias SQL de la table lot.
+    /// </summary>
+    internal static string BoitesEquivalentes(string lot) =>
+        $"({lot}.quantite_disponible + {lot}.unites_entamees::numeric / COALESCE(NULLIF((SELECT pc.contenance FROM produit pc WHERE pc.id = {lot}.produit_id), 0), 1))";
+
     internal const string UnitesSortiesSql = """
         SELECT md.cree_le, md.type, md.lot_id, md.utilisateur_id, md.reference, -md.unites AS unites,
                -md.unites * lo.prix_achat_ht / COALESCE(NULLIF(b.unites_par_boite, 0), NULLIF(p.contenance, 0), 1) AS valeur

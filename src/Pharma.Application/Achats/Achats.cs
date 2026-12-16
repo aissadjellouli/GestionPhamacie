@@ -457,8 +457,12 @@ public sealed class Receptionner(IAchats achats, IPermissionService droits, IHor
         if (lots.Count == 0) return null;
         if (string.IsNullOrWhiteSpace(s.MotifPeremptionCode) || motifs is null)
             throw new RegleMetierException(RegleAchats.MessagePeremptionCourte(lots, mois), RegleAchats.ChampMotifPeremption);
-        var (code, libelle, _) = await motifs.ChoisirAsync(Pharma.Domain.Referentiels.RegleMotifs.ReceptionPeremptionCourte,
-            s.MotifPeremptionCode, s.MotifPeremptionTexte, "d’accepter un lot à péremption trop courte", ct);
+        // Écart validé : motif gardé avec la facture, accepté même désactivé depuis (relecture du 2026-12-16)
+        var (code, libelle, _) = controleFait
+            ? await motifs.ChoisirGardeAsync(Pharma.Domain.Referentiels.RegleMotifs.ReceptionPeremptionCourte,
+                s.MotifPeremptionCode, s.MotifPeremptionTexte, "d’accepter un lot à péremption trop courte", ct)
+            : await motifs.ChoisirAsync(Pharma.Domain.Referentiels.RegleMotifs.ReceptionPeremptionCourte,
+                s.MotifPeremptionCode, s.MotifPeremptionTexte, "d’accepter un lot à péremption trop courte", ct);
         return new AcceptationPeremptionCourte(lots, mois, code, libelle);
     }
 

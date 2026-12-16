@@ -32,6 +32,14 @@ public sealed class MotifsActifs(IMotifsReglables motifs)
     public async Task<(string Code, string Libelle, string? Texte)> ChoisirAsync(string liste, string? code, string? texte, string quoi,
         CancellationToken ct = default) =>
         RegleMotifs.Choisir(await ExecuterAsync(liste, ct), code, texte, quoi);
+
+    /// <summary>
+    /// Motif choisi plus tôt et gardé avec une saisie (écart de réception validé, relecture du 2026-12-16) : accepté même s'il a été
+    /// désactivé depuis ; un code qui n'existe pas dans la liste reste refusé.
+    /// </summary>
+    public async Task<(string Code, string Libelle, string? Texte)> ChoisirGardeAsync(string liste, string? code, string? texte, string quoi,
+        CancellationToken ct = default) =>
+        RegleMotifs.Choisir((await motifs.ListerAsync(RegleMotifs.ExigerListe(liste), ct)).Select(m => m with { Actif = true }).ToList(), code, texte, quoi);
 }
 
 /// <summary>Tableau de gestion (Administration › Motifs et catégories) : filtré et paginé ; droit admin.parametres.</summary>

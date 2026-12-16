@@ -110,7 +110,7 @@ public sealed class CampagnesInventaireSql(NpgsqlDataSource db) : ICampagnesInve
         await using (var cmd = new NpgsqlCommand($"""
             INSERT INTO campagne_inventaire_ligne (campagne_id, lot_id, produit, numero_lot, date_peremption, rayon, quantite, prix_achat_ht, valeur)
             SELECT $1, l.id, p.nom_commercial, l.numero_lot, l.date_peremption, lots.rayon, l.quantite_disponible, l.prix_achat_ht,
-                   round(l.quantite_disponible * l.prix_achat_ht, 2)
+                   round({Caisse.VenteDetailSql.BoitesEquivalentes("l")} * l.prix_achat_ht, 2)
             FROM ({LotsParRayon}) lots JOIN lot l ON l.id = lots.lot_id JOIN produit p ON p.id = l.produit_id
             """, cx, tx))
         {

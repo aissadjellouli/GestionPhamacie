@@ -12,7 +12,8 @@ public sealed class MobileSql(NpgsqlDataSource db) : IMobile
         await using var cmd = db.CreateCommand("""
             SELECT c.produit_id, c.lot_id, c.source,
                    (SELECT b.statut FROM boite b WHERE b.code_etiquette = $1),
-                   (SELECT b.id FROM boite b WHERE b.code_etiquette = $1)
+                   (SELECT b.id FROM boite b WHERE b.code_etiquette = $1),
+                   (SELECT b.unites_restantes FROM boite b WHERE b.code_etiquette = $1 AND b.statut = 'entamee')
             FROM rechercher_par_code($1) c LIMIT 1
             """);
         cmd.Parameters.AddWithValue(code);
@@ -20,7 +21,7 @@ public sealed class MobileSql(NpgsqlDataSource db) : IMobile
         if (!await r.ReadAsync(ct)) return null;
         var type = r.GetString(2) switch { "etiquette_boite" => "boite", "code_interne" => "lot", _ => "produit" };
         return new CodeResolu(r.GetInt64(0), r.IsDBNull(1) ? null : r.GetInt64(1), type, r.IsDBNull(3) ? null : r.GetString(3),
-            type == "boite" && !r.IsDBNull(4) ? r.GetInt64(4) : null);
+            type == "boite" && !r.IsDBNull(4) ? r.GetInt64(4) : null, r.IsDBNull(5) ? null : r.GetInt32(5));
     }
 
     public async Task<CodeResolu?> ResoudreDataMatrixAsync(string gtin, string? numeroLot, string? numeroSerie, CancellationToken ct = default,
@@ -37,7 +38,8 @@ public sealed class MobileSql(NpgsqlDataSource db) : IMobile
                              -- Deux lots du même n° (deux dates) : celui de la date lue sur la boîte
                              ORDER BY (l.date_peremption = $4) DESC NULLS LAST, l.quantite_disponible DESC, l.id LIMIT 1)),
                    (SELECT b.statut FROM boite b WHERE b.gtin = $1 AND b.numero_serie = $3),
-                   (SELECT b.id FROM boite b WHERE b.gtin = $1 AND b.numero_serie = $3)
+                   (SELECT b.id FROM boite b WHERE b.gtin = $1 AND b.numero_serie = $3),
+                   (SELECT b.unites_restantes FROM boite b WHERE b.gtin = $1 AND b.numero_serie = $3 AND b.statut = 'entamee')
             FROM p
             """);
         cmd.Parameters.AddWithValue(gtin);
@@ -49,7 +51,7 @@ public sealed class MobileSql(NpgsqlDataSource db) : IMobile
         var statut = r.IsDBNull(2) ? null : r.GetString(2);
         long? lot = r.IsDBNull(1) ? null : r.GetInt64(1);
         return new CodeResolu(r.GetInt64(0), lot, statut is not null ? "boite" : lot is not null ? "lot" : "produit", statut,
-            r.IsDBNull(3) ? null : r.GetInt64(3));
+            r.IsDBNull(3) ? null : r.GetInt64(3), r.IsDBNull(4) ? null : r.GetInt32(4));
     }
 
     public async Task<FicheProduit?> FicheAsync(long produitId, CancellationToken ct = default)
@@ -80,7 +82,8 @@ public sealed class MobileSql(NpgsqlDataSource db) : IMobile
             JOIN fournisseur f ON f.id = l.fournisseur_id
             -- Filtre par produit dans la vue : le calcul (fenêtre par produit) se limite aux lots de ce produit
             LEFT JOIN (SELECT lot_id, niveau FROM v_risque_peremption WHERE produit_id = $1) v ON v.lot_id = l.id
-            WHERE l.produit_id = $1 AND l.quantite_disponible > 0
+            -- Vente au détail (script 257) : un lot qui n'a plus que des unités dans une boîte ouverte reste en stock (0 boîte entière)
+            WHERE l.produit_id = $1 AND (l.quantite_disponible > 0 OR l.unites_entamees > 0)
             ORDER BY l.date_peremption, l.id
             """);
         lots.Parameters.AddWithValue(produitId);

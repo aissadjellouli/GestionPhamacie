@@ -485,8 +485,13 @@ if (!app.Environment.IsDevelopment() && !demo.Actif && !veille
     app.Logger.LogWarning("{Avertissement}", exposition);
     try
     {
-        using var porteeExposition = app.Services.CreateScope();
-        await porteeExposition.ServiceProvider.GetRequiredService<Pharma.Application.Notifications.IAlertesTitulaire>().SecuriteAsync(exposition, false);
+        // Au plus une alerte par jour pour un même avertissement (relecture du 2026-12-16) : le journal garde le jour de l'envoi
+        if (await Pharma.Infrastructure.SecuriteBase.ExpositionBaseSql.PremiereFoisAujourdhuiAsync(
+                builder.Configuration.GetConnectionString("Pharmacie") ?? "", exposition))
+        {
+            using var porteeExposition = app.Services.CreateScope();
+            await porteeExposition.ServiceProvider.GetRequiredService<Pharma.Application.Notifications.IAlertesTitulaire>().SecuriteAsync(exposition, false);
+        }
     }
     catch (Exception e) when (e is not OperationCanceledException)
     {

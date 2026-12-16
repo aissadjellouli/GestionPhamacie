@@ -17,7 +17,7 @@ internal sealed class InventairesEnMemoire : IInventaires
     public List<(long Ligne, int Compte)> Comptages { get; } = [];
     /// <summary>Vente au détail (script 257) : unités comptées dans les boîtes ouvertes.</summary>
     public List<(long Ligne, int Unites)> ComptagesUnites { get; } = [];
-    public Task EnregistrerUnitesAsync(long ligneId, int unites, long u, CancellationToken ct = default) { ComptagesUnites.Add((ligneId, unites)); return Task.CompletedTask; }
+    public Task EnregistrerUnitesAsync(long ligneId, int? unites, long u, CancellationToken ct = default) { ComptagesUnites.Add((ligneId, unites ?? -1)); return Task.CompletedTask; }
     public List<(long Ligne, bool Valider)> Decides { get; } = [];
     public long? LotScanne { get; set; } = 102;
 

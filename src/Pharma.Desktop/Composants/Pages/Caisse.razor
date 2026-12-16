@@ -3725,6 +3725,27 @@
             erreur = $"{b.Produit} : cette boîte est déjà au panier (même étiquette scannée deux fois).";
             return;
         }
+        // Boîte déjà ouverte au détail (relecture du 2026-12-16) : ligne au détail sur cette boîte, au plus ses unités restantes
+        if (b.UnitesRestantes is { } restantes && b.BoiteId is { } ouverte)
+        {
+            if (b.Lot.UnitesDetail is not { } c || c < 2 || tiersPayant || reservationQarib is not null)
+            {
+                erreur = $"{b.Produit} : boîte ouverte ({restantes} unité(s) restante(s)) : elle ne se vend qu’au détail, impossible "
+                    + (tiersPayant ? "en tiers payant." : reservationQarib is not null ? "sur une réservation Qarib." : "pour ce produit.");
+                return;
+            }
+            var unite = new LignePanier
+            {
+                ProduitId = b.ProduitId, Nom = b.Produit, Prix = Math.Round(b.PrixPublic / c, 2, MidpointRounding.AwayFromZero),
+                Lot = b.Lot with { Quantite = restantes }, StockProduit = b.StockProduit, BoiteScannee = true,
+                Quantite = 1, QuantiteDemandee = 1, UnitesParBoite = c, UnitesEntamees = restantes, PrixBoite = b.PrixPublic
+            };
+            unite.Boites.Add(ouverte);
+            lignes.Add(unite);
+            (ligneAVoir, derniereAjoutee) = (unite, unite);
+            await RecalculerAsync();
+            return;
+        }
         var existante = lignes.FirstOrDefault(l => l.ProduitId == b.ProduitId && l.Lot?.LotId == b.Lot.LotId && l.InstanceLigneId is null && !l.EstDetail);
         if (existante is not null)
         {
@@ -4211,8 +4232,14 @@
         }
         if (lignes.FirstOrDefault(x => x.ProduitId == l.ProduitId && x.EstDetail && x.Boites.Count == 0) is { } dejaAuDetail)
         {
+            // Relecture du 2026-12-16 : la boîte ne quitte la ligne que si une unité peut vraiment s'ajouter au détail
+            if (dejaAuDetail.Quantite >= dejaAuDetail.Lot!.Quantite)
+            {
+                erreur = $"{l.Nom} : la ligne au détail a déjà toutes les unités vendables de son lot ({dejaAuDetail.Lot.Quantite}).";
+                return;
+            }
             await ChangerAsync(l, -1);
-            if (dejaAuDetail.Quantite < dejaAuDetail.Lot!.Quantite) await ChangerAsync(dejaAuDetail, +1);
+            await ChangerAsync(dejaAuDetail, +1);
             return;
         }
         var (d, e) = await Api.LotDetailAsync(l.ProduitId);
@@ -4239,6 +4266,8 @@
     /// </summary>
     private async Task<LignePanier?> AjouterUnitesSansBoiteAsync(long produitId, string nom, decimal prix)
     {
+        // Mêmes conditions que le lien « Vendre au détail » : jamais en tiers payant ni sur une réservation Qarib (relecture du 2026-12-16)
+        if (tiersPayant || reservationQarib is not null) return null;
         if (lignes.FirstOrDefault(x => x.ProduitId == produitId && x.EstDetail && x.Boites.Count == 0 && x.InstanceLigneId is null) is { } existante)
         {
             if (existante.Quantite >= existante.Lot!.Quantite) return null;

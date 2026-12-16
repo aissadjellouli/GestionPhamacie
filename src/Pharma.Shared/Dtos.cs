@@ -811,7 +811,8 @@ public sealed record EtatSensiblesDto(int Produits, DateTime? Dernier, long? EnC
 public sealed record CommencerInventaireRequete(string Rayon, bool Aide = false);
 public sealed record ComptageRequete(int Compte, DateOnly? DateVerifiee);
 /// <summary>Vente au détail (script 257) : unités comptées dans les boîtes ouvertes d'un lot.</summary>
-public sealed record ComptageUnitesRequete(int Unites);
+/// <summary>Unites null : efface le comptage pour le refaire (un comptage saisi n'est jamais écrasé).</summary>
+public sealed record ComptageUnitesRequete(int? Unites);
 public sealed record ScanInventaireRequete(string Code);
 /// <summary>DonneesNonLues (2026-12-14) : Data Matrix lu en partie seulement, alerte non bloquante (la boîte est comptée).</summary>
 public sealed record ScanInventaireDto(long LigneId, string Produit, string NumeroLot, int Compte, bool DonneesNonLues = false);
@@ -847,7 +848,7 @@ public sealed record IdsRequete(IReadOnlyList<long> Ids);
 /// <summary>Boîte scannée en caisse : son lot est servi ; LotConseille périme avant elle (péremption proche).</summary>
 public sealed record BoiteCaisseDto(long ProduitId, string Produit, decimal PrixPublic, int StockProduit,
     LotFefoDto Lot, LotFefoDto? LotConseille, string? Avertissement, string? Emplacement = null, string? CouleurAvertissement = null,
-    long? BoiteId = null);
+    long? BoiteId = null, int? UnitesRestantes = null);
 
 /// <summary>Seuil d'alerte de stock d'un produit : SeuilManuel (saisi) remplace SeuilAuto ; null = automatique.</summary>
 public sealed record SeuilStockDto(long ProduitId, string Nom, int Stock, decimal VentesParJour, int SeuilAuto, int? SeuilManuel, int SeuilApplique, string Statut);
@@ -899,7 +900,8 @@ public sealed record ActiviteVendeurDto(long EmployeId, string Employe, int Vent
     int VentesDon, decimal Dons, int Beneficiaires, int AnnuleesVendues, decimal MontantAnnuleesVendues, int AnnuleesParLui, decimal MontantAnnuleesParLui);
 public sealed record VendeursDto(IReadOnlyList<ActiviteVendeurDto> Vendeurs, ActiviteVendeurDto Total);
 public sealed record BeneficiairesDto(PageDto<PatientBeneficiaireDto> Page, IReadOnlyList<CaissierPeriodeDto> Caissiers, bool NomsReserves, int VentesSansPatient);
-public sealed record ProduitVenduDto(string Produit, int Quantite, decimal ChiffreAffaires);
+/// <summary>Quantite : boîtes équivalentes (une décimale pour la vente au détail).</summary>
+public sealed record ProduitVenduDto(string Produit, decimal Quantite, decimal ChiffreAffaires);
 /// <summary>
 /// Retour client lié à la période : enregistré pendant la période (DeduitDansLaPeriode : son montant diminue le chiffre de la période),
 /// ou portant sur une vente de la période et enregistré un autre jour (pour information, sans effet sur le chiffre de la période).

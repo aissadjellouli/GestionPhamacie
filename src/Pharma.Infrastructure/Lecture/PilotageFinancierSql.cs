@@ -78,10 +78,10 @@ public sealed class PilotageFinancierSql(NpgsqlDataSource db) : IPilotageFinanci
     }
 
     /// <summary>Produits dormants : même règle que l'alerte « dormant » (v_etat_stock) : lots non périmés et non bloqués.</summary>
-    private const string Dormants = """
+    private static readonly string Dormants = $"""
         WITH prm AS (SELECT COALESCE($1::int, (SELECT jours_dormant FROM parametre_alerte WHERE id = 1), 90) AS j),
-        s AS (SELECT produit_id, sum(quantite_disponible)::int AS q, ROUND(sum(quantite_disponible * COALESCE(prix_achat_ht, 0)), 2) AS val
-              FROM lot WHERE quantite_disponible > 0 AND (date_peremption IS NULL OR date_peremption > current_date) AND NOT bloque
+        s AS (SELECT produit_id, sum(quantite_disponible)::int AS q, ROUND(sum({Caisse.VenteDetailSql.BoitesEquivalentes("lot")} * COALESCE(prix_achat_ht, 0)), 2) AS val
+              FROM lot WHERE (quantite_disponible > 0 OR unites_entamees > 0) AND (date_peremption IS NULL OR date_peremption > current_date) AND NOT bloque
               GROUP BY produit_id),
         d AS (SELECT lv.produit_id, max(v.date_vente) AS dv FROM ligne_vente lv JOIN vente v ON v.id = lv.vente_id
               WHERE v.statut = 'validee' AND lv.produit_id IS NOT NULL GROUP BY lv.produit_id),
@@ -105,9 +105,9 @@ public sealed class PilotageFinancierSql(NpgsqlDataSource db) : IPilotageFinanci
                    (SELECT COALESCE(sum(val), 0) FROM x),
                    (SELECT count(*)::int FROM v_etat_stock WHERE statut = 'rupture'),
                    (SELECT count(DISTINCT produit_id)::int FROM rupture_grossiste WHERE fin IS NULL),
-                   (SELECT COALESCE(ROUND(sum(quantite_disponible * COALESCE(prix_achat_ht, 0)), 2), 0) FROM lot
-                    WHERE quantite_disponible > 0 AND (bloque OR date_peremption <= current_date)),
-                   (SELECT count(*)::int FROM lot WHERE quantite_disponible > 0 AND (bloque OR date_peremption <= current_date))
+                   (SELECT COALESCE(ROUND(sum({Caisse.VenteDetailSql.BoitesEquivalentes("lot")} * COALESCE(prix_achat_ht, 0)), 2), 0) FROM lot
+                    WHERE (quantite_disponible > 0 OR unites_entamees > 0) AND (bloque OR date_peremption <= current_date)),
+                   (SELECT count(*)::int FROM lot WHERE (quantite_disponible > 0 OR unites_entamees > 0) AND (bloque OR date_peremption <= current_date))
             """, Seuil(seuilDormantJours));
         await using var r = await cmd.ExecuteReaderAsync(ct);
         await r.ReadAsync(ct);

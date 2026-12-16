@@ -166,7 +166,11 @@ public sealed class NomenclatureSql(NpgsqlDataSource db) : INomenclature
 
         // Le produit entre sous registre (psychotrope, stupéfiant) avec du stock : solde d'ouverture par lot, comme au
         // démarrage du registre (024), sinon la première délivrance donnerait un solde négatif. Une seule fois par produit.
-        if (classe is "psychotrope" or "stupefiant") await InscrireOuvertureAsync(cx, tx, produitId, utilisateurId, ct);
+        if (classe is "psychotrope" or "stupefiant")
+        {
+            await InscrireOuvertureAsync(cx, tx, produitId, utilisateurId, ct);
+            await VenteDetailProduitsSql.RetirerSousRegistreAsync(cx, tx, produitId, utilisateurId, ct);
+        }
         await Pharma.Infrastructure.SecondServeur.ReplicationSynchrone.ValiderAsync(db, cx, tx, synchrone, ct);
         return ancienne;
     }

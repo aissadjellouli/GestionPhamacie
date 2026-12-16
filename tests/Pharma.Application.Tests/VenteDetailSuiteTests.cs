@@ -75,6 +75,21 @@ public class VenteDetailSuiteTests
     }
 
     [Fact]
+    public async Task Compter_les_unites_exige_une_boite_ouverte_et_n_ecrase_jamais_un_comptage()
+    {
+        // Relecture du 2026-12-16 : produit à contenance connue mais lot sans boîte ouverte : refusé (point 8)
+        var sansBoite = AvecUnites(null, null, entamees: 0);
+        await Assert.ThrowsAsync<RegleMetierException>(() => new CompterUnitesLot(sansBoite, new DroitsFactices("stock.ajuster")).ExecuterAsync(5, 1, 3, 2));
+
+        // Comptage déjà saisi (inventaire à plusieurs) : refusé, puis effacé (null) pour être refait (point 13)
+        var deja = AvecUnites(7, null, entamees: 12);
+        var e = await Assert.ThrowsAsync<RegleMetierException>(() => new CompterUnitesLot(deja, new DroitsFactices("stock.ajuster")).ExecuterAsync(5, 1, 9, 2));
+        Assert.Contains("déjà comptées (7)", e.Message);
+        await new CompterUnitesLot(deja, new DroitsFactices("stock.ajuster")).ExecuterAsync(5, 1, null, 2);
+        Assert.Equal((1L, -1), Assert.Single(deja.ComptagesUnites));
+    }
+
+    [Fact]
     public async Task Pendant_le_comptage_les_unites_theoriques_sont_cachees()
     {
         var depot = AvecUnites(compteUnites: null, theoriqueUnites: 12, entamees: 12);

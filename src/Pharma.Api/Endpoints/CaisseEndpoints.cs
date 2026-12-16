@@ -28,8 +28,13 @@ internal static class CaisseEndpoints
                 var d = await detail.LireAsync(b.ProduitId, ct);
                 var unitesDetail = d is { Autorise: true, SousRegistre: false, Contenance: >= Pharma.Domain.Ventes.RegleVenteDetail.ContenanceMinimum } ? d.Contenance : null;
                 LotFefoDto Lot(LotCaisse l) => new(l.LotId, l.NumeroLot, l.DatePeremption, l.Quantite, l.Fournisseur, [], b.StockProduit, unitesDetail);
+                // Boîte déjà ouverte au détail : vendable seulement à l'unité, et seulement si le produit l'est encore
+                if (b.UnitesRestantes is { } restantes && unitesDetail is null)
+                    throw new Pharma.Domain.Commun.RegleMetierException($"{b.Produit} : boîte ouverte ({restantes} unité(s) restante(s)), mais le produit "
+                        + "n’est plus autorisé à la vente au détail. Mettez-la de côté et signalez-la au titulaire.", Pharma.Domain.Ventes.RegleVenteDetail.ChampDetail);
                 return Results.Ok(new ScanBoiteCaisseDto(new BoiteCaisseDto(b.ProduitId, b.Produit, b.PrixPublic, b.StockProduit, Lot(b.Lot),
-                    b.LotConseille is null ? null : Lot(b.LotConseille), b.Avertissement, b.Emplacement, b.CouleurAvertissement, b.BoiteId),
+                    b.LotConseille is null ? null : Lot(b.LotConseille), b.Avertissement, b.Emplacement, b.CouleurAvertissement, b.BoiteId,
+                    b.UnitesRestantes),
                     scan.DonneesNonLues));
             })
            .ExigerPermission(Permissions.CaisseVendre);

@@ -47,6 +47,41 @@ public sealed class VenteDetailProduitsSql(NpgsqlDataSource db, Pharma.Applicati
         Pharma.Domain.Ventes.RegleVenteDetail.VerifierChangementContenance(nom, autorise, unites);
     }
 
+    /// <summary>
+    /// Produit classé sous registre (psychotrope, stupéfiant ; fiche produit, nomenclature, classement du titulaire) : l'autorisation au
+    /// détail est retirée dans la même transaction (relecture du 2026-12-16, décret 19-379 : registre tenu à la boîte). Les unités des
+    /// boîtes ouvertes restent au lot, invendables (vente au détail refusée sous registre) : elles ne sortent que par une sortie de stock
+    /// (périmé ou cassé). Inscrit au journal (vente_detail_retiree, raison, unités ouvertes) quand il y avait une autorisation ou des unités.
+    /// </summary>
+    internal static async Task RetirerSousRegistreAsync(NpgsqlConnection cx, NpgsqlTransaction tx, long produitId, long utilisateurId, CancellationToken ct)
+    {
+        bool retiree;
+        await using (var del = new NpgsqlCommand("DELETE FROM produit_vente_detail WHERE produit_id = $1", cx, tx))
+        {
+            del.Parameters.AddWithValue(produitId);
+            retiree = await del.ExecuteNonQueryAsync(ct) > 0;
+        }
+        int unites;
+        string nom;
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT p.nom_commercial, COALESCE((SELECT sum(l.unites_entamees) FROM lot l WHERE l.produit_id = p.id), 0)::int
+            FROM produit p WHERE p.id = $1
+            """, cx, tx))
+        {
+            cmd.Parameters.AddWithValue(produitId);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            if (!await r.ReadAsync(ct)) return;
+            (nom, unites) = (r.GetString(0), r.GetInt32(1));
+        }
+        if (!retiree && unites == 0) return;
+        await Securite.JournalSql.EcrireAsync(cx, tx, utilisateurId, AutoriserVenteDetail.ActionRetiree, "produit", produitId,
+            new Dictionary<string, object?>
+            {
+                ["produit"] = nom, ["raison"] = "produit classé sous registre (psychotrope ou stupéfiant)", ["unites_ouvertes"] = unites,
+                ["suite"] = unites > 0 ? "unités des boîtes ouvertes invendables : à sortir du stock (périmé ou cassé)" : null
+            }, null, ct);
+    }
+
     public async Task EnregistrerAsync(long produitId, bool autorise, long utilisateurId, JournalDansTransaction journal, CancellationToken ct = default)
     {
         await using var cx = await db.OpenConnectionAsync(ct);

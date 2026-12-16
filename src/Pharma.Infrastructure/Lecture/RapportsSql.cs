@@ -139,7 +139,8 @@ public sealed class RapportsSql(NpgsqlDataSource db) : IRapports
             ,
             vd AS (SELECT n.produit_id, SUM(n.quantite) AS quantite, SUM(n.net) AS net FROM n GROUP BY n.produit_id),
             rt AS (SELECT x.produit_id, SUM(x.quantite) AS quantite, SUM(x.montant) AS montant FROM ({LignesRendues}) x GROUP BY x.produit_id)
-            SELECT p.nom_commercial, (COALESCE(vd.quantite, 0) - COALESCE(rt.quantite, 0))::int,
+            -- Boîtes équivalentes à une décimale : un produit vendu au détail n'est plus compté 0 (relecture du 2026-12-16)
+            SELECT p.nom_commercial, ROUND(COALESCE(vd.quantite, 0) - COALESCE(rt.quantite, 0), 1),
                    ROUND(COALESCE(vd.net, 0) - COALESCE(rt.montant, 0), 2)
             FROM (SELECT produit_id FROM vd UNION SELECT produit_id FROM rt) t
             JOIN produit p ON p.id = t.produit_id
@@ -151,7 +152,7 @@ public sealed class RapportsSql(NpgsqlDataSource db) : IRapports
         cmd.Parameters.AddWithValue(limite);
         var liste = new List<ProduitVendu>();
         await using var r = await cmd.ExecuteReaderAsync(ct);
-        while (await r.ReadAsync(ct)) liste.Add(new ProduitVendu(r.GetString(0), r.GetInt32(1), r.GetDecimal(2)));
+        while (await r.ReadAsync(ct)) liste.Add(new ProduitVendu(r.GetString(0), r.GetDecimal(1), r.GetDecimal(2)));
         return liste;
     }
 

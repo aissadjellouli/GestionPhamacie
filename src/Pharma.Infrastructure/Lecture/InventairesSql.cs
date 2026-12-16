@@ -288,20 +288,28 @@ public sealed class InventairesSql(NpgsqlDataSource db, Pharma.Application.Secur
     /// Vente au détail (script 257) : unités comptées dans les boîtes ouvertes du lot ; les unités entamées du lot sont relues au même
     /// instant, sous le même verrou que le comptage des boîtes.
     /// </summary>
-    public async Task EnregistrerUnitesAsync(long ligneId, int unites, long utilisateurId, CancellationToken ct = default)
+    public async Task EnregistrerUnitesAsync(long ligneId, int? unites, long utilisateurId, CancellationToken ct = default)
     {
         await using var cnx = await db.OpenConnectionAsync(ct);
         await using var tx = await cnx.BeginTransactionAsync(ct);
         await ExigerEnCoursAsync(cnx, tx, ligneId, ct);
         await VerrouLotAsync(cnx, tx, ligneId, ct);
+        // Jamais écrasé (relecture du 2026-12-16) : un comptage déjà saisi est d'abord effacé (null), même entre deux postes
         await using var cmd = new NpgsqlCommand("""
-            UPDATE ligne_inventaire li SET compte_unites = $2, theorique_unites = l.unites_entamees
-            FROM lot l WHERE li.id = $1 AND l.id = li.lot_id
+            UPDATE ligne_inventaire li SET compte_unites = $2, theorique_unites = CASE WHEN $2 IS NULL THEN NULL ELSE l.unites_entamees END
+            FROM lot l WHERE li.id = $1 AND l.id = li.lot_id AND ($2 IS NULL OR li.compte_unites IS NULL)
+            RETURNING 1
             """, cnx, tx);
         cmd.Parameters.AddWithValue(ligneId);
-        cmd.Parameters.AddWithValue(unites);
-        if (await cmd.ExecuteNonQueryAsync(ct) == 0)
-            throw new RegleMetierException("Cet inventaire n’est plus en cours : le comptage n’est pas enregistré.");
+        cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)unites ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Integer });
+        if (await cmd.ExecuteScalarAsync(ct) is null)
+        {
+            await using var deja = new NpgsqlCommand("SELECT compte_unites FROM ligne_inventaire WHERE id = $1", cnx, tx);
+            deja.Parameters.AddWithValue(ligneId);
+            throw await deja.ExecuteScalarAsync(ct) is int n
+                ? new RegleMetierException(RegleInventaire.MessageUnitesDejaComptees(n), RegleInventaire.ChampUnites)
+                : new RegleMetierException("Cet inventaire n’est plus en cours : le comptage n’est pas enregistré.");
+        }
         await tx.CommitAsync(ct);
     }
 
@@ -461,6 +469,10 @@ public sealed class InventairesSql(NpgsqlDataSource db, Pharma.Application.Secur
             await using var r = await boite.ExecuteReaderAsync(ct);
             if (await r.ReadAsync(ct))
             {
+                // Boîte ouverte au détail (script 257, relecture du 2026-12-16) : ce n'est plus une boîte entière, ses unités se comptent à part
+                if (r.GetString(1) == "entamee")
+                    throw new RegleMetierException("Boîte ouverte au détail : ne la comptez pas comme une boîte ; ajoutez ses unités dans « + unités des boîtes ouvertes » de son lot.",
+                        RegleInventaire.ChampUnites);
                 if (r.GetString(1) != "en_stock")
                     throw new RegleMetierException("Cette boîte n’est pas en stock (vendue, rendue ou sortie) : mettez-la de côté et signalez-la.");
                 return r.GetInt64(0);

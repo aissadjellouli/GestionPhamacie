@@ -35,7 +35,8 @@ public sealed record MargeBrute(decimal ChiffreAffairesHt, decimal CoutAchat)
 }
 
 public sealed record VentesJour(DateOnly Date, int NombreVentes, decimal ChiffreAffaires);
-public sealed record ProduitVendu(string Produit, int Quantite, decimal ChiffreAffaires);
+/// <summary>Quantite : boîtes vendues, en boîtes équivalentes pour la vente au détail (10 unités d'une boîte de 20 : 0,5 ; relecture du 2026-12-16).</summary>
+public sealed record ProduitVendu(string Produit, decimal Quantite, decimal ChiffreAffaires);
 
 /// <summary>Session de caisse clôturée. Attendu et Ecart : null sans le droit de voir les écarts.</summary>
 /// <summary>Page des clôtures de la période ; employés et postes de la période pour les filtres.</summary>
@@ -310,7 +311,8 @@ public static class RapportCsv
         foreach (var j in r.ParJour) L(j.Date.ToString("dd/MM/yyyy", Fr), j.NombreVentes, j.ChiffreAffaires);
         L();
         L("Produit", "Boîtes vendues", "Chiffre d'affaires (DA)");
-        foreach (var p in r.TopProduits) L(p.Produit, p.Quantite, p.ChiffreAffaires);
+        // Boîtes équivalentes : entier, ou une décimale pour la vente au détail (texte : pas le format monétaire 0,00)
+        foreach (var p in r.TopProduits) L(p.Produit, p.Quantite.ToString("0.#", Fr), p.ChiffreAffaires);
         L();
         L("Employé", "Poste", "Ouverture", "Clôture", "Attendu", "Compté", "Écart", "Annulations", "Remises", "Retours");
         foreach (var c in r.Clotures)

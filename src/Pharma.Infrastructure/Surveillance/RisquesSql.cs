@@ -64,11 +64,13 @@ public sealed class RisquesSql(NpgsqlDataSource db) : IRisques
             WITH pres AS ({Presence}),
             journal AS (SELECT j.* FROM journal_audit j WHERE j.cree_le::date BETWEEN $1 AND $2),
             mvt AS (SELECT m.* FROM mouvement_stock m WHERE m.cree_le::date BETWEEN $1 AND $2 AND m.quantite < 0),
-            -- Unités des boîtes ouvertes cassées ou manquantes (script 257) : une boîte équivalente arrondie au-dessus par sortie
-            unites AS (SELECT d.utilisateur_id, d.type, ceil(d.unites::numeric / COALESCE(NULLIF(b.c, 0), 1))::int AS boites
+            -- Unités des boîtes ouvertes cassées ou manquantes (script 257) : unités cumulées par employé et par produit sur la période,
+            -- puis arrondies au-dessus en boîtes équivalentes (relecture du 2026-12-16 : jamais une boîte par sortie)
+            unites AS (SELECT d.utilisateur_id, d.type, ceil(sum(d.unites)::numeric / COALESCE(NULLIF(p.contenance, 0), 1))::int AS boites
                        FROM ({Pharma.Infrastructure.Caisse.VenteDetailSql.UnitesSortiesSql}) d
-                       CROSS JOIN LATERAL (SELECT p.contenance AS c FROM lot lo JOIN produit p ON p.id = lo.produit_id WHERE lo.id = d.lot_id) b
-                       WHERE d.cree_le::date BETWEEN $1 AND $2)
+                       JOIN lot lo ON lo.id = d.lot_id JOIN produit p ON p.id = lo.produit_id
+                       WHERE d.cree_le::date BETWEEN $1 AND $2
+                       GROUP BY d.utilisateur_id, d.type, p.id, p.contenance)
             SELECT u.id, u.nom_complet, u.actif,
                    COALESCE((SELECT -sum(least(s.ecart, 0)) FROM session_caisse s WHERE s.utilisateur_id = u.id AND s.fermee_le::date BETWEEN $1 AND $2), 0),
                    (SELECT count(*) FROM session_caisse s WHERE s.utilisateur_id = u.id AND s.fermee_le::date BETWEEN $1 AND $2)::int,

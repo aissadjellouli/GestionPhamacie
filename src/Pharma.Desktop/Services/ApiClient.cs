@@ -1792,7 +1792,7 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public async Task<string?> CompterLotAsync(long id, long ligneId, int compte, DateOnly? dateVerifiee) =>
         (await EnvoyerCorpsAsync<ComptageRequete, object>(HttpMethod.Put, $"api/inventaires/{id}/lignes/{ligneId}", new(compte, dateVerifiee))).Item2;
     /// <summary>Vente au détail (script 257) : unités comptées dans les boîtes ouvertes d'un lot.</summary>
-    public async Task<string?> CompterUnitesLotAsync(long id, long ligneId, int unites) =>
+    public async Task<string?> CompterUnitesLotAsync(long id, long ligneId, int? unites) =>
         (await EnvoyerCorpsAsync<ComptageUnitesRequete, object>(HttpMethod.Put, $"api/inventaires/{id}/lignes/{ligneId}/unites", new(unites))).Item2;
     public Task<(ScanInventaireDto?, string?)> ScannerInventaireAsync(long id, string code) => PostAsync<ScanInventaireRequete, ScanInventaireDto>($"api/inventaires/{id}/scan", new(code));
     /// <param name="confirme">Comptage récent d'un collègue (moins de 10 minutes) : terminer quand même, après la question du serveur.</param>

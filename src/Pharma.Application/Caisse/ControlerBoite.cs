@@ -15,7 +15,7 @@ public sealed record LotCaisse(long LotId, string NumeroLot, DateOnly DatePeremp
 /// </summary>
 public sealed record BoiteCaisse(long ProduitId, string Produit, decimal PrixPublic, int StockProduit,
     LotCaisse Lot, LotCaisse? LotConseille, string? Avertissement, string? Emplacement = null, string? CouleurAvertissement = null,
-    long? BoiteId = null);
+    long? BoiteId = null, int? UnitesRestantes = null);
 
 /// <summary>Scan en caisse : boîte identifiée (null : code du fabricant) et alerte « données en plus non lues » du Data Matrix.</summary>
 public sealed record ScanBoiteCaisse(BoiteCaisse? Boite, bool DonneesNonLues);
@@ -55,7 +55,9 @@ public sealed class ControlerBoiteCaisse(IMobile codes, IPermissionService droit
             : await codes.ResoudreCodeAsync(brut, ct);
         if (resolu is null || resolu.Type == "produit" || resolu.LotId is not { } lotId) return null;
 
-        if (resolu.StatutBoite is { } s && s != "en_stock")
+        // Boîte déjà ouverte au détail (script 257, relecture du 2026-12-16) : acceptée, ses unités restantes se vendent au détail
+        var ouverte = resolu.StatutBoite == "entamee" && resolu.UnitesRestantes is > 0;
+        if (resolu.StatutBoite is { } s && s != "en_stock" && !ouverte)
             throw new RegleMetierException("Cette boîte n’est plus en stock (déjà vendue, retournée ou détruite) : scannez une autre boîte.");
 
         var fiche = await codes.FicheAsync(resolu.ProduitId, ct) ?? throw new RegleMetierException("Produit introuvable.");
@@ -80,6 +82,6 @@ public sealed class ControlerBoiteCaisse(IMobile codes, IPermissionService droit
             fiche.Emplacement ?? (fiche.Reserve is { } res ? $"réserve {res}" : null),
             avertissement is null ? null : RegleFefo.Couleur(new LotComptoir(premier!.Id, premier.NumeroLot, premier.DatePeremption, premier.Niveau)),
             // Boîte identifiée : rattachée à la vente à l'encaissement, pour la retrouver au remboursement
-            resolu.Type == "boite" ? resolu.BoiteId : null);
+            resolu.Type == "boite" ? resolu.BoiteId : null, ouverte ? resolu.UnitesRestantes : null);
     }
 }

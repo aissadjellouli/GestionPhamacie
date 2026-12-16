@@ -96,7 +96,8 @@ public sealed class AnciennesOrdonnancesSql(NpgsqlDataSource db, Pharma.Applicat
         // Produits de chaque vente d'origine (cumulés par produit) et reste d'ordonnance ouvert sur la même ordonnance
         var lignes = new Dictionary<long, List<LigneAncienneOrdonnance>>();
         await using (var l = db.CreateCommand("""
-            SELECT lv.vente_id, lv.produit_id, p.nom_commercial, sum(lv.quantite)::int,
+            -- Ligne vendue au détail (script 257, relecture du 2026-12-16) : reprise en boîtes, arrondie au-dessus (10 unités d'une boîte de 30 : 1 boîte)
+            SELECT lv.vente_id, lv.produit_id, p.nom_commercial, sum(ceil(lv.quantite::numeric / COALESCE(NULLIF(lv.unites_par_boite, 0), 1)))::int,
                    EXISTS (SELECT 1 FROM reste_ordonnance r WHERE r.ordonnance_id = v.ordonnance_id AND r.produit_id = lv.produit_id AND r.statut = 'ouvert')
             FROM ligne_vente lv
             JOIN vente v ON v.id = lv.vente_id

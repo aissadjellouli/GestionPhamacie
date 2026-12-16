@@ -190,6 +190,14 @@
         (enCours, erreur, message) = (true, null, null);
         try
         {
+            // Retrait de la vente au détail d'abord (relecture du 2026-12-16) : la contenance est figée tant que le produit est autorisé,
+            // décocher et changer la contenance passent ainsi en un seul enregistrement
+            var retraitDetail = detail is { Autorise: true } && !venteDetail;
+            if (retraitDetail && await Api.EnregistrerVenteDetailProduitAsync(f.Id, false) is { } er)
+            {
+                erreur = $"Vente au détail non retirée, rien n’est enregistré : {er}";
+                return;
+            }
             var (information, e) = await Api.ModifierProduitAsync(new FicheProduitModifiableDto(f.Id, f.NomCommercial, f.Dci, f.Dosage, f.Forme, f.CodeBarre, f.PrixPublic,
                 f.TarifReference, f.Remboursable, f.TauxTva, f.Actif, f.Classe, f.Contenance, Categorie: f.Categorie,
                 NumeroAttestationClassification: f.NumeroAttestationClassification));
@@ -199,7 +207,7 @@
                 erreur = $"Produit enregistré, mais pas ses indications : {ei}";
                 return;
             }
-            if (detail is { } d && d.Autorise != venteDetail && await Api.EnregistrerVenteDetailProduitAsync(f.Id, venteDetail) is { } evd)
+            if (!retraitDetail && detail is { } d && d.Autorise != venteDetail && await Api.EnregistrerVenteDetailProduitAsync(f.Id, venteDetail) is { } evd)
             {
                 erreur = $"Produit enregistré, mais pas la vente au détail : {evd}";
                 return;

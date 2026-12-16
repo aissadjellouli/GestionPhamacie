@@ -5523,7 +5523,20 @@ Décision du titulaire du 2026-12-11 (« ok recommandations pack G ») : **une o
   - un lot sans boîte entière mais avec des unités dans une boîte ouverte est servi au détail directement, une unité pour commencer ;
   - la **contenance** d’un produit ne change plus (fiche produit, contenances des produits) tant qu’il est autorisé au détail ou qu’une boîte ouverte a encore des unités ;
   - les unités périmées ou cassées entrent dans le rapport des sorties sans vente (« 16 u. »), dans la TVA à reverser et dans le pilotage ; les unités manquantes à l’inventaire et cassées entrent dans la surveillance (perte, et boîtes équivalentes arrondies au-dessus par employé).
-  - Les unités rendues par un patient puis détruites ne laissent aucun mouvement : comme pour les boîtes, la destruction au retour client ne figure pas dans ces rapports.
+  - Les unités rendues par un patient puis détruites ne laissent aucun mouvement : comme pour les boîtes, la destruction au retour client ne figure pas dans ces rapports (décision du titulaire du 2026-12-16 : laissé ainsi).
+- **Seconde relecture du 2026-12-16** (décisions du titulaire « go, corrige tout avec tes recommandations ») :
+  - **boîte ouverte scannée à la caisse** : elle n’est plus refusée « plus en stock » ; elle ouvre une ligne au détail sur cette boîte, au plus ses unités restantes. Refus en tiers payant, sur une réservation, ou si le produit n’est plus autorisé au détail (« mettez-la de côté et signalez-la au titulaire »). — `ControlerBoite.cs`, `CaisseEndpoints.cs`, `Caisse.razor`
+  - à la caisse, passer une deuxième ligne au détail sur un lot dont la ligne au détail a déjà toutes les unités vendables est refusé ; pas d’unités sans boîte en tiers payant ni sur une réservation ;
+  - **boîte ouverte scannée à l’inventaire** : refusée comme boîte ; ses unités se comptent dans « + unités des boîtes ouvertes » de son lot. Ce champ n’apparaît que pour un lot qui a des unités ouvertes. — `InventairesSql.LotParCodeAsync`, `Inventaire.cs`
+  - **unités comptées à plusieurs** : un comptage d’unités déjà saisi n’est jamais écrasé (même depuis un autre poste) ; « Effacer les unités » le vide pour le refaire. — `CompterUnitesLot`, `InventairesSql.EnregistrerUnitesAsync`, `Inventaire.razor`
+  - **valeur du stock** (pilotage : dormants, périmés et bloqués ; péremptions proches ; clôture de campagne d’inventaire) : les unités des boîtes ouvertes comptent au prorata (unités ÷ contenance × prix d’achat de la boîte). — `VenteDetailSql.BoitesEquivalentes`
+  - **ancienne ordonnance** : une ligne vendue au détail est reprise en boîtes, arrondie au-dessus (10 unités d’une boîte de 30 : 1 boîte). — `AnciennesOrdonnancesSql.cs`
+  - **produit classé psychotrope ou stupéfiant** (fiche produit, nomenclature, classement du titulaire) : l’autorisation au détail est retirée dans la même transaction et inscrite au journal (`vente_detail_retiree`, raison, unités ouvertes). Les unités des boîtes ouvertes restent au lot, invendables : elles ne sortent que par une sortie de stock (périmé ou cassé). — `VenteDetailProduitsSql.RetirerSousRegistreAsync`
+  - **surveillance** (casses, ajustements) : les unités sont cumulées par employé et par produit sur la période, puis arrondies au-dessus en boîtes équivalentes (plus une boîte par sortie). — `RisquesSql.cs`
+  - **classement des produits vendus** (rapports) : en boîtes équivalentes avec une décimale ; un produit vendu au détail n’y est plus compté 0. — `RapportsSql.TopProduitsAsync`
+  - **fiche produit** : décocher « Vente au détail » et changer la contenance passent en un seul enregistrement (le retrait est enregistré d’abord). — `ModificationProduit.razor`
+  - **réception** : le motif de péremption courte gardé avec une livraison comptée avec un écart est accepté même s’il a été désactivé entre-temps (un code inconnu reste refusé). — `MotifsActifs.ChoisirGardeAsync`, `Achats.cs`
+  - **alerte « base ouverte au réseau »** au démarrage de l’API : envoyée au titulaire au plus une fois par jour pour un même avertissement (journal `base_ouverte_signalee`) ; journal illisible : l’alerte part quand même. — `ExpositionBaseSql.PremiereFoisAujourdhuiAsync`, `Program.cs`
 
 ## Vente en instance d'ordonnance (2026-12-11, script 229 ; décisions du titulaire du 2026-12-09, « go lot 3 »)
 

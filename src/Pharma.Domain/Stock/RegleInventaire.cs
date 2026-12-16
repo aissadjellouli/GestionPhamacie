@@ -19,6 +19,10 @@ public static class RegleInventaire
 
     public const string ChampUnites = "compte_unites";
 
+    /// <summary>Comptage d'unités déjà saisi (inventaire à plusieurs, relecture du 2026-12-16) : effacé d'abord, jamais écrasé.</summary>
+    public static string MessageUnitesDejaComptees(int deja) =>
+        $"Unités des boîtes ouvertes déjà comptées ({deja}) : effacez ce comptage pour le refaire.";
+
     /// <summary>Unités comptées dans les boîtes ouvertes d'un lot (vente au détail, script 257).</summary>
     public static void VerifierComptageUnites(int unites)
     {

@@ -59,8 +59,11 @@ public interface IInventaires
     Task<InventaireDetail?> DetailAsync(long id, CancellationToken ct = default);
     /// <summary>Enregistre le comptage et relève le stock théorique du lot à cet instant.</summary>
     Task EnregistrerComptageAsync(long ligneId, int compte, DateOnly? dateVerifiee, long utilisateurId, CancellationToken ct = default);
-    /// <summary>Vente au détail (script 257) : unités comptées dans les boîtes ouvertes du lot, unités entamées relues à cet instant.</summary>
-    Task EnregistrerUnitesAsync(long ligneId, int unites, long utilisateurId, CancellationToken ct = default) =>
+    /// <summary>
+    /// Vente au détail (script 257) : unités comptées dans les boîtes ouvertes du lot, unités entamées relues à cet instant ; null efface
+    /// le comptage. Un comptage déjà saisi n'est jamais écrasé (relecture du 2026-12-16) : RegleMetierException, il faut l'effacer d'abord.
+    /// </summary>
+    Task EnregistrerUnitesAsync(long ligneId, int? unites, long utilisateurId, CancellationToken ct = default) =>
         throw new NotSupportedException("Comptage des unités non pris en charge.");
     /// <summary>
     /// Une boîte scannée de plus sur la ligne, ajoutée en base de façon atomique (deux téléphones qui scannent le même lot
@@ -221,15 +224,20 @@ public sealed class CompterLot(IInventaires inventaires, IPermissionService droi
 /// </summary>
 public sealed class CompterUnitesLot(IInventaires inventaires, IPermissionService droits, IInventairesEquipe? equipe = null)
 {
-    public async Task ExecuterAsync(long inventaireId, long ligneId, int unites, long utilisateurId, CancellationToken ct = default)
+    /// <param name="unites">null : efface le comptage (pour le refaire).</param>
+    public async Task ExecuterAsync(long inventaireId, long ligneId, int? unites, long utilisateurId, CancellationToken ct = default)
     {
         await droits.ExigerAsync(utilisateurId, Permissions.StockAjuster, "faire un inventaire", ct);
-        RegleInventaire.VerifierComptageUnites(unites);
+        if (unites is { } n) RegleInventaire.VerifierComptageUnites(n);
         var d = await CompterLot.EnCours(inventaires, inventaireId, ct);
         var ligne = d.Lignes.FirstOrDefault(l => l.Id == ligneId) ?? throw new RegleMetierException("Ligne introuvable dans cet inventaire.");
-        if (!ligne.UnitesACompter && ligne.Contenance is null)
+        // Relecture du 2026-12-16 : seulement un lot qui a des unités dans une boîte ouverte (jamais un produit qui n'est pas vendu au détail)
+        if (!ligne.UnitesACompter)
             throw new RegleMetierException($"{ligne.Produit}, lot {ligne.NumeroLot} : aucune boîte ouverte au détail à compter.", RegleInventaire.ChampUnites);
         if (equipe is not null) await ControleEquipe.VerifierAsync(equipe, d, ligne, utilisateurId, ct);
+        // Plusieurs employés (relecture du 2026-12-16) : un comptage d'unités déjà saisi n'est pas écrasé, il est effacé d'abord
+        if (unites is not null && ligne.CompteUnites is { } deja)
+            throw new RegleMetierException(RegleInventaire.MessageUnitesDejaComptees(deja), RegleInventaire.ChampUnites);
         await inventaires.EnregistrerUnitesAsync(ligne.Id, unites, utilisateurId, ct);
     }
 }

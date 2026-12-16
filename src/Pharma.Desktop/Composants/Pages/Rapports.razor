@@ -238,10 +238,10 @@
                     <ol class="classement">
                         @foreach (var p in r.TopProduits)
                         {
-                            <li title="@($"{p.Produit} : {p.Quantite} boîte(s), {Libelles.Dinars(p.ChiffreAffaires)}")">
+                            <li title="@($"{p.Produit} : {p.Quantite:0.#} boîte(s), {Libelles.Dinars(p.ChiffreAffaires)}")">
                                 <span class="classement-nom">@p.Produit</span>
                                 <span class="classement-piste"><span class="classement-barre" style="width: @Pourcent(p.Quantite, maxQ)"></span></span>
-                                <span class="classement-valeur">@p.Quantite</span>
+                                <span class="classement-valeur">@p.Quantite.ToString("0.#")</span>
                             </li>
                         }
                     </ol>
