@@ -1142,6 +1142,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "scripts", "scripts", "{5C0D
 		docs\essai-cloud-officine.md = docs\essai-cloud-officine.md
 		docs\configuration-minimale-poste.md = docs\configuration-minimale-poste.md
 		docs\reste-a-faire-synthese.md = docs\reste-a-faire-synthese.md
+		docs\reste-a-prendre-logiciel-c.md = docs\reste-a-prendre-logiciel-c.md
 		docs\service-materiel-etude.md = docs\service-materiel-etude.md
 		docs\version-legere-etude.md = docs\version-legere-etude.md
 		docs\plan-confreres-hors-tracodex.md = docs\plan-confreres-hors-tracodex.md

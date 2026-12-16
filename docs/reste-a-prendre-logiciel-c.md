@@ -1,7 +1,7 @@
 # Ce qu'il reste à prendre du logiciel C (2026-12-16)
 
 > Étude interne : le logiciel C a été étudié à partir de la sauvegarde de sa base, sur la clé USB de l'officine (14 et 15/12/2026).
-> Détail des constats et des preuves : `docs/taches/2026-12-14-releve-officine-chifa-wasfa/etude-comparative.md` (hors dépôt).
+> Détail des constats et des preuves : étude comparative du relevé à l'officine du 2026-12-14, dans `docs/taches/` (hors dépôt).
 > Déjà repris : durée minimale de péremption à la réception (script 255), vente au détail (scripts 256 et 257).
 > Chaque point se traite un par un, après le « go » du titulaire.
 
