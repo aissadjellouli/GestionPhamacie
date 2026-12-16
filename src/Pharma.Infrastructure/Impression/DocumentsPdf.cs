@@ -513,6 +513,14 @@ public sealed partial class DocumentsPdf : IDocumentsPdf, Pharma.Application.Rap
             montant.BottomPadding = Unit.FromPoint(2);
             montant.Cells[ar ? 1 : 0].AddParagraph(V($"  {l.Quantite.ToString(Fr)} × {M(l.PrixUnitaire)}"));
             montant.Cells[ar ? 0 : 1].AddParagraph(V(M(l.Montant)));
+            if (l.Posologie is { } posologie)
+            {
+                // Durée et posologie d'une vente avec ordonnance hors Chifa (2026-12-16), sous le médicament
+                var traitement = lignes.AddRow();
+                traitement.Cells[0].MergeRight = 1;
+                var texte = traitement.Cells[0].AddParagraph(V($"  {posologie}"));
+                if (ar) texte.Format.Alignment = ParagraphAlignment.Right;
+            }
         }
         Separateur();
 

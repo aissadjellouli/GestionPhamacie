@@ -20,7 +20,7 @@ public class ListesTests
         ["Caisse/FenetreRapprochementVolet.razor"] = (1, "lignes d'un volet Chifa face à celles d'une vente (détail d'un document)"),
         ["Caisse/FenetreAnciennesOrdonnances.razor"] = (1, "anciennes ordonnances d'UN patient dans l'âge maximal (24 mois au plus) : 50 au plus, plafond du serveur, dans son cadre défilant (script 233, 2026-12-11)"),
         ["Caisse/FenetreFactureChifaOfficine.razor"] = (1, "lignes d'une facture signée de CHIFA-Officine, lue dans la copie de STOCK.mdb (détail d'un document, lot B, 2026-12-01)"),
-        ["Pages/Caisse.razor"] = (4, "contrôle avant signature et liste CHIFA dans CHIFA-Officine : une ligne par produit du panier en cours, au plus 200 (détail d'un document, lots B et P1, 2026-12-01) ; instances d'ordonnance ouvertes du patient choisi, 10 au plus par le réglage, et ses restes d'ordonnance, 50 au plus (lot 3b, 2026-12-11)"),
+        ["Pages/Caisse.razor"] = (5, "contrôle avant signature, liste CHIFA dans CHIFA-Officine et durée et posologie de la vente (2026-12-16) : une ligne par produit du panier en cours, au plus 200 (détail d'un document, lots B et P1, 2026-12-01) ; instances d'ordonnance ouvertes du patient choisi, 10 au plus par le réglage, et ses restes d'ordonnance, 50 au plus (lot 3b, 2026-12-11)"),
         ["Mise/JournalFiscal.razor"] = (2, "récapitulatif TVA par taux (borné) et sceaux de la période (une clôture par caisse et par jour, période limitée à un an, cadre défilant)"),
         ["Mise/FenetreAutorisation.razor"] = (1, "détail d'une demande d'autorisation : lignes du panier concernées (détail d'un document)"),
         ["Factures/EditeurFacture.razor"] = (1, "ventes à cocher pour une facture (période et destinataire choisis)"),

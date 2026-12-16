@@ -206,8 +206,9 @@ public class MaterielEcransTests
             Assert.Equal("officines", d?.Cle);
             Assert.True(Navigation.MenuLateral(d, e));
             var fil = Navigation.FilEditeur(e);
-            Assert.Equal(2, fil.Count);
-            Assert.Contains("matériel", fil[1].Libelle, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(["Officines", "Matériel"], fil.Take(2).Select(m => m.Libelle));   // découpage en onglets du 2026-12-16
+            Assert.Equal(3, fil.Count);
+            Assert.Contains("matériel", fil[2].Libelle, StringComparison.OrdinalIgnoreCase);
         }
         Assert.Equal(5, Navigation.Editeur.Count);
     }

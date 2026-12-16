@@ -226,6 +226,14 @@ internal static class ChifaEndpoints
            .ExigerPermission(Permissions.CaisseVendre)
            .GererErreursMetier();
 
+        // Durée et posologie des médicaments d'une vente avec ordonnance, Chifa ou non (2026-12-16) ; lecture seule, rien n'est écrit
+        api.MapPost("/caisse/traitements-vente", async (ListeChifaRequete r, ListerChifaVente lister, ClaimsPrincipal user, CancellationToken ct) =>
+                Results.Ok((await lister.TraitementsAsync(r.Lignes?.Select(l => new EntreeListeChifa(l.ProduitId, l.Quantite)).ToList(), r.DureeTraitementJours,
+                        user.UtilisateurId(), ct, ConversionsDto.Traitements(r.Traitements)))
+                    .Select(ConversionsDto.Dto).ToList()))
+           .ExigerPermission(Permissions.CaisseVendre)
+           .GererErreursMetier();
+
         // Durées et posologies Chifa (lot 2 du connecteur Chifa, script 261) : durée générale et réglage par produit (droit admin.parametres)
         api.MapGet("/admin/chifa/traitements", async (ReglerTraitementsChifa regler, ClaimsPrincipal user, CancellationToken ct) =>
             {

@@ -354,7 +354,7 @@
                                 <div class="bloc-client-ordonnance">
                                     <div class="champ">
                                         <label for="date-prescription" class="@(MedecinParLeTaux ? "etiquette-champ requis" : null)">Date de prescription@(MedecinParLeTaux ? " (obligatoire)" : "")</label>
-                                        <input id="date-prescription" type="date" data-champ="date_prescription" @bind="datePrescription" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                                        <input id="date-prescription" type="date" data-champ="date_prescription" @bind="datePrescription" @bind:after="() => datePrescriptionTouchee = true" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
                                     </div>
                                     <div class="champ">
                                         <label for="numero-ordonnance" class="@(OrdonnanceObligatoire ? "etiquette-champ requis" : null)">N° d’ordonnance@(OrdonnanceObligatoire ? " (obligatoire)" : "")</label>
@@ -367,7 +367,11 @@
                             <div class="bloc-client-ordonnance">
                                 <span class="detail @(ImageOrdonnanceManquante ? "texte-urgent" : null)" data-champ="image_ordonnance"
                                       title="@(ImageOrdonnanceManquante ? "Psychotrope ou stupéfiant : copie de l’ordonnance obligatoire (scan, photo ou fichier JPG, PNG, TIFF ou PDF). Scanner et caméra en panne : validation par un autre employé, journalisée." : null)">Ordonnance@(ImageOrdonnanceManquante ? " (copie obligatoire : scan, photo ou fichier)" : "") :</span>
-                                <button type="button" class="lien-bouton" disabled="@lectureEnCours" @onclick="ScannerOrdonnanceAsync">Scanner</button>
+                                @* 2026-12-16 : scanner absent : grisé mais visible, raison au survol ; revérifié au survol (scanner branché après coup) *@
+                                <span title="@scannerAbsent" @onmouseenter="VerifierScannerAsync" data-champ="zone_scanner">
+                                    <button type="button" class="lien-bouton" disabled="@(lectureEnCours || scannerAbsent is not null)" aria-disabled="@(scannerAbsent is not null ? "true" : null)"
+                                            aria-description="@scannerAbsent" @onclick="ScannerOrdonnanceAsync">Scanner</button>
+                                </span>
                                 <button type="button" class="lien-bouton" disabled="@lectureEnCours" @onclick="OuvrirCameraAsync">Caméra</button>
                                 <button type="button" class="lien-bouton" disabled="@lectureEnCours" @onclick="ImporterOrdonnanceAsync">Fichier</button>
                                 @if (lectureEnCours) { <span class="sous-titre" role="status">Lecture…</span> }
@@ -685,11 +689,11 @@
                                     @foreach (var lo in lignesOrdonnance.Where(l => !l.Traitee))
                                     {
                                         <div class="ligne-ordonnance">
-                                            <span class="detail" title="@lo.Texte">Lu : « @lo.Texte »</span>
+                                            <span class="detail" title="@lo.Texte">Lu : « @lo.Texte »@if (TexteTraitementLu(lo) is { } tl) { <span data-champ="traitement_lu"> · @tl</span> }</span>
                                             <select class="selection" aria-label="Produit pour « @lo.Texte »" @bind="lo.ChoixId">
                                                 @foreach (var c in lo.Candidats)
                                                 {
-                                                    <option value="@c.ProduitId">@c.NomCommercial @c.Dosage · @(c.Stock > 0 ? $"stock {c.Stock}" : "rupture : équivalent proposé") · @Math.Round(c.Score * 100) %</option>
+                                                    <option value="@c.ProduitId">@c.NomCommercial @c.Dosage · @(c.Stock > 0 ? $"stock {c.Stock}" : "rupture") · @Math.Round(c.Score * 100) %</option>
                                                 }
                                             </select>
                                             <input type="number" min="1" aria-label="Nombre de boîtes" @bind="lo.Quantite" />
@@ -755,7 +759,7 @@
                                     {
                                         <li>
                                             <button type="button" @onclick="() => AjouterDepuisLectureAsync(p)">
-                                                <span><strong>@p.NomCommercial</strong><br /><span class="detail">@p.Dci @p.Dosage · @(p.Stock > 0 ? $"stock {p.Stock}" : "rupture : équivalent proposé")</span></span>
+                                                <span><strong>@p.NomCommercial</strong><br /><span class="detail">@p.Dci @p.Dosage · @(p.Stock > 0 ? $"stock {p.Stock}" : "rupture")</span></span>
                                                 <span>Ajouter</span>
                                             </button>
                                         </li>
@@ -778,6 +782,11 @@
                         <div class="entete-scan">
                             <label for="scan"><IconeMenu Cle="caisse:produit" Classe="icone-zone" />Produit, code-barres ou QR du volet <span class="touche-caisse">F7</span>
                                 @* Quantité au clavier (2026-11-27) : « 3 * » tapé avant le scan ou la recherche ; + et − sur la dernière ligne, champ vide *@
+                                @if (venteAPart is not null)
+                                {
+                                    @* Boîtes en plus du traitement vendues à part (2026-12-16) : seconde vente, payée par le patient *@
+                                    <span class="detail" role="status" data-champ="vente_a_part">@venteAPart</span>
+                                }
                                 @if (renvoiDepuisPatient)
                                 {
                                     @* Code produit scanné dans la zone patient et renvoyé ici (2026-12-14) : message discret, retiré à la frappe suivante *@
@@ -1526,6 +1535,13 @@
                                             @* Lots écartés à la caisse (2026-11-29) : une ligne courte sur le produit, détail en info-bulle ; une fois par produit *@
                                             <span class="lot-ecarte" role="status" title="@TexteLotsEcartes(l.Ecartes, true)">⊘ @TexteLotsEcartes(l.Ecartes, false)</span>
                                         }
+                                        @if (PremiereLigneDuProduit(l))
+                                        {
+                                            @* Durée et posologie (2026-12-16) : boîtes du traitement comparées au panier ET au stock, tous lots : « Servir N boîtes »
+                                               si le stock suffit, alerte seulement s'il ne suffit pas ; jamais bloquant *@
+                                            @QuantiteTraitement(l.ProduitId, "avertissement_traitement_ligne")
+                                            @MentionVenteAPart(l.ProduitId)
+                                        }
                                         @PartsDeLaLigne(l)
                                     </div>
                                     @* Colonne « Lot · péremption » (maquette A) : lot servi et sa date *@
@@ -1585,7 +1601,8 @@
                                     <div class="quantite" title="@(l.EstDetail ? $"Au détail : {lot.Quantite} unité(s) vendable(s) dans ce lot ({l.UnitesParBoite} par boîte)" : null)">
                                         <button type="button" class="btn btn-icone" aria-label="@(l.EstDetail ? "Retirer une unité" : "Retirer une boîte")" @onclick="() => ChangerAsync(l, -1)">−</button>
                                         <span>× @l.Quantite@(l.EstDetail ? " u." : "")</span>
-                                        <button type="button" class="btn btn-icone" aria-label="@(l.EstDetail ? "Ajouter une unité" : "Ajouter une boîte")" disabled="@(l.Quantite >= lot.Quantite)" @onclick="() => ChangerAsync(l, +1)">+</button>
+                                        <button type="button" class="btn btn-icone" aria-label="@(l.EstDetail ? "Ajouter une unité" : "Ajouter une boîte")" disabled="@(!PlusPossible(l))"
+                                                title="@TitrePlus(l)" data-champ="plus_boite" @onclick="() => PlusAsync(l)">+</button>
                                     </div>
                                     }
                                     <span class="panier-prix">@Libelles.Dinars(l.Prix, 2)</span>
@@ -1606,14 +1623,32 @@
                                     {
                                         <div class="manque">
                                             <span class="alerte-rupture">Stock insuffisant : il manque @(l.QuantiteDemandee - l.Quantite) boîte(s), aucun autre lot vendable de ce produit.</span>
-                                            @foreach (var alt in l.Alternatives.Take(1))
+                                            @* 2026-12-16 : le premier équivalent exact (ou de la liste blanche), puis jusqu'à deux autres dosages ou formes de
+                                               même DCI « à valider par le pharmacien », comme pour une rupture *@
+                                            @foreach (var alt in l.Alternatives.Where(a => a.Exact || a.ListeBlanche).Take(1)
+                                                .Concat(l.Alternatives.Where(a => !a.Exact && !a.ListeBlanche).Take(2)))
                                             {
-                                                <div class="alternative">
+                                                <div class="alternative" data-champ="@(alt.Exact || alt.ListeBlanche ? "equivalent_manque" : "autre_dosage_manque")">
                                                     <span>@LibelleEquivalent(alt)</span>
-                                                    <button type="button" class="btn btn-principal" @onclick="() => CompleterAsync(l, alt)">Compléter avec @(l.QuantiteDemandee - l.Quantite)</button>
+                                                    <button type="button" class="@(alt.Exact || alt.ListeBlanche ? "btn btn-principal" : "btn")" @onclick="() => CompleterAsync(l, alt)">Compléter avec @(l.QuantiteDemandee - l.Quantite)</button>
                                                 </div>
                                             }
-                                            @if (l.Alternatives.Count == 0) { <span class="detail">Aucun équivalent de même DCI en stock.</span> }
+                                            @if (l.ErreurAlternatives is { } errManque) { <span class="detail texte-attention" role="status">Équivalents non lus : @errManque</span> }
+                                            else if (l.Alternatives.Count == 0) { <span class="detail">Aucun produit de même DCI en stock.</span> }
+                                            else if (!l.Alternatives.Any(a => a.Exact || a.ListeBlanche)) { <span class="detail">Aucun équivalent exact en stock.</span> }
+                                            @* 2026-12-16 : « Disponible ailleurs » aussi quand le stock ne suffit pas, comme pour une rupture *@
+                                            @if (zoneDispo && zoneMessage is null)
+                                            {
+                                                <button type="button" class="lien-bouton" data-champ="disponible_ailleurs_manque" title="Chercher ce produit dans vos réseaux d’officines (réponse oui/non)"
+                                                        @onclick="() => OrienterAsync(l.ProduitId, l.Nom)">Disponible ailleurs</button>
+                                            }
+                                            else if (zoneDispo)
+                                            {
+                                                <span style="display: inline-flex; gap: 8px; align-items: baseline; flex-wrap: wrap">
+                                                    <button type="button" class="lien-bouton" data-champ="disponible_ailleurs_manque" disabled title="@zoneMessage">Disponible ailleurs</button>
+                                                    <span class="message-reseau">@zoneMessage</span>
+                                                </span>
+                                            }
                                         </div>
                                     }
                                 </div>
@@ -1632,14 +1667,39 @@
                                         </div>
                                         <button type="button" class="btn" @onclick="() => RetirerAsync(l)">Retirer</button>
                                     </div>
-                                    @foreach (var alt in l.Alternatives.Take(3))
+                                    @* 2026-12-16 : équivalents exacts et liste blanche d'abord, puis autres dosages ou formes de même DCI « à valider par le
+                                       pharmacien » (même avec « équivalent exact seulement ») ; « Disponible ailleurs » comme dans la recherche *@
+                                    @foreach (var alt in l.Alternatives.Take(5))
                                     {
-                                        <div class="alternative">
+                                        <div class="alternative" data-champ="@(alt.Exact || alt.ListeBlanche ? "equivalent_panier" : "autre_dosage_panier")">
                                             <span>@LibelleEquivalent(alt)</span>
-                                            <button type="button" class="btn btn-principal" @onclick="() => RemplacerAsync(l, alt)">Remplacer</button>
+                                            <button type="button" class="@(alt.Exact || alt.ListeBlanche ? "btn btn-principal" : "btn")" @onclick="() => RemplacerAsync(l, alt)">Remplacer</button>
                                         </div>
                                     }
-                                    @if (l.Alternatives.Count == 0) { <span class="detail">Aucun équivalent de même DCI en stock.</span> }
+                                    @if (l.ErreurAlternatives is { } errAlt)
+                                    {
+                                        <span class="detail texte-attention" role="status" data-champ="erreur_equivalents">Équivalents non lus : @errAlt</span>
+                                    }
+                                    else if (l.Alternatives.Count == 0)
+                                    {
+                                        <span class="detail">Aucun produit de même DCI en stock.</span>
+                                    }
+                                    else if (!l.Alternatives.Any(a => a.Exact || a.ListeBlanche))
+                                    {
+                                        <span class="detail">Aucun équivalent exact en stock.</span>
+                                    }
+                                    @if (zoneDispo && zoneMessage is null)
+                                    {
+                                        <button type="button" class="lien-bouton" data-champ="disponible_ailleurs_panier" title="Chercher ce produit dans vos réseaux d’officines (réponse oui/non)"
+                                                @onclick="() => OrienterAsync(l.ProduitId, l.Nom)">Disponible ailleurs</button>
+                                    }
+                                    else if (zoneDispo)
+                                    {
+                                        <span style="display: inline-flex; gap: 8px; align-items: baseline; flex-wrap: wrap">
+                                            <button type="button" class="lien-bouton" data-champ="disponible_ailleurs_panier" disabled title="@zoneMessage">Disponible ailleurs</button>
+                                            <span class="message-reseau">@zoneMessage</span>
+                                        </span>
+                                    }
                                 </div>
                             }
                         }
@@ -1708,6 +1768,29 @@
                     }
                 </div>
                 <div class="a-payer" data-champ="a_payer" title="@(tiersPayant ? "À payer par le patient" : "À payer")"><span>À payer</span><span>@Libelles.Dinars(apercu?.PartPatient ?? 0, 2)</span></div>
+                @* Durée et posologie des médicaments de toute vente avec ordonnance (demande du titulaire du 2026-12-16) : remplies par défaut,
+                   corrigées d'après l'ordonnance ; en rouge si une quantité ne correspond pas au traitement (rappel à l'encaissement) *@
+                @if (TraitementsVisible || traitementsIndisponibles)
+                {
+                    <div class="ligne-chifa-paiement">
+                    @if (traitementsIndisponibles)
+                    {
+                        <span class="controle-chifa" role="status" data-champ="traitements_indisponibles" title="Durée et posologie recalculées au prochain changement du panier">
+                            <span class="detail">Durée et posologie</span>
+                            <span class="controle-chifa-nombre">indisponibles</span>
+                        </span>
+                    }
+                    else
+                    {
+                        <button type="button" class="controle-chifa @(QuantitesAVerifier > 0 ? "rouge" : null)" data-champ="traitements_vente"
+                                aria-haspopup="dialog" title="Durée du traitement et posologie de chaque médicament, et contrôle du nombre de boîtes"
+                                @onclick="() => OuvrirTraitementsAsync(null)">
+                            <span class="detail">Durée et posologie</span>
+                            <span class="controle-chifa-nombre">@ResumeTraitements</span>
+                        </button>
+                    }
+                    </div>
+                }
                 @* Vignettes à coller et « Saisie dans Chifa par » sur une ligne, sous « À payer » (maquette A, 2026-12-01) *@
                 @if ((tiersPayant && OrganismeChifa && apercu is { Vignettes: > 0 }) || SaisieChifaVisible || ControleChifaVisible || ListeChifaVisible || listeChifaIndisponible)
                 {
@@ -2129,53 +2212,12 @@
                                     <td>@l.Produit</td>
                                 }
                                 <td class="nombre">@l.Quantite</td>
-                                @* Lot 2 du connecteur Chifa (script 261) : durée proposée par le réglage, changée en un clic ; psychotrope : durée de l'ordonnance *@
-                                <td data-champ="duree_chifa">
-                                    @if (l.SourceDuree == ChoixTraitementChifa.SourceOrdonnance)
-                                    {
-                                        <span>@l.DureeJours j</span> <span class="detail">(ordonnance)</span>
-                                    }
-                                    else
-                                    {
-                                        <div style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center">
-                                            @foreach (var duree in ChoixTraitementChifa.DureesProposees)
-                                            {
-                                                var produitDuree = l.ProduitId;
-                                                <button type="button" class="btn @(l.DureeJours == duree ? "btn-primaire" : "btn-secondaire")" aria-pressed="@(l.DureeJours == duree)"
-                                                        @onclick="() => ChoisirDureeAsync(produitDuree, duree)">@duree j</button>
-                                            }
-                                            <input type="text" inputmode="numeric" style="width: 4.5em" aria-label="@($"Autre durée (jours) pour {l.Produit}")" placeholder="autre"
-                                                   value="@(l.DureeJours is { } dj && !ChoixTraitementChifa.DureesProposees.Contains(dj) ? dj.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")"
-                                                   @onchange="e => AutreDureeAsync(l.ProduitId, e.Value)" />
-                                        </div>
-                                        <span class="detail">@(l.DureeJours is null ? "durée à choisir" : ChoixTraitementChifa.LibelleSource(l.SourceDuree))</span>
-                                    }
-                                </td>
-                                <td data-champ="posologie_chifa">
-                                    @{ var saisie = SaisiePosologie(l); }
-                                    <div style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center">
-                                        <input type="text" inputmode="decimal" style="width: 4em" aria-label="@($"Quantité par prise pour {l.Produit}")" placeholder="1"
-                                               value="@saisie.ParPrise" @oninput="e => saisie.ParPrise = SaisieMontant.Normaliser(e.Value)" @onchange="() => PosologieChangeeAsync(l.ProduitId)" />
-                                        <input type="text" list="unites-chifa" style="width: 8em" aria-label="@($"Unité pour {l.Produit}")" placeholder="comprimé"
-                                               value="@saisie.Unite" @oninput="e => saisie.Unite = Texte(e.Value)" @onchange="() => PosologieChangeeAsync(l.ProduitId)" />
-                                        <span>×</span>
-                                        <input type="text" inputmode="numeric" style="width: 3em" aria-label="@($"Prises par jour pour {l.Produit}")" placeholder="3"
-                                               value="@saisie.ParJour" @oninput="e => saisie.ParJour = Texte(e.Value)" @onchange="() => PosologieChangeeAsync(l.ProduitId)" />
-                                        <span>par jour</span>
-                                    </div>
-                                    @if (saisie.Erreur is { } erreurPosologie)
-                                    {
-                                        <span class="texte-urgent" role="alert">@erreurPosologie</span>
-                                    }
-                                    else if (l.Posologie is null)
-                                    {
-                                        <span class="detail">posologie à renseigner</span>
-                                    }
-                                </td>
+                                @CelluleDuree(l)
+                                @CellulePosologie(l)
                             </tr>
-                            @if (l.Avertissement is { } avertissement)
+                            @if (QuantiteTraitement(l.ProduitId, "avertissement_quantite_chifa") is { } quantiteChifa)
                             {
-                                <tr data-champ="avertissement_quantite_chifa"><td colspan="5"><span class="texte-urgent" role="status">⚠ @avertissement</span></td></tr>
+                                <tr><td colspan="5">@quantiteChifa</td></tr>
                             }
                         }
                     </tbody>
@@ -2190,6 +2232,62 @@
             <p class="detail" style="margin: 0">Psychotrope ou stupéfiant : durée du traitement de l’ordonnance. Les autres durées viennent du réglage (produit, sinon général) tant que vous ne les changez pas.</p>
             <div class="actions" style="display: flex; justify-content: flex-end">
                 <button type="button" class="btn" @onclick="FermerListeChifa">Fermer</button>
+            </div>
+        </section>
+    </div>
+}
+
+@if (traitementsOuverts && TraitementsVisible)
+{
+    @* Durée et posologie de toute vente avec ordonnance (demande du titulaire du 2026-12-16) : médicaments seulement (ni prestation, ni
+       parapharmacie) ; mêmes cellules et mêmes choix que la liste CHIFA (une seule saisie pour les deux). Rappel à l'encaissement quand une
+       quantité ne correspond pas au traitement : « Encaisser quand même » ou corriger ; jamais bloquant, le pharmacien décide. *@
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-traitements" @onkeydown="ToucheTraitements">
+        <section class="panneau" tabindex="-1" @ref="fenetreTraitements" style="width: min(900px, 96vw); max-height: 92vh; display: flex; flex-direction: column; gap: 10px">
+            <h2 id="t-traitements" style="margin: 0">Durée et posologie</h2>
+            @if (rappelEncaissement is not null && QuantitesAVerifier > 0)
+            {
+                <div class="erreur" role="alert" data-champ="rappel_traitements">
+                    @QuantitesAVerifier quantité@(QuantitesAVerifier > 1 ? "s ne correspondent" : " ne correspond") pas au traitement. Vérifiez avec l’ordonnance : corrigez la quantité, la durée ou la posologie, ou encaissez quand même.
+                </div>
+            }
+            <p class="detail" style="margin: 0">Reprises de l’ordonnance lue, sinon du réglage (produit, puis général) ; corrigez si besoin. Le nombre de boîtes est comparé au traitement : rien n’est bloquant, le pharmacien décide.</p>
+            @if (traitementsVente!.Count(TraitementACompleter) is > 0 and var aCompleter)
+            {
+                <p class="texte-attention" style="margin: 0" role="status" data-champ="traitements_a_completer">@aCompleter ligne@(aCompleter > 1 ? "s" : "") à compléter (durée ou posologie manquante).</p>
+            }
+            <div class="cadre-defilant" style="flex: 1 1 auto; min-height: 120px; overflow: auto">
+                <table class="tableau" style="min-width: 640px">
+                    <thead><tr><th scope="col">Médicament</th><th scope="col" class="nombre">Boîtes</th><th scope="col">Durée</th><th scope="col">Posologie</th></tr></thead>
+                    <tbody>
+                        @foreach (var l in traitementsVente!)
+                        {
+                            <tr data-champ="ligne_traitement" style="@(TraitementACompleter(l) ? "box-shadow: inset 4px 0 0 var(--attention)" : null)">
+                                <td>@l.Produit</td>
+                                <td class="nombre">@l.Quantite</td>
+                                @CelluleDuree(l)
+                                @CellulePosologie(l)
+                            </tr>
+                            @if (QuantiteTraitement(l.ProduitId, "avertissement_quantite_traitement") is { } quantiteTraitement)
+                            {
+                                <tr><td colspan="4">@quantiteTraitement</td></tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <datalist id="unites-traitement">
+                @foreach (var unite in ChoixTraitementChifa.UnitesProposees)
+                {
+                    <option value="@unite"></option>
+                }
+            </datalist>
+            <div class="actions" style="display: flex; justify-content: flex-end; gap: 8px">
+                @if (rappelEncaissement is { } modeRappel)
+                {
+                    <button type="button" class="btn" data-champ="encaisser_quand_meme" @onclick="() => EncaisserMalgreRappelAsync(modeRappel)">Encaisser quand même</button>
+                }
+                <button type="button" class="btn @(rappelEncaissement is null ? null : "btn-principal")" @onclick="FermerTraitements">@(rappelEncaissement is null ? "Fermer" : "Corriger")</button>
             </div>
         </section>
     </div>
@@ -2219,6 +2317,71 @@
         public string? Erreur { get; set; }
     }
 
+    // ---- Cellules durée et posologie, communes à la liste CHIFA et à la fenêtre « Durée et posologie » (2026-12-16) ----
+    // Lot 2 du connecteur Chifa (script 261) : durée proposée par le réglage, changée en un clic ; psychotrope : durée de l'ordonnance
+    /// <summary>
+    /// Psychotrope ou stupéfiant : durée de l'ordonnance saisie, non modifiable ici. Une durée lue sur l'ordonnance scannée (même source
+    /// « ordonnance », 2026-12-16) reste corrigeable par le vendeur, comme un choix.
+    /// </summary>
+    private bool DureeImposeeParOrdonnance(LigneListeChifaDto l) => l.SourceDuree == ChoixTraitementChifa.SourceOrdonnance
+        && (lignes.Any(p => p.ProduitId == l.ProduitId && p.SousRegistre)
+            || !(choixTraitements.TryGetValue(l.ProduitId, out var lu) && lu.SourceDuree == ChoixTraitementChifa.SourceOrdonnance));
+
+    private static bool TraitementACompleter(LigneListeChifaDto l) => l.DureeJours is null || l.Posologie is null;
+
+    private RenderFragment CelluleDuree(LigneListeChifaDto l) =>
+                @<td data-champ="duree_chifa">
+                    @if (DureeImposeeParOrdonnance(l))
+                    {
+                        <span>@l.DureeJours j</span> <span class="detail">(ordonnance)</span>
+                    }
+                    else
+                    {
+                        <div style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center">
+                            @foreach (var duree in ChoixTraitementChifa.DureesProposees)
+                            {
+                                var produitDuree = l.ProduitId;
+                                <button type="button" class="btn @(l.DureeJours == duree ? "btn-primaire" : "btn-secondaire")" aria-pressed="@(l.DureeJours == duree)"
+                                        @onclick="() => ChoisirDureeAsync(produitDuree, duree)">@duree j</button>
+                            }
+                            <input type="text" inputmode="numeric" style="width: 4.5em" aria-label="@($"Autre durée (jours) pour {l.Produit}")" placeholder="autre"
+                                   value="@(l.DureeJours is { } dj && !ChoixTraitementChifa.DureesProposees.Contains(dj) ? dj.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")"
+                                   @onchange="e => AutreDureeAsync(l.ProduitId, e.Value)" />
+                        </div>
+                        @if (l.DureeJours is null)
+                        {
+                            <span class="detail texte-attention" data-champ="duree_a_choisir">durée à choisir</span>
+                        }
+                        else
+                        {
+                            <span class="detail">@ChoixTraitementChifa.LibelleSource(l.SourceDuree)</span>
+                        }
+                    }
+                </td>;
+
+    private RenderFragment CellulePosologie(LigneListeChifaDto l) =>
+                @<td data-champ="posologie_chifa">
+                    @{ var saisie = SaisiePosologie(l); }
+                    <div style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center">
+                        <input type="text" inputmode="decimal" style="width: 4em" aria-label="@($"Quantité par prise pour {l.Produit}")" title="Quantité par prise"
+                               value="@saisie.ParPrise" @oninput="e => saisie.ParPrise = SaisieMontant.Normaliser(e.Value)" @onchange="() => PosologieChangeeAsync(l.ProduitId)" />
+                        <input type="text" list="@(traitementsOuverts ? "unites-traitement" : "unites-chifa")" style="width: 8em" aria-label="@($"Unité pour {l.Produit}")" title="Unité (comprimé, gélule…)"
+                               value="@saisie.Unite" @oninput="e => saisie.Unite = Texte(e.Value)" @onchange="() => PosologieChangeeAsync(l.ProduitId)" />
+                        <span>×</span>
+                        <input type="text" inputmode="numeric" style="width: 3em" aria-label="@($"Prises par jour pour {l.Produit}")" title="Prises par jour"
+                               value="@saisie.ParJour" @oninput="e => saisie.ParJour = Texte(e.Value)" @onchange="() => PosologieChangeeAsync(l.ProduitId)" />
+                        <span>par jour</span>
+                    </div>
+                    @if (saisie.Erreur is { } erreurPosologie)
+                    {
+                        <span class="texte-urgent" role="alert">@erreurPosologie</span>
+                    }
+                    else if (l.Posologie is null)
+                    {
+                        <span class="detail texte-attention" data-champ="posologie_a_renseigner">posologie à renseigner</span>
+                    }
+                </td>;
+
     private static string Texte(object? valeur) => valeur?.ToString() ?? "";
 
     private int TraitementsACompleter => listeChifa?.Count(l => l.DureeJours is null || l.Posologie is null) ?? 0;
@@ -2237,7 +2400,9 @@
     private TraitementChifaDto Choix(long produitId) =>
         choixTraitements.TryGetValue(produitId, out var c) ? c : new TraitementChifaDto(produitId, null, null);
 
-    private Task RafraichirListeChifaAsync() => ActualiserListeChifaAsync(++requeteListe, requeteCalcul, LignesListeChifa());
+    /// <summary>Choix du vendeur changé : liste CHIFA et durée et posologie de la vente recalculées (mêmes choix pour les deux).</summary>
+    private Task RafraichirListeChifaAsync() => Task.WhenAll(ActualiserListeChifaAsync(++requeteListe, requeteCalcul, LignesListeChifa()),
+        ActualiserTraitementsAsync(++requeteTraitements, requeteCalcul, LignesTraitements()));
 
     private Task ChoisirDureeAsync(long produitId, int duree)
     {
@@ -2283,11 +2448,196 @@
     /// <summary>Durée et posologie envoyées à l'encaissement : celles montrées dans la liste, pour les produits encore au panier.</summary>
     private List<TraitementChifaDto>? TraitementsEnvoyes()
     {
-        if (!tiersPayant || !OrganismeChifa || listeChifa is not { Count: > 0 }) return null;
+        var montrees = new List<LigneListeChifaDto>();
+        if (AvecOrdonnance && traitementsVente is { Count: > 0 }) montrees.AddRange(traitementsVente);   // toute vente avec ordonnance (2026-12-16)
+        if (tiersPayant && OrganismeChifa && listeChifa is { Count: > 0 }) montrees.AddRange(listeChifa.Where(c => montrees.All(m => m.ProduitId != c.ProduitId)));
+        if (montrees.Count == 0) return null;
         var auPanier = lignes.Where(l => !l.EstPrestation).Select(l => l.ProduitId).ToHashSet();
-        var envoi = listeChifa.Where(l => auPanier.Contains(l.ProduitId) && (l.DureeJours is not null || l.Posologie is not null))
+        var envoi = montrees.Where(l => auPanier.Contains(l.ProduitId) && (l.DureeJours is not null || l.Posologie is not null))
             .Select(l => new TraitementChifaDto(l.ProduitId, l.DureeJours, l.Posologie, l.SourceDuree)).ToList();
         return envoi.Count == 0 ? null : envoi;
+    }
+
+    // ---- Durée et posologie de toute vente avec ordonnance (demande du titulaire du 2026-12-16) ----
+    private List<LigneListeChifaDto>? traitementsVente;
+    private bool traitementsOuverts;
+    private bool traitementsIndisponibles;
+    private int requeteTraitements;
+    private bool focaliserTraitements;
+    private ElementReference fenetreTraitements;
+    /// <summary>Mode de paiement de l'encaissement arrêté par le rappel ; null hors rappel.</summary>
+    private string? rappelEncaissement;
+    /// <summary>« Encaisser quand même » choisi pour ce panier : plus de rappel jusqu'au prochain changement des quantités à vérifier.</summary>
+    private string? rappelAccepte;
+
+    private bool TraitementsVisible => AvecOrdonnance && traitementsVente is { Count: > 0 };
+    /// <summary>Produits servis en dessous du traitement (2026-12-16) : les boîtes en plus sont un choix du vendeur, sans rappel.</summary>
+    private int QuantitesAVerifier => TraitementsVisible ? traitementsVente!.Count(l => AVerifier(l.ProduitId)) : 0;
+
+    /// <summary>
+    /// Quantité à vérifier avant l'encaissement : boîtes qui manquent au traitement ; en tiers payant aussi des boîtes en plus
+    /// (décision du titulaire du 2026-12-16 : la vente en tiers payant reste collée à l'ordonnance, les boîtes en plus se vendent à part).
+    /// </summary>
+    private bool AVerifier(long produitId) => EtatTraitement(produitId) is { } e && (e.Manque > 0 || (tiersPayant && e.EnPlus > 0));
+
+    /// <summary>
+    /// Traitement vérifié : durée lue sur l'ordonnance ou choisie par le vendeur, et posologie connue. Sinon le nombre de boîtes vient
+    /// des réglages par défaut et peut être faux (« durée ou posologie non vérifiée ») : jamais de boîtes retirées d'office.
+    /// </summary>
+    private bool TraitementVerifie(long produitId) => choixTraitements.TryGetValue(produitId, out var c) && c.Posologie is not null
+        && c.SourceDuree is ChoixTraitementChifa.SourceVendeur or ChoixTraitementChifa.SourceOrdonnance;
+    private int TraitementsVenteACompleter => TraitementsVisible ? traitementsVente!.Count(l => l.DureeJours is null || l.Posologie is null) : 0;
+    private string ResumeTraitements =>
+        QuantitesAVerifier > 0 ? $"{QuantitesAVerifier} quantité{(QuantitesAVerifier > 1 ? "s" : "")} à vérifier"
+        : TraitementsVenteACompleter > 0 ? $"{TraitementsVenteACompleter} à compléter"
+        : $"✓ {traitementsVente!.Count} médicament{(traitementsVente.Count > 1 ? "s" : "")}";
+    /// <summary>Signature des quantités à vérifier : un rappel accepté ne vaut que pour elles.</summary>
+    private string SignatureRappel => string.Join(";", (traitementsVente ?? []).Where(l => AVerifier(l.ProduitId)).Select(l => $"{l.ProduitId}:{l.Quantite}:{l.DureeJours}:{l.Posologie?.Texte}"));
+
+    /// <summary>Médicaments envoyés pour la durée et la posologie : lignes du panier d'une vente avec ordonnance (le serveur écarte la parapharmacie).</summary>
+    private List<EntreeListeChifaDto> LignesTraitements() => AvecOrdonnance
+        ? lignes.Where(l => !l.EstPrestation).Select(l => new EntreeListeChifaDto(l.ProduitId, l.Lot is null ? Math.Max(l.QuantiteDemandee, 1) : l.Quantite)).ToList()
+        : [];
+
+    /// <summary>Calculées par le serveur ; la réponse d'une demande plus ancienne est ignorée ; un échec affiche « indisponibles ».</summary>
+    private async Task ActualiserTraitementsAsync(int numero, int calcul, List<EntreeListeChifaDto> envoi)
+    {
+        if (envoi.Count == 0) { (traitementsVente, traitementsOuverts, traitementsIndisponibles, rappelEncaissement) = (null, false, false, null); return; }
+        List<LigneListeChifaDto>? r;
+        string? err;
+        try { (r, err) = await Api.TraitementsVenteAsync(new ListeChifaRequete(envoi, DureeEnvoyee, choixTraitements.Count == 0 ? null : choixTraitements.Values.ToList())); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { (r, err) = (null, e.Message); }
+        if (numero != requeteTraitements || calcul != requeteCalcul) return;
+        (traitementsVente, traitementsIndisponibles) = err is null && r is not null ? (r, false) : (null, true);
+        if (traitementsIndisponibles || traitementsVente is not { Count: > 0 }) (traitementsOuverts, rappelEncaissement) = (false, null);
+        await InvokeAsync(StateHasChanged);
+        if (traitementsVente is { } calcules && servirAuTraitement.Count > 0) await ServirAuTraitementAsync(calcules);
+    }
+
+    /// <summary>Produits ajoutés depuis l'ordonnance (boîtes non écrites) à servir au nombre de boîtes du traitement, une seule fois.</summary>
+    private readonly HashSet<long> servirAuTraitement = [];
+
+    private async Task ServirAuTraitementAsync(IReadOnlyList<LigneListeChifaDto> calcules)
+    {
+        foreach (var t in calcules.Where(t => servirAuTraitement.Contains(t.ProduitId)).ToList())
+        {
+            servirAuTraitement.Remove(t.ProduitId);
+            if (EtatTraitement(t.ProduitId) is { Manque: > 0 and var manque, StockSuffit: true })
+                await ServirTraitementAsync(t.ProduitId, manque);
+        }
+    }
+
+    /// <summary>Boîtes du traitement comparées au panier et au stock (2026-12-16), pour un produit dont le serveur a calculé le traitement.</summary>
+    [System.Reflection.Obfuscation(Exclude = true, ApplyToMembers = true)]
+    private sealed record EtatQuantiteTraitement(int Besoin, int Servi, int Stock)
+    {
+        public int Manque => Math.Max(Besoin - Servi, 0);
+        public int EnPlus => Math.Max(Servi - Besoin, 0);
+        public bool StockSuffit => Stock >= Besoin;
+    }
+
+    private EtatQuantiteTraitement? EtatTraitement(long produitId)
+    {
+        if (!TraitementsVisible || traitementsVente!.FirstOrDefault(t => t.ProduitId == produitId)?.BoitesTraitement is not { } besoin) return null;
+        var duProduit = lignes.Where(x => x.ProduitId == produitId && x.Lot is not null && !x.EstDetail).ToList();
+        if (duProduit.Count == 0) return null;
+        return new EtatQuantiteTraitement(besoin, duProduit.Sum(x => x.Quantite), duProduit.Max(x => x.StockProduit));
+    }
+
+    /// <summary>« Servir 3 boîtes » : les boîtes qui manquent au traitement, prises sur les lots suivants (ordre de péremption).</summary>
+    private async Task ServirTraitementAsync(long produitId, int manque)
+    {
+        if (manque <= 0 || lignes.FirstOrDefault(x => x.ProduitId == produitId && x.Lot is not null) is not { } l) return;
+        await AjouterAsync(produitId, l.Nom, l.Prix, manque, viderSaisie: false);
+    }
+
+    /// <summary>Texte de quantité du traitement pour un produit (panier et fenêtre « Durée et posologie ») ; null si rien à dire.</summary>
+    private RenderFragment? QuantiteTraitement(long produitId, string champ)
+    {
+        if (EtatTraitement(produitId) is not { } e || e.Besoin == e.Servi) return null;
+        if (e.Manque > 0 && e.StockSuffit)
+            return @<span class="detail texte-attention" role="status" data-champ="@champ">Le traitement demande @e.Besoin boîte@(e.Besoin > 1 ? "s" : "") (vendu : @e.Servi)
+                <button type="button" class="lien-bouton" data-champ="servir_traitement" @onclick="() => ServirTraitementAsync(produitId, e.Manque)">Servir @e.Besoin boîte@(e.Besoin > 1 ? "s" : "")</button></span>;
+        if (e.Manque > 0)
+            return @<span class="texte-urgent" role="status" data-champ="@champ">⚠ Le traitement demande @e.Besoin boîte@(e.Besoin > 1 ? "s" : ""), stock : @e.Stock : proposez un équivalent ou une délivrance partielle.</span>;
+        if (!tiersPayant)
+            return @<span class="detail" role="status" data-champ="@champ">@e.EnPlus boîte@(e.EnPlus > 1 ? "s" : "") en plus du traitement (@e.Besoin) : le vendeur décide.</span>;
+        // Tiers payant (2026-12-16) : la vente reste collée à l'ordonnance ; les boîtes en plus se vendent à part, payées par le patient
+        var s = e.EnPlus > 1 ? "s" : "";
+        return @<span class="detail texte-attention" role="status" data-champ="@champ">@e.EnPlus boîte@s en plus du traitement (@e.Besoin) : l’organisme ne les paie pas. Vendez-les à part, payée@s par le patient.@(TraitementVerifie(produitId) ? null : " Durée ou posologie non vérifiée : contrôlez-les d’abord.")
+            <button type="button" class="lien-bouton" data-champ="ramener_traitement" @onclick="() => RamenerAuTraitementAsync(produitId, e.EnPlus, aPart: false)">Ramener à @e.Besoin boîte@(e.Besoin > 1 ? "s" : "")</button>
+            <button type="button" class="lien-bouton" data-champ="vendre_a_part" title="Les boîtes en plus sont retirées de cette vente et reprises dans une seconde vente, au même patient, sans tiers payant, juste après l'encaissement" @onclick="() => RamenerAuTraitementAsync(produitId, e.EnPlus, aPart: true)">Vendre les boîtes en plus à part</button></span>;
+    }
+
+    /// <summary>Boîtes en plus du traitement mises de côté pour la vente à part : produit → (nom, prix, boîtes).</summary>
+    private readonly Dictionary<long, (string Nom, decimal Prix, int Boites)> boitesAPart = [];
+    /// <summary>Message de la vente à part ouverte après l'encaissement ; effacé avec le panier suivant.</summary>
+    private string? venteAPart;
+
+    /// <summary>
+    /// Ramène le produit au traitement en retirant les boîtes en plus des dernières lignes servies. aPart : elles sont gardées pour une
+    /// seconde vente au même patient, sans tiers payant, ouverte juste après l'encaissement (pas de « ligne retirée » signalée : elles
+    /// sont vendues) ; sinon retirées comme au bouton « − ».
+    /// </summary>
+    private async Task RamenerAuTraitementAsync(long produitId, int enPlus, bool aPart)
+    {
+        var reste = enPlus;
+        foreach (var l in lignes.Where(x => x.ProduitId == produitId && x.Lot is not null && !x.EstDetail && x.InstanceLigneId is null).Reverse().ToList())
+        {
+            if (reste <= 0) break;
+            var retire = Math.Min(l.Quantite, reste);
+            if (aPart)
+            {
+                var deja = boitesAPart.TryGetValue(produitId, out var b) ? b.Boites : 0;
+                boitesAPart[produitId] = (l.Nom, l.Prix, deja + retire);
+            }
+            await ChangerAsync(l, -retire, confirme: aPart, signaler: !aPart);
+            reste -= retire;
+        }
+    }
+
+    /// <summary>Vente à part annulée : les boîtes mises de côté ne sont plus reprises (le vendeur les rajoute s'il le veut).</summary>
+    private void AnnulerVenteAPart(long produitId) => boitesAPart.Remove(produitId);
+
+    /// <summary>Boîtes mises de côté pour la vente à part, montrées sur la ligne du produit.</summary>
+    private RenderFragment? MentionVenteAPart(long produitId) => boitesAPart.TryGetValue(produitId, out var b)
+        ? @<span class="detail" role="status" data-champ="a_vendre_a_part">@b.Boites boîte@(b.Boites > 1 ? "s" : "") à vendre à part après cette vente (payée@(b.Boites > 1 ? "s" : "") par le patient)
+            <button type="button" class="lien-bouton" data-champ="annuler_vente_a_part" @onclick="() => AnnulerVenteAPart(produitId)">Annuler</button></span>
+        : null;
+
+    private async Task OuvrirTraitementsAsync(string? rappel)
+    {
+        await ActualiserTraitementsAsync(++requeteTraitements, requeteCalcul, LignesTraitements());
+        if (!TraitementsVisible) return;
+        (traitementsOuverts, focaliserTraitements, rappelEncaissement) = (true, true, rappel);
+    }
+    private void FermerTraitements() => (traitementsOuverts, rappelEncaissement) = (false, null);
+    private void ToucheTraitements(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && !e.Repeat) FermerTraitements();
+    }
+
+    /// <summary>Quantité du traitement montrée une fois par produit, sur sa première ligne servie.</summary>
+    private bool PremiereLigneDuProduit(LignePanier l) => lignes.First(x => x.ProduitId == l.ProduitId && x.Lot is not null) == l;
+
+    /// <summary>
+    /// Rappel à l'encaissement (2026-12-16) : quantité qui ne correspond pas au traitement, pas encore acceptée pour ce panier → fenêtre
+    /// « Durée et posologie » ouverte, l'encaissement attend « Encaisser quand même » ou une correction. Vrai si l'encaissement s'arrête.
+    /// </summary>
+    private async Task<bool> RappelTraitementsAsync(string modePaiement)
+    {
+        if (!AvecOrdonnance) return false;
+        await ActualiserTraitementsAsync(++requeteTraitements, requeteCalcul, LignesTraitements());
+        if (QuantitesAVerifier == 0 || rappelAccepte == SignatureRappel) return false;
+        await OuvrirTraitementsAsync(modePaiement);
+        return traitementsOuverts;
+    }
+
+    private async Task EncaisserMalgreRappelAsync(string modePaiement)
+    {
+        rappelAccepte = SignatureRappel;
+        FermerTraitements();
+        await EncaisserAsync(modePaiement);
     }
 
     private async Task OuvrirListeChifaAsync()
@@ -2349,6 +2699,7 @@
     private void LancerControleChifa()
     {
         var (numero, calcul) = (++requeteControle, requeteCalcul);
+        _ = ActualiserTraitementsAsync(++requeteTraitements, calcul, LignesTraitements());   // toute vente avec ordonnance (2026-12-16)
         // Prix Chifa du volet par produit (lignes associées à un produit) : l'écart d'une ligne de volet se mesure au prix Chifa, comme la note
         var prixVolet = volet?.Lignes.Where(v => v.ProduitId is not null).GroupBy(v => v.ProduitId!.Value)
             .ToDictionary(g => g.Key, g => g.Max(v => v.PrixUnitaire)) ?? [];
@@ -2453,6 +2804,8 @@
         public string? EmplacementConseille { get; set; }
         public IReadOnlyList<LotEcarteDto> Ecartes { get; init; } = [];
         public IReadOnlyList<ProduitAlternatifDto> Alternatives { get; set; } = [];
+        /// <summary>Équivalents non lus (serveur injoignable…) : dit sur la ligne au lieu de « aucun équivalent » (2026-12-16).</summary>
+        public string? ErreurAlternatives { get; set; }
         public int Quantite { get; set; } = 1;
         /// <summary>Boîtes voulues (ordonnance) : au-delà du stock du lot, un équivalent est proposé.</summary>
         public int QuantiteDemandee { get; set; } = 1;
@@ -2495,6 +2848,26 @@
         public long ChoixId { get; set; }
         public int Quantite { get; set; } = 1;
         public bool Traitee { get; set; }
+        /// <summary>
+        /// Produit mis au panier par cette ligne (2026-12-16) : retiré du panier, la ligne revient dans la liste pour être ajoutée de nouveau ;
+        /// null pour une ligne écartée (elle ne revient pas).
+        /// </summary>
+        public long? ProduitAjoute { get; set; }
+        /// <summary>Nombre de boîtes écrit sur l'ordonnance : il prime sur le nombre calculé d'après le traitement.</summary>
+        public bool BoitesEcrites { get; init; }
+        /// <summary>Durée et posologie lues sur l'ordonnance (2026-12-16) : reprises dans « Durée et posologie » à l'ajout, corrigeables.</summary>
+        public int? DureeJours { get; init; }
+        public PosologieChifaDto? Posologie { get; init; }
+    }
+
+    /// <summary>« QSP 90 j · 1 comprimé × 2 par jour » lu sur l'ordonnance ; null si rien n'a été lu.</summary>
+    private static string? TexteTraitementLu(LigneOrdonnance lo)
+    {
+        var parties = new List<string>();
+        if (lo.DureeJours is { } d) parties.Add($"{d} j");
+        if (lo.Posologie is { } p)
+            parties.Add($"{p.ParPrise.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"))} {p.Unite} × {p.PrisesParJour} par jour");
+        return parties.Count == 0 ? null : string.Join(" · ", parties);
     }
 
     private sealed class NouveauPatientSaisie
@@ -2561,6 +2934,11 @@
     /// <summary>Change à chaque nouveau panier : les champs patient et médecin repartent vides (composants recréés).</summary>
     private int cleSaisieClient;
     private DateOnly datePrescription = DateOnly.FromDateTime(DateTime.Today);
+    /// <summary>
+    /// Date saisie par le vendeur, reprise du volet Chifa ou d'une vente reprise (revue du 2026-12-16) : la date lue par l'OCR sur
+    /// l'ordonnance ne la remplace jamais (elle peut être une date de naissance ou mal lue).
+    /// </summary>
+    private bool datePrescriptionTouchee;
     private string? numeroOrdonnance;
     private decimal remisePct;
     private string? erreurRemise;
@@ -3095,6 +3473,7 @@
     protected override async Task OnInitializedAsync()
     {
         _ = ChargerZoneAsync();
+        _ = InvokeAsync(VerifierScannerAsync);   // 2026-12-16 : bouton « Scanner » grisé si aucun scanner, sans retarder l'ouverture
         _ = Offre.ChargerAsync();   // lot O6 : packs de l'offre (afficheur client : pack H), sans retarder l'ouverture de la caisse
         Session.AvantFermeture += PanierAbandonne;
         Bascule.Change += SurBascule;
@@ -3896,7 +4275,7 @@
         var reste = quantite + duProduit.Sum(l => Math.Max(l.QuantiteDemandee - l.Quantite, 0));
         foreach (var l in duProduit)
         {
-            var place = Math.Min(Math.Max(l.Lot!.Quantite - l.Quantite, 0), reste);
+            var place = Math.Min(PlaceSurLeLot(l), reste);   // le lot entier : toutes les lignes du même lot comptent
             l.Quantite += place;
             l.QuantiteDemandee = l.Quantite;
             reste -= place;
@@ -3913,11 +4292,13 @@
                 if (derniere is not null) break;   // plus d'autre lot vendable : le manque est signalé sur la dernière ligne
                 // Plus de boîte entière mais des unités d'une boîte ouverte (relecture du 2026-12-16) : servies au détail, une unité pour commencer
                 if (await AjouterUnitesSansBoiteAsync(produitId, nom, prix) is { } auDetail) { derniere = auDetail; reste = 0; break; }
-                // Rupture complète : la ligne est gardée sans lot, avec les équivalents
+                // Rupture complète : la ligne est gardée sans lot, avec les équivalents, puis les autres dosages ou formes de même DCI à
+                // valider par le pharmacien (2026-12-16) ; une lecture impossible est dite sur la ligne, jamais prise pour « aucun équivalent »
+                var (alternatives, erreurAlternatives) = await Api.AlternativesAsync(produitId, autresDosages: true);
                 derniere = new LignePanier
                 {
                     ProduitId = produitId, Nom = nom, Prix = prix, Ecartes = reponse.Ecartes, QuantiteDemandee = reste, Quantite = reste,
-                    Alternatives = (await Api.AlternativesAsync(produitId)).Item1
+                    Alternatives = alternatives, ErreurAlternatives = erreurAlternatives
                 };
                 lignes.Add(derniere);
                 // Rupture : l'explication est sur la ligne du panier (« Rupture de stock », lots écartés), pas dans un bandeau
@@ -4035,13 +4416,30 @@
     private async Task ProposerEquivalentSiManqueAsync(LignePanier l)
     {
         if (l.QuantiteDemandee > l.Quantite && l.Alternatives.Count == 0)
-            l.Alternatives = (await Api.AlternativesAsync(l.ProduitId)).Item1;
+            (l.Alternatives, l.ErreurAlternatives) = await Api.AlternativesAsync(l.ProduitId, autresDosages: true);   // autres dosages à valider (2026-12-16)
     }
 
     private async Task RemplacerAsync(LignePanier rupture, ProduitAlternatifDto alt)
     {
         lignes.Remove(rupture);
+        // La ligne de l'ordonnance est servie par l'équivalent : c'est lui qui la ferait revenir s'il était retiré
+        if (!lignes.Any(x => x.ProduitId == rupture.ProduitId))
+            foreach (var lo in lignesOrdonnance.Where(o => o.ProduitAjoute == rupture.ProduitId)) lo.ProduitAjoute = alt.ProduitId;
+        TransfererTraitement(rupture.ProduitId, alt);
         await AjouterAsync(alt.ProduitId, alt.NomCommercial, alt.PrixPublic, rupture.QuantiteDemandee);
+    }
+
+    /// <summary>
+    /// Revue du 2026-12-16 : la durée et la posologie lues sur l'ordonnance (ou choisies) suivent l'équivalent servi à la place, sauf
+    /// s'il a déjà les siennes. Autre dosage ou forme : la durée seule, la posologie est à revoir par le pharmacien.
+    /// « Servir les boîtes du traitement » suit seulement un remplacement (complément : le produit d'origine reste servi, jamais deux fois).
+    /// </summary>
+    private void TransfererTraitement(long produitId, ProduitAlternatifDto alt, bool remplacement = true)
+    {
+        if (choixTraitements.TryGetValue(produitId, out var c) && !choixTraitements.ContainsKey(alt.ProduitId))
+            choixTraitements[alt.ProduitId] = c with { ProduitId = alt.ProduitId, Posologie = alt.Exact || alt.ListeBlanche ? c.Posologie : null };
+        if (remplacement && servirAuTraitement.Contains(produitId)) servirAuTraitement.Add(alt.ProduitId);
+        if (!lignes.Any(x => x.ProduitId == produitId)) { choixTraitements.Remove(produitId); servirAuTraitement.Remove(produitId); }
     }
 
     /// <summary>Le lot ne suffit pas : le reste est servi avec l'équivalent.</summary>
@@ -4049,6 +4447,7 @@
     {
         var reste = l.QuantiteDemandee - l.Quantite;
         l.QuantiteDemandee = l.Quantite;
+        TransfererTraitement(l.ProduitId, alt, remplacement: false);
         await AjouterAsync(alt.ProduitId, alt.NomCommercial, alt.PrixPublic, reste);
     }
 
@@ -4063,6 +4462,22 @@
     // ---- Ordonnance scannée -----------------------------------------------------
 
     private Task ScannerOrdonnanceAsync() => TraiterImageAsync(LectureOrdonnance.ScannerAsync);
+
+    /// <summary>Raison du bouton « Scanner » grisé (aucun scanner vu par Windows, WIA absent) ; null : actif.</summary>
+    private string? scannerAbsent;
+    private bool verificationScanner;
+
+    private async Task VerifierScannerAsync()
+    {
+        if (verificationScanner) return;
+        verificationScanner = true;
+        try
+        {
+            var raison = await LectureOrdonnance.ScannerAbsentAsync();
+            if (raison != scannerAbsent) { scannerAbsent = raison; StateHasChanged(); }
+        }
+        finally { verificationScanner = false; }
+    }
 
     private Task ImporterOrdonnanceAsync() => TraiterImageAsync(LectureOrdonnance.ChoisirFichierAsync);
 
@@ -4130,9 +4545,11 @@
             var (analyse, errAnalyse) = lues.Count > 0 ? await Api.AnalyserOrdonnanceAsync(lues) : (null, null);
             lignesOrdonnance = analyse?.Lignes.Select(l => new LigneOrdonnance
             {
-                Texte = l.Texte, Candidats = l.Candidats, ChoixId = l.Candidats[0].ProduitId, Quantite = l.NombreBoites ?? 1
+                Texte = l.Texte, Candidats = l.Candidats, ChoixId = l.Candidats[0].ProduitId, Quantite = l.NombreBoites ?? 1, BoitesEcrites = l.NombreBoites is not null,
+                DureeJours = l.DureeJours, Posologie = l.Posologie
             }).ToList() ?? [];
             lignesIgnorees = analyse?.LignesIgnorees ?? lues.Count;
+            AppliquerEnteteLu(analyse?.Entete);
 
             var (jeton, errEnvoi) = await envoi;
             jetonScan = jeton;
@@ -4255,6 +4672,12 @@
             try { await fenetreListeChifa.FocusAsync(); }
             catch (Exception e) when (e is InvalidOperationException or Microsoft.JSInterop.JSException) { }   // fenêtre refermée entre-temps
         }
+        if (focaliserTraitements && traitementsOuverts)
+        {
+            focaliserTraitements = false;
+            try { await fenetreTraitements.FocusAsync(); }
+            catch (Exception e) when (e is InvalidOperationException or Microsoft.JSInterop.JSException) { }   // fenêtre refermée entre-temps
+        }
         // Patient choisi ou changé : membres de sa famille (script 090) chargés pour « Remis à » / « Pour »
         if (patient?.Id != prochesDe)
         {
@@ -4323,11 +4746,50 @@
     private async Task AjouterLigneOrdonnanceAsync(LigneOrdonnance lo)
     {
         var choix = lo.Candidats.First(c => c.ProduitId == lo.ChoixId);
-        lo.Traitee = true;
+        (lo.Traitee, lo.ProduitAjoute) = (true, choix.ProduitId);
+        // Boîtes non écrites mais durée et posologie lues (2026-12-16) : le panier sert le nombre de boîtes du traitement, sur plusieurs
+        // lots si besoin, dès que le serveur l'a calculé (contenance du produit)
+        if (!lo.BoitesEcrites && lo.DureeJours is not null && lo.Posologie is not null) servirAuTraitement.Add(choix.ProduitId);
+        // Durée et posologie lues sur l'ordonnance (2026-12-16) : reprises dans « Durée et posologie » (source « ordonnance »), sans
+        // écraser ce que le vendeur a déjà choisi pour ce produit ; corrigeables ensuite comme tout choix
+        if ((lo.DureeJours is not null || lo.Posologie is not null) && !choixTraitements.ContainsKey(choix.ProduitId))
+            choixTraitements[choix.ProduitId] = new TraitementChifaDto(choix.ProduitId, lo.DureeJours, lo.Posologie,
+                lo.DureeJours is null ? null : ChoixTraitementChifa.SourceOrdonnance);
         await AjouterAsync(choix.ProduitId, choix.NomCommercial, choix.PrixPublic, lo.Quantite);
     }
 
+    /// <summary>
+    /// En-tête lu sur l'ordonnance (2026-12-16), proposé sans rien choisir à la place du vendeur : date de prescription (jamais dans le
+    /// futur ni plus vieille d'un an), nom du médecin et du patient écrits dans leur champ de recherche s'ils sont encore vides.
+    /// </summary>
+    private void AppliquerEnteteLu(EnteteOrdonnanceDto? e)
+    {
+        if (e is null) return;
+        var aujourdhui = DateOnly.FromDateTime(DateTime.Today);
+        if (!datePrescriptionTouchee && e.DatePrescription is { } d && d <= aujourdhui && d >= aujourdhui.AddYears(-1)) datePrescription = d;
+        var recreer = false;
+        if (medecin is null && string.IsNullOrWhiteSpace(medecinTexte) && e.Medecin is { Length: > 0 } m) (medecinTexte, recreer) = (m, true);
+        if (patient is null && string.IsNullOrWhiteSpace(patientTexte) && e.PatientNom is { Length: > 0 } n)
+            (patientTexte, recreer) = (e.PatientPrenom is { Length: > 0 } p ? $"{n} {p}" : n, true);
+        if (recreer) cleSaisieClient++;   // champs de recherche recréés avec le nom lu (texte de départ)
+    }
+
     private bool toutAjouterEnCours;
+
+    /// <summary>
+    /// Produit retiré du panier (« Retirer » ou « − » jusqu'à zéro) et plus présent sur aucune ligne (2026-12-16) : la ligne de l'ordonnance
+    /// qui l'avait ajouté revient dans la liste, avec ses boîtes, sa durée et sa posologie lues, pour être ajoutée de nouveau.
+    /// </summary>
+    private void RemettreLigneOrdonnanceSiRetire(long produitId)
+    {
+        if (lignes.Any(x => x.ProduitId == produitId)) return;
+        foreach (var lo in lignesOrdonnance.Where(o => o.Traitee && o.ProduitAjoute == produitId))
+        {
+            (lo.Traitee, lo.ProduitAjoute) = (false, null);
+            if (lo.Candidats.Any(c => c.ProduitId == produitId)) lo.ChoixId = produitId;
+            ordonnanceDeplieeChoisie = null;   // reste à traiter : le cadre se rouvre de lui-même
+        }
+    }
 
     private async Task ToutAjouterAsync()
     {
@@ -4426,6 +4888,7 @@
         if (!confirme && DemanderConfirmationAnnulation(l, null)) return;
         lignes.Remove(l);
         EffacerBandeauSiRetire(l.ProduitId);
+        RemettreLigneOrdonnanceSiRetire(l.ProduitId);
         SignalerRetrait(l, l.Quantite);
         await AnnulerRepriseSiPanierVideAsync();
         if (lignes.Count == 0) (focaliserScan, renvoiDepuisPatient) = (true, false);   // 2026-12-14 : dernière ligne retirée (le bouton disparaît) : curseur dans la zone produit
@@ -4550,14 +5013,54 @@
         await AjouterAsync(d.ProduitId, d.Nom, prixBoite, Math.Max(1, (d.Quantite + c - 1) / c), viderSaisie: false);
     }
 
-    private async Task ChangerAsync(LignePanier l, int delta, bool confirme = false)
+    /// <summary>
+    /// « + » d'une ligne à la boîte (demande du 2026-12-16 : bloqué à 2 avec 18 boîtes en stock) : lot de la ligne épuisé, la boîte suivante
+    /// est prise sur le lot suivant (ordre de péremption, nouvelle ligne avec son lot) ; grisé seulement quand tout le stock du produit est
+    /// déjà au panier. Ligne au détail ou d'une instance reprise : limitée à son lot, comme avant.
+    /// </summary>
+    private bool PlusPossible(LignePanier l) => l.Lot is not null && (PlaceSurLeLot(l) > 0 || AutreLotPossible(l));
+
+    /// <summary>
+    /// Boîtes encore disponibles sur le lot de la ligne, toutes les lignes du même lot comptées ;
+    /// au détail : unités de la ligne seule, comme avant.
+    /// </summary>
+    private int PlaceSurLeLot(LignePanier l) => l.Lot is not { } lot ? 0
+        : l.EstDetail || l.InstanceLigneId is not null ? Math.Max(lot.Quantite - l.Quantite, 0)
+        : Math.Max(lot.Quantite - lignes.Where(x => x.Lot?.LotId == lot.LotId && !x.EstDetail && x.InstanceLigneId is null).Sum(x => x.Quantite), 0);
+
+    private bool AutreLotPossible(LignePanier l) => !l.EstDetail && l.InstanceLigneId is null && BoitesStockAuPanier(l.ProduitId) < l.StockProduit;
+
+    /// <summary>Boîtes du produit déjà au panier, tous lots (instances reprises comprises : elles sortent aussi du stock).</summary>
+    private int BoitesStockAuPanier(long produitId) => lignes.Where(x => x.ProduitId == produitId && x.Lot is not null && !x.EstDetail).Sum(x => x.Quantite);
+
+    private string? TitrePlus(LignePanier l) => l.Lot is not { } lot || PlaceSurLeLot(l) > 0 ? null
+        : AutreLotPossible(l) ? $"Lot {lot.NumeroLot} épuisé : la boîte suivante vient d’un autre lot"
+        : l.EstDetail ? $"Toutes les unités vendables du lot {lot.NumeroLot} sont au panier"
+        : l.InstanceLigneId is not null ? "Boîte d’une instance reprise : quantité figée"
+        : "Tout le stock de ce produit est déjà dans le panier";
+
+    private async Task PlusAsync(LignePanier l)
     {
-        if (l.Lot is { } lot && l.Quantite + delta > lot.Quantite) return;
+        if (l.Lot is { } lot && PlaceSurLeLot(l) <= 0)
+        {
+            if (!AutreLotPossible(l)) return;
+            var avant = BoitesStockAuPanier(l.ProduitId);
+            await AjouterAsync(l.ProduitId, l.Nom, l.Prix, 1, viderSaisie: false);
+            // Stock compté mais aucun autre lot vendable (périmé, bloqué…) : dit au vendeur, jamais un clic sans effet
+            if (BoitesStockAuPanier(l.ProduitId) == avant) erreur ??= $"{l.Nom} : aucun autre lot vendable que {lot.NumeroLot}.";
+            return;
+        }
+        await ChangerAsync(l, +1);
+    }
+
+    private async Task ChangerAsync(LignePanier l, int delta, bool confirme = false, bool signaler = true)
+    {
+        if (l.Lot is not null && delta > PlaceSurLeLot(l)) return;
         if (!confirme && DemanderConfirmationAnnulation(l, delta)) return;
         l.Quantite += delta;
         l.QuantiteDemandee = l.Quantite;   // réglage manuel : le caissier a tranché
-        if (l.Quantite <= 0) { lignes.Remove(l); EffacerBandeauSiRetire(l.ProduitId); }
-        if (delta < 0) SignalerRetrait(l, -delta);
+        if (l.Quantite <= 0) { lignes.Remove(l); EffacerBandeauSiRetire(l.ProduitId); RemettreLigneOrdonnanceSiRetire(l.ProduitId); }
+        if (delta < 0 && signaler) SignalerRetrait(l, -delta);
         await AnnulerRepriseSiPanierVideAsync();
         if (lignes.Count == 0) (focaliserScan, renvoiDepuisPatient) = (true, false);   // 2026-12-14 : dernière ligne retirée (le bouton disparaît) : curseur dans la zone produit
         await RecalculerAsync();
@@ -4731,7 +5234,7 @@
         // Volet Chifa : CNAS ou CASNOS seulement (2026-11-15) ; un autre organisme repris de la fiche du patient est remplacé
         if (!OrganismeAdmis(organismeId)) organismeId = OrganismesPaiement.FirstOrDefault()?.Id ?? organismeId;
         // Date de l'ordonnance : seconde date du QR (sens à confirmer, docs/chifa.md), jamais dans le futur
-        if (v.DateSecondaire is { } dateOrd && dateOrd <= DateOnly.FromDateTime(DateTime.Today)) datePrescription = dateOrd;
+        if (v.DateSecondaire is { } dateOrd && dateOrd <= DateOnly.FromDateTime(DateTime.Today)) (datePrescription, datePrescriptionTouchee) = (dateOrd, true);
         // Assuré inconnu : petite fenêtre du nom du patient (volet prérempli, 2026-11-15)
         if (patient is null)
             (patientVoletOuvert, nomPatientVolet, erreurPatientVolet, lienPatientVolet, principalPatientVolet) = (true, "", null, "", v.AssurePrincipalProposeId);
@@ -5295,13 +5798,18 @@
         try
         {
             var rendu = vente.Mode == "especes" ? vente.Rendu : (decimal?)null;
-            if (Tickets.ImprimanteFichier)
+            // Imprimante introuvable (choisie mais absente de Windows, ou aucune par défaut) : le ticket s'ouvre en PDF à l'écran, avec la
+            // raison, au lieu d'échouer (décision du titulaire du 2026-12-16)
+            var introuvable = Tickets.ImprimanteFichier ? null : Tickets.ImprimanteIntrouvable();
+            if (Tickets.ImprimanteFichier || introuvable is not null)
             {
                 // Imprimante qui enregistre un fichier (PDF…) : le ticket s'ouvre à l'écran, sans fenêtre « Enregistrer sous » (2026-11-15)
                 var (pdf, nom, ePdf) = await Api.TicketPdfAsync(vente.VenteId, rendu, Tickets.LargeurMm);
                 if (ePdf is null) Documents.OuvrirSurCePoste("Tickets", nom ?? $"ticket_{vente.Numero}.pdf", pdf!);
                 ticketImprime = ePdf is null;
-                messageTicket = ePdf ?? $"Ticket {vente.Numero} ouvert à l’écran (l’imprimante de ce poste enregistre un fichier au lieu d’imprimer).";
+                messageTicket = ePdf ?? (introuvable is null
+                    ? $"Ticket {vente.Numero} ouvert à l’écran (l’imprimante de ce poste enregistre un fichier au lieu d’imprimer)."
+                    : $"{introuvable.TrimEnd('.')} : ticket {vente.Numero} ouvert en PDF à l’écran.");
                 return;
             }
             var (ticket, e) = await Api.TicketAsync(vente.VenteId);
@@ -5395,8 +5903,14 @@
         }
         messageTicket = null;
         venteRenvoyee = false;
-        enCours = true;
         erreurEncaissement = null;
+        // Durée et posologie (2026-12-16) : quantité qui ne correspond pas au traitement, rappel avant d'encaisser (jamais bloquant)
+        // Verrou posé avant le rappel (revue du 2026-12-16) : un second F12 pendant ses appels au serveur ne lance pas un second encaissement
+        enCours = true;
+        bool rappel;
+        try { rappel = await RappelTraitementsAsync(modePaiement); }
+        catch { enCours = false; throw; }
+        if (rappel) { enCours = false; return; }
         // Registre renforcé (lot 8) : produit sous registre, alertes contrôlées avant l'encaissement (avertissement ; « Forcer » avec motif)
         if (apercu?.OrdonnanceRequise == true && !alertesPsyForcees)
         {
@@ -5556,7 +6070,11 @@
         // Fin de droits lue sur Chifa, saisie sous la carte du patient (facultative) : enregistrée sur la fiche avec la vente (journal patient_modifie)
         (long Id, DateOnly Date)? finDroit = EtatDroitsPatient == EtatDroits.Absente && patient is { } pf && finDroitSaisiePatient == pf.Id
             && finDroitSaisie is { } fd ? (pf.Id, fd) : null;
+        // Boîtes en plus du traitement (2026-12-16) : seconde vente au même patient, sans tiers payant ni ordonnance, ouverte tout de suite
+        var aPart = boitesAPart.Select(kv => (kv.Key, kv.Value.Nom, kv.Value.Prix, kv.Value.Boites)).ToList();
+        var patientAPart = patient;
         ViderPanier();
+        if (aPart.Count > 0) await OuvrirVenteAPartAsync(aPart, patientAPart, vente.Numero);
         (finDroitSaisie, finDroitSaisiePatient, majFinDroitPatient) = (null, null, null);
         if (finDroit is { } f && await Api.FinDroitPatientAsync(f.Id, f.Date) is { } errFin)
             erreurEncaissement = $"Vente enregistrée, mais la date de fin de droits n’a pas été enregistrée sur la fiche : {errFin}";
@@ -5940,6 +6458,7 @@
     {
         (tiersPayant, organismeId, taux, patient, medecin) = (p.TiersPayant, p.OrganismeId, p.Taux, p.Patient, p.Medecin);
         (datePrescription, numeroOrdonnance, remisePct, jetonScan, texteReconnu) = (p.DatePrescription, p.NumeroOrdonnance, p.RemisePct, p.JetonScan, p.TexteReconnu);
+        datePrescriptionTouchee = true;
         (resteSaisi, porteurAutre, porteurNom, porteurAdresse, porteurPiece) = (p.ResteSaisi, p.PorteurAutre, p.PorteurNom, p.PorteurAdresse, p.PorteurPiece);
         remiseAdditionnee = p.RemiseAdditionnee;
         dureeTraitement = p.DureeTraitementJours;   // durée du traitement gardée avec la vente (2026-11-16)
@@ -6184,7 +6703,7 @@
         if (medecin is null && jetonScan is null && r.MedecinId is { } mid)
         {
             medecin = new MedecinDto(mid, r.Medecin ?? "", null, Wilaya: r.MedecinWilaya);
-            datePrescription = r.DatePrescription;
+            (datePrescription, datePrescriptionTouchee) = (r.DatePrescription, true);
             numeroOrdonnance ??= r.NumeroOrdonnance;
         }
         (restesOuverts, erreurRestes) = (false, null);
@@ -6203,8 +6722,22 @@
         await RecalculerAsync();
     }
 
+    /// <summary>
+    /// Vente à part (2026-12-16) : boîtes en plus du traitement de la vente qui vient d'être encaissée, reprises au même patient, sans
+    /// tiers payant : le patient les paie. Le vendeur la vérifie et l'encaisse comme toute vente (stock relu à l'ajout).
+    /// </summary>
+    private async Task OuvrirVenteAPartAsync(List<(long ProduitId, string Nom, decimal Prix, int Boites)> aPart, PatientDto? p, string numero)
+    {
+        if (p is not null) await ChoisirPatientAsync(p);
+        foreach (var a in aPart) await AjouterAsync(a.ProduitId, a.Nom, a.Prix, a.Boites, viderSaisie: false);
+        var n = aPart.Sum(a => a.Boites);
+        venteAPart = $"Vente à part : {n} boîte{(n > 1 ? "s" : "")} en plus du traitement de la vente {numero}, payée{(n > 1 ? "s" : "")} par le patient (sans tiers payant).";
+    }
+
     private void ViderPanier()
     {
+        boitesAPart.Clear();
+        venteAPart = null;
         lignes.Clear();
         alertesLecture.Clear();   // 2026-12-14 : l'alerte de lecture du Data Matrix concerne la vente terminée
         renvoiDepuisPatient = false;   // 2026-12-14 : message du renvoi depuis la zone patient, propre à la vente terminée
@@ -6217,7 +6750,9 @@
         (debutVente, debutInconnu) = (null, false);   // script 220 : la vente suivante aura son propre début
         (chequeNumero, chequeBanque, chequeTireur, chequeDate) = (null, null, null, DateOnly.FromDateTime(DateTime.Today));   // script 258
         choixTraitements.Clear();   // script 261 : durées et posologies choisies pour la vente terminée
+        servirAuTraitement.Clear();
         saisiesPosologie.Clear();
+        (traitementsVente, traitementsOuverts, traitementsIndisponibles, rappelEncaissement, rappelAccepte) = (null, false, false, null, null);
         cleEncaissement = Guid.NewGuid();
         cleEnDoute = false;
         OublierConsigneEnDoute();
@@ -6233,6 +6768,7 @@
         alerterMedecin = false;
         if (mode == "credit") mode = "especes";
         (datePrescription, erreurScan, taux, organismeId) = (DateOnly.FromDateTime(DateTime.Today), null, TauxParDefaut, OrganismeParDefaut);
+        datePrescriptionTouchee = false;
         (volet, voletBrut, codesAAssocier, choixChifa) = (null, null, [], []);
         (factureeChifa, numeroFactureChifa, patientExistant, alerterChifa) = (false, null, null, false);
         majorationDix = false;

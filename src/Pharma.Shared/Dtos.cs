@@ -421,8 +421,14 @@ public sealed record ProduitCandidatDto(
     long ProduitId, string NomCommercial, string? Dci, string? Dosage, string? Forme,
     decimal PrixPublic, int Stock, string Classe, double Score);
 
-public sealed record LigneOrdonnanceDto(string Texte, IReadOnlyList<ProduitCandidatDto> Candidats, int? NombreBoites = null);
-public sealed record AnalyseOrdonnanceDto(IReadOnlyList<LigneOrdonnanceDto> Lignes, int LignesIgnorees);
+/// <summary>DureeJours (« QSP 3 mois ») et Posologie (« 1CP 2*/J ») lues sur l'ordonnance (2026-12-16) ; null : non lues.</summary>
+public sealed record LigneOrdonnanceDto(string Texte, IReadOnlyList<ProduitCandidatDto> Candidats, int? NombreBoites = null,
+    int? DureeJours = null, PosologieChifaDto? Posologie = null);
+
+/// <summary>En-tête lu sur l'ordonnance (2026-12-16), proposé au vendeur ; null : non lu.</summary>
+public sealed record EnteteOrdonnanceDto(DateOnly? DatePrescription, string? Medecin, string? PatientNom, string? PatientPrenom);
+
+public sealed record AnalyseOrdonnanceDto(IReadOnlyList<LigneOrdonnanceDto> Lignes, int LignesIgnorees, EnteteOrdonnanceDto? Entete = null);
 public sealed record ScanOrdonnanceDto(string Jeton);
 
 // ---- Achats -----------------------------------------------------------------
@@ -1063,7 +1069,7 @@ public sealed record RegistreDto(DateOnly Du, DateOnly Au, string? Produit, int 
 // ---- Ticket de caisse ------------------------------------------------------------
 
 public sealed record LigneTicketDto(string Produit, int Quantite, decimal PrixUnitaire, decimal Montant, decimal PartOrganisme, decimal Shp = 0, bool Medicament = true,
-    decimal Reduction = 0, decimal PctReduction = 0, bool DonPartiel = false, decimal? TauxTva = null)
+    decimal Reduction = 0, decimal PctReduction = 0, bool DonPartiel = false, decimal? TauxTva = null, string? Posologie = null)
 {
     /// <summary>Libellé imprimé : une prestation (TauxTva renseigné, script 105) porte son taux de TVA.</summary>
     public string Designation => TauxTva is { } t

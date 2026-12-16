@@ -29,7 +29,7 @@ public class InvitationsLegereEcransTests
             Assert.Equal("/connexion", ControleAcces.Redirection(c, null));
         }
         Assert.Contains("if (ctx.Session() is not { Editeur: true }) return Results.Redirect(\"/acces-refuse\");", Actions);
-        Assert.Contains(Navigation.Editeur.Single(d => d.Cle == "officines").Rubriques, r => r.Adresse == "legeres/invitations" && r.Libelle == "Invitations des postes");
+        Assert.Contains(Navigation.Ecrans(Navigation.Editeur.Single(d => d.Cle == "officines")), r => r.Adresse == "legeres/invitations" && r.Libelle == "Invitations des postes");
         Assert.Equal("Invitations des postes", Navigation.FilEditeur("legeres/invitations").Last().Libelle);
         Assert.Equal(2, Regex.Matches(Sql, @"SELECT \* INTO v FROM cloud_ecran_editeur\(p_empreinte_jeton\);").Count);
     }

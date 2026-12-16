@@ -53,6 +53,19 @@ public static class RegleSubstitution
         return Ordonner(retenus).ToList();
     }
 
+    /// <summary>
+    /// Proposés d'abord comme <see cref="Choisir"/>, puis les autres produits en stock de même DCI (autre dosage ou autre forme, à valider
+    /// par le pharmacien) qui n'y sont pas déjà.
+    /// </summary>
+    public static IReadOnlyList<ProduitAlternatif> AvecAutresDosages(IEnumerable<ProduitAlternatif> tous, bool equivalentExactSeulement)
+    {
+        var liste = tous.ToList();
+        var retenus = Choisir(liste, equivalentExactSeulement);
+        var autres = liste.Where(a => a.Stock > 0 && retenus.All(r => r.ProduitId != a.ProduitId)).GroupBy(a => a.ProduitId)
+            .Select(g => g.First());
+        return retenus.Concat(Ordonner(autres)).ToList();
+    }
+
     public static IEnumerable<ProduitAlternatif> Ordonner(IEnumerable<ProduitAlternatif> liste) =>
         liste.OrderByDescending(a => a.FabricationLocale).ThenBy(a => a.PrixPublic).ThenByDescending(a => a.Stock).ThenBy(a => a.ProduitId);
 }

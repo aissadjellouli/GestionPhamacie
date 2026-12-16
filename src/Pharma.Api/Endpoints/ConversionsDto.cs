@@ -22,7 +22,7 @@ internal static class ConversionsDto
         t?.Select(x => new Pharma.Domain.Ventes.TraitementChifa(x.ProduitId, x.DureeJours, Posologie(x.Posologie), x.SourceDuree)).ToList();
 
     public static LigneListeChifaDto Dto(Pharma.Domain.Ventes.LigneListeChifa l) => new(l.ProduitId, l.Produit, l.CodeCnas, l.NomCnas, l.Quantite,
-        l.DureeJours, Dto(l.Posologie), l.SourceDuree, l.Avertissement);
+        l.DureeJours, Dto(l.Posologie), l.SourceDuree, l.Avertissement, l.BoitesTraitement);
 
     public static ConnexionReponse VersDto(this Session s) => new(s.Jeton, s.NomComplet, s.ExpireLe, s.DoitChangerMotDePasse);
 

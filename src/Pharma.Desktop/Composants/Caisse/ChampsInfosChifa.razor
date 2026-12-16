@@ -1,8 +1,8 @@
 @inject ApiClient Api
 
 @* Informations Chifa d'une vente (2026-11-15, script 100) : date des soins, centre payeur, saisi dans Chifa par, majoration.
-   Utilisé au volet (Finances › Chifa) et au rattachement d'un volet. La 2e date du QR n'est jamais rangée d'office en date des soins
-   (décision D-1) : elle est seulement proposée, marquée « à vérifier ». *@
+   Utilisé au volet (Finances › Chifa) et au rattachement d'un volet. La 2e date du QR est reprise en date des soins quand celle-ci est
+   vide (décision du titulaire du 2026-12-16, qui remplace D-1) ; le bouton la propose encore si une autre date a été saisie. *@
 <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end" data-bloc="infos-chifa">
     <div class="champ" style="flex: 0 0 170px">
         <label for="ic-soins">Date des soins</label>

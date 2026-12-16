@@ -183,8 +183,8 @@ public class MaterielCommandesEcransTests
         Assert.Equal("officines", d?.Cle);
         Assert.True(Navigation.MenuLateral(d, Ecran));
         var fil = Navigation.FilEditeur(Ecran);
-        Assert.Equal(2, fil.Count);
-        Assert.Equal("Commandes de matériel", fil[1].Libelle);
+        Assert.Equal(["Officines", "Matériel"], fil.Select(m => m.Libelle));   // écran d'arrivée de la rubrique « Matériel » (2026-12-16)
+        Assert.Equal("Commandes", Navigation.Onglets(d, Ecran)[0].Court);
         Assert.Equal(5, Navigation.Editeur.Count);
     }
 

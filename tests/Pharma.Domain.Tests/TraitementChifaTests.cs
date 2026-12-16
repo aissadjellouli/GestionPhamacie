@@ -111,4 +111,68 @@ public class TraitementChifaTests
         Assert.Equal((30, "ordonnance"), (choisie[2].DureeJours!.Value, choisie[2].SourceDuree!));
         Assert.Null(ListeChifaVente.TextePosologie(choisie[1]));
     }
+
+    /// <summary>
+    /// Boîtes du traitement (2026-12-16) : 1 comprimé par jour pendant 90 jours, boîtes de 30 : 3 boîtes, quel que soit le nombre servi
+    /// (la caisse les prend sur plusieurs lots) ; inconnu sans posologie.
+    /// </summary>
+    [Fact]
+    public void Boites_du_traitement_calculees()
+    {
+        var produits = new[] { P(1, contenance: 30), P(2, contenance: 30) }.ToDictionary(p => p.ProduitId);
+        var liste = ListeChifaVente.Construire([new EntreeListeChifa(1, 2), new EntreeListeChifa(2, 1)], produits);
+        var choix = new Dictionary<long, TraitementChifa> { [1] = new(1, 90, new PosologieChifa(1, "comprimé", 1), "vendeur") };
+
+        var r = ListeChifaVente.Completer(liste, produits, choix, dureeOrdonnance: null, dureeGenerale: 7);
+
+        Assert.Equal(3, r.Single(l => l.ProduitId == 1).BoitesTraitement);
+        Assert.Null(r.Single(l => l.ProduitId == 2).BoitesTraitement);
+    }
+
+    /// <summary>Durée lue sur l'ordonnance scannée (2026-12-16) : reprise comme un choix, affichée « ordonnance » ; psychotrope inchangé.</summary>
+    [Fact]
+    public void Duree_lue_sur_l_ordonnance_scannee_gardee_avec_sa_source()
+    {
+        var produits = new[] { P(1, contenance: 30), P(3, sousRegistre: true) }.ToDictionary(p => p.ProduitId);
+        var liste = ListeChifaVente.Construire([new EntreeListeChifa(1, 3), new EntreeListeChifa(3, 1)], produits);
+        var choix = new Dictionary<long, TraitementChifa>
+        {
+            [1] = new(1, 90, new PosologieChifa(1, "comprimé", 1), "ordonnance"),
+            [3] = new(3, 90, null, "ordonnance")
+        };
+
+        var r = ListeChifaVente.Completer(liste, produits, choix, dureeOrdonnance: 30, dureeGenerale: 7);
+
+        Assert.Equal((90, "ordonnance"), (r[0].DureeJours!.Value, r[0].SourceDuree!));
+        Assert.Null(r[0].Avertissement);                                   // 90 comprimés : 3 boîtes de 30
+        Assert.Equal((30, "ordonnance"), (r[1].DureeJours!.Value, r[1].SourceDuree!));   // psychotrope : durée de son ordonnance
+    }
+    /// <summary>Toute vente avec ordonnance (demande du titulaire du 2026-12-16) : ses médicaments, remboursables ou non ; pas la parapharmacie.</summary>
+    [Fact]
+    public void Traitements_de_toute_vente_avec_ordonnance_pour_les_medicaments()
+    {
+        var produits = new[]
+        {
+            P(1, contenance: 20, dureeDefaut: 10, posologie: TroisParJour),
+            new ProduitControleChifa(2, "Sirop non remboursé", false, null, null, false, null, 5),
+            new ProduitControleChifa(3, "Crème de soin", false, null, null, false, null, 5, Medicament: false)
+        }.ToDictionary(p => p.ProduitId);
+        var lignes = new[] { new EntreeListeChifa(1, 1), new EntreeListeChifa(2, 1), new EntreeListeChifa(3, 2), new EntreeListeChifa(1, 1), new EntreeListeChifa(9, 1) };
+        var liste = ListeChifaVente.ConstruireTraitements(lignes, produits);
+        Assert.Equal([(1L, 2), (2L, 1)], liste.Select(l => (l.ProduitId, l.Quantite)));   // regroupé, parapharmacie et inconnu exclus
+        Assert.Equal([1L], ListeChifaVente.Construire(lignes, produits).Select(l => l.ProduitId));   // la liste CHIFA garde les remboursables
+        var complete = ListeChifaVente.Completer(liste, produits, null, dureeOrdonnance: null, dureeGenerale: 7);
+        Assert.Equal((10, "produit"), (complete[0].DureeJours!.Value, complete[0].SourceDuree!));
+        Assert.Null(complete[0].Avertissement);   // 2 boîtes de 20 pour 30 comprimés
+        Assert.Equal((7, "general"), (complete[1].DureeJours!.Value, complete[1].SourceDuree!));
+    }
+
+    [Fact]
+    public void Texte_du_ticket_posologie_puis_duree()
+    {
+        Assert.Equal("1 comprimé × 3 par jour · 7 j", RegleTraitementChifa.TexteTicket(new TraitementChifa(1, 7, TroisParJour)));
+        Assert.Equal("1 comprimé × 3 par jour", RegleTraitementChifa.TexteTicket(new TraitementChifa(1, null, TroisParJour)));
+        Assert.Equal("durée 10 j", RegleTraitementChifa.TexteTicket(new TraitementChifa(1, 10, null)));
+        Assert.Null(RegleTraitementChifa.TexteTicket(new TraitementChifa(1, null, null)));
+    }
 }

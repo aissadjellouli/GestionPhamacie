@@ -45,7 +45,7 @@ public class MaterielDemandesEcransTests
         Assert.Contains("ActionsMaterielDemandes.Mapper(g);", Source("Points", "ActionsEcrans.cs"));
         var cibles = Regex.Matches(PageSource, @"<form method=""post"" action=""([^""]+)""").Select(m => "/" + m.Groups[1].Value).Order();
         Assert.Equal(Actions.Order(), cibles);
-        Assert.Contains(Navigation.Editeur.Single(d => d.Cle == "officines").Rubriques, e => e.Adresse == "materiel/demandes");
+        Assert.Contains(Navigation.Ecrans(Navigation.Editeur.Single(d => d.Cle == "officines")), e => e.Adresse == "materiel/demandes");
     }
 
     [Fact]

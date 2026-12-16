@@ -45,12 +45,31 @@ public sealed class ListerChifaVente(IProduitsControleChifa produits, IPermissio
         CancellationToken ct = default, IReadOnlyList<TraitementChifa>? choix = null)
     {
         await droits.ExigerAsync(utilisateurId, Permissions.CaisseVendre, "lister une vente Chifa pour CHIFA-Officine", ct);
+        return await CalculerAsync(lignes, dureeOrdonnanceJours, choix, ListeChifaVente.Construire, ct);
+    }
+
+    /// <summary>
+    /// Durée et posologie des médicaments d'une vente avec ordonnance, Chifa ou non (demande du titulaire du 2026-12-16) : mêmes règles que la
+    /// liste CHIFA (choix du vendeur, ordonnance pour un psychotrope, réglage du produit puis général, avertissement de quantité), produits
+    /// retenus par ListeChifaVente.ConstruireTraitements. Lecture seule.
+    /// </summary>
+    public async Task<IReadOnlyList<LigneListeChifa>> TraitementsAsync(IReadOnlyList<EntreeListeChifa>? lignes, int? dureeOrdonnanceJours, long utilisateurId,
+        CancellationToken ct = default, IReadOnlyList<TraitementChifa>? choix = null)
+    {
+        await droits.ExigerAsync(utilisateurId, Permissions.CaisseVendre, "proposer la durée et la posologie d'une vente", ct);
+        return await CalculerAsync(lignes, dureeOrdonnanceJours, choix, ListeChifaVente.ConstruireTraitements, ct);
+    }
+
+    private async Task<IReadOnlyList<LigneListeChifa>> CalculerAsync(IReadOnlyList<EntreeListeChifa>? lignes, int? dureeOrdonnanceJours,
+        IReadOnlyList<TraitementChifa>? choix, Func<IEnumerable<EntreeListeChifa>, IReadOnlyDictionary<long, ProduitControleChifa>, IReadOnlyList<LigneListeChifa>> construire,
+        CancellationToken ct)
+    {
         if (lignes is null || lignes.Count == 0) return [];
         if (lignes.Count > ControlerVenteChifa.LignesMax) throw new RegleMetierException($"Au plus {ControlerVenteChifa.LignesMax} lignes à lister.", "lignes");
         if (lignes.Any(l => l.Quantite < 0)) throw new RegleMetierException("Quantité négative.", "lignes");
         if (choix is { Count: > ControlerVenteChifa.LignesMax }) throw new RegleMetierException($"Au plus {ControlerVenteChifa.LignesMax} traitements.", "lignes");
         var lus = (await produits.LireAsync(lignes.Select(l => l.ProduitId).Distinct().ToList(), horloge.Aujourdhui, ct)).ToDictionary(p => p.ProduitId);
-        var liste = ListeChifaVente.Construire(lignes.Select(l => l with { DureeJours = null, Posologie = null }), lus);
+        var liste = construire(lignes.Select(l => l with { DureeJours = null, Posologie = null }), lus);
         // Choix du vendeur vérifiés (bornes) ; le dernier envoyé pour un produit l'emporte
         var choisis = choix?.Select(RegleTraitementChifa.Verifier).GroupBy(t => t.ProduitId).ToDictionary(g => g.Key, g => g.Last());
         var general = traitements is null ? null : await traitements.DureeGeneraleAsync(ct);

@@ -219,8 +219,9 @@ internal static class CatalogueEndpoints
             })
            .ExigerPermission(Permissions.CaisseVendre);
 
-        api.MapGet("/produits/{id:long}/alternatives", async (long id, ListerAlternatives lister, CancellationToken ct) =>
-                Results.Ok((await lister.ExecuterAsync(id, ct)).Select(a => a.VersDto())))
+        // autresDosages : ligne en rupture du panier, autres dosages ou formes de même DCI proposés à valider (2026-12-16)
+        api.MapGet("/produits/{id:long}/alternatives", async (long id, bool? autresDosages, ListerAlternatives lister, CancellationToken ct) =>
+                Results.Ok((await lister.ExecuterAsync(id, ct, autresDosages == true)).Select(a => a.VersDto())))
            .ExigerPermission(Permissions.CaisseVendre);
     }
 

@@ -35,7 +35,7 @@ public class ReferentielProduitsEcransTests
             Assert.Equal("/connexion", ControleAcces.Redirection(c, null));
         }
         Assert.Contains("if (ctx.Session() is not { Editeur: true }) return Results.Redirect(\"/acces-refuse\");", Actions);
-        Assert.Contains(Navigation.Editeur.Single(d => d.Cle == "officines").Rubriques, r => r.Adresse == "legeres/produits" && r.Libelle == "Référentiel des produits");
+        Assert.Contains(Navigation.Ecrans(Navigation.Editeur.Single(d => d.Cle == "officines")), r => r.Adresse == "legeres/produits" && r.Libelle == "Référentiel des produits");
         Assert.Equal("Référentiel des produits", Navigation.FilEditeur("legeres/produits").Last().Libelle);
         Assert.Contains("SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);", Sql);
     }

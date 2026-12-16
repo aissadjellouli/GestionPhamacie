@@ -151,6 +151,21 @@ public sealed class ImprimanteTickets(ReglagesPoste reglages)
         $"Aucune imprimante de tickets n’est choisie pour ce poste, et l’imprimante par défaut de Windows est « {nom} », qui enregistre "
         + "un fichier au lieu d’imprimer : rien n’a été imprimé. Choisissez l’imprimante de tickets dans Administration › Imprimantes et étiquettes.";
 
+    /// <summary>
+    /// Raison pour laquelle aucun ticket ne peut partir vers une imprimante (imprimante choisie absente de Windows, aucune imprimante par
+    /// défaut) ; null si une imprimante est trouvée. La caisse ouvre alors le ticket en PDF à l'écran (décision du titulaire du 2026-12-16).
+    /// Une imprimante installée mais éteinte ou débranchée n'est pas vue ici : Windows la garde dans sa liste.
+    /// </summary>
+    public string? ImprimanteIntrouvable()
+    {
+        try
+        {
+            using var file = TrouverFile(out var erreur);
+            return erreur;
+        }
+        catch (Exception e) when (e is PrintQueueException or InvalidOperationException) { return $"Imprimantes de Windows illisibles ({e.Message})"; }
+    }
+
     private PrintQueue? TrouverFile(out string? erreur)
     {
         erreur = null;
@@ -277,6 +292,7 @@ public sealed class ImprimanteTickets(ReglagesPoste reglages)
             Montant($"  {l.Quantite} × {Da(l.PrixUnitaire)}", l.Montant);
             // Remise par produit (ou don partiel sur un médicament) : pourcentage et montant sous la ligne
             if (l.Reduction > 0) Montant($"  {L(l.DonPartiel ? "don" : "remise")} {l.PctReduction:0} %", -l.Reduction);
+            if (l.Posologie is { } posologie) P($"  {posologie}");   // vente avec ordonnance hors Chifa (2026-12-16)
         }
         Separateur();
         // Médicaments et autres produits (parapharmacie…), SHP compris dans les prix

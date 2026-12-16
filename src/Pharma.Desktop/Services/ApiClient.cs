@@ -1837,8 +1837,9 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public Task<(ProduitEnregistreDto?, string?)> CreerProduitAsync(NouveauProduitDto p) => PostAsync<NouveauProduitDto, ProduitEnregistreDto>("api/produits", p);
     public Task<(List<string>, string?)> DciAsync(string q) => GetAsync<List<string>>($"api/dci?q={Uri.EscapeDataString(q)}", []);
 
-    public Task<(List<ProduitAlternatifDto>, string?)> AlternativesAsync(long produitId) =>
-        GetAsync<List<ProduitAlternatifDto>>($"api/produits/{produitId}/alternatives", []);
+    /// <summary>autresDosages : ligne en rupture du panier, autres dosages ou formes de même DCI ajoutés, à valider (2026-12-16).</summary>
+    public Task<(List<ProduitAlternatifDto>, string?)> AlternativesAsync(long produitId, bool autresDosages = false) =>
+        GetAsync<List<ProduitAlternatifDto>>($"api/produits/{produitId}/alternatives{(autresDosages ? "?autresDosages=true" : "")}", []);
 
     public Task<(EtatStockDto?, string?)> StockAsync() => GetAsync<EtatStockDto?>("api/stock", null);
 
@@ -2179,6 +2180,10 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     /// <summary>Liste CHIFA de la vente (code CNAS, nom CNAS, quantité, durée), calculée par le serveur.</summary>
     public Task<(List<LigneListeChifaDto>?, string?)> ListerVenteChifaAsync(ListeChifaRequete r) =>
         PostAsync<ListeChifaRequete, List<LigneListeChifaDto>>("api/chifa/liste-vente", r);
+
+    /// <summary>Durée et posologie des médicaments d'une vente avec ordonnance (2026-12-16), calculées par le serveur.</summary>
+    public Task<(List<LigneListeChifaDto>?, string?)> TraitementsVenteAsync(ListeChifaRequete r) =>
+        PostAsync<ListeChifaRequete, List<LigneListeChifaDto>>("api/caisse/traitements-vente", r);
 
     // Durées et posologies Chifa (lot 2 du connecteur Chifa, script 261)
     public Task<(TraitementsChifaDto?, string?)> TraitementsChifaAsync() => GetAsync<TraitementsChifaDto?>("api/admin/chifa/traitements", null);

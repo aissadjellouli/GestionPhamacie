@@ -19,6 +19,12 @@ public sealed record QrChifa(
     public string AssureComplet => $"{NumeroAssure}/{SuffixeAssure}";
     /// <summary>Date de l'ordonnance : la seconde date du QR (7e zone), hypothèse à confirmer avec l'éditeur de Chifa (docs/chifa.md).</summary>
     public DateOnly? DateOrdonnance => DateSecondaire;
+    /// <summary>
+    /// Date des soins reprise du volet (décision du titulaire du 2026-12-16, qui remplace D-1) : la seconde date du QR, constatée sur trois
+    /// volets réels toujours égale ou antérieure à la date de la facture ; CHIFA-Officine n'affiche qu'une « Date Soins ». Null si elle
+    /// manque ou tombe après la facture. Le vendeur la corrige au besoin (Finances › Chifa).
+    /// </summary>
+    public DateOnly? DateSoins => DateSecondaire is { } d && d <= DateFacture ? d : null;
     public decimal MontantOrdonnance =>Lignes.Sum(l => l.Quantite * l.PrixUnitaire);
 
     public static bool TryParse(string? texte, out QrChifa? qr)

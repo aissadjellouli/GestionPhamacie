@@ -68,17 +68,17 @@ public sealed class ReglerTraitementsChifa(ITraitementsChifa traitements, IPermi
 }
 
 /// <summary>
-/// Durée et posologie envoyées par le poste à l'encaissement (lot 2 du connecteur Chifa) : vente en tiers payant CNAS ou CASNOS seulement,
-/// un traitement par produit de la vente ; psychotrope ou stupéfiant : toujours la durée de l'ordonnance. Jamais bloquant : un traitement
+/// Durée et posologie envoyées par le poste à l'encaissement (lot 2 du connecteur Chifa) : vente en tiers payant CNAS ou CASNOS, ou toute vente
+/// avec ordonnance (demande du titulaire du 2026-12-16), un traitement par produit retenu de la vente (produitsVente) ; psychotrope ou stupéfiant : toujours la durée de l'ordonnance. Jamais bloquant : un traitement
 /// incomplet est gardé tel quel (le pharmacien décide), un produit absent de la vente (liste pas encore rafraîchie) est ignoré, le dernier
 /// envoyé pour un produit l'emporte ; refus seulement d'une valeur hors bornes (le poste ne les laisse pas saisir).
 /// </summary>
 public static class TraitementsVenteChifa
 {
-    public static IReadOnlyList<TraitementChifa>? Preparer(IReadOnlyList<TraitementChifa>? envoyes, bool venteChifa, IReadOnlyCollection<long> produitsVente,
-        IReadOnlySet<long> sousRegistre, int? dureeOrdonnance)
+    public static IReadOnlyList<TraitementChifa>? Preparer(IReadOnlyList<TraitementChifa>? envoyes, bool venteChifa, bool avecOrdonnance,
+        IReadOnlyCollection<long> produitsVente, IReadOnlySet<long> sousRegistre, int? dureeOrdonnance)
     {
-        if (!venteChifa || envoyes is not { Count: > 0 }) return null;
+        if (!(venteChifa || avecOrdonnance) || envoyes is not { Count: > 0 }) return null;
         var retenus = new List<TraitementChifa>();
         foreach (var e in envoyes.GroupBy(t => t.ProduitId).Select(g => g.Last()))
         {

@@ -97,14 +97,25 @@
 {
     <div class="cadre-domaine">
         <nav class="nav-laterale nav-domaine" aria-label="@($"Écrans : {DomaineCourant!.Libelle}")">
+            @{ var rubriqueCourante = Navigation.Rubrique(DomaineCourant, Chemin); }
             @foreach (var r in DomaineCourant.Rubriques)
             {
-                var actif = string.Equals(r.Adresse, Chemin.Length == 0 ? "officines" : Chemin, StringComparison.OrdinalIgnoreCase);
+                @* Rubrique active : celle de l'écran ou d'un de ses onglets (découpage du menu « Officines », 2026-12-16) ; la page courante
+                   seule porte aria-current *@
+                var actif = r == rubriqueCourante;
+                var page = string.Equals(r.Adresse, Chemin.Length == 0 ? "officines" : Chemin, StringComparison.OrdinalIgnoreCase);
                 @* Une ligne par entrée (style du poste, 2026-12-15) : libellé trop long raccourci par « … », nom complet en infobulle *@
-                <a href="@r.Adresse" class="@(actif ? "active" : null)" aria-current="@(actif ? "page" : null)" title="@r.Libelle">@r.Libelle</a>
+                <a href="@r.Adresse" class="@(actif ? "active" : null)" aria-current="@(page ? "page" : null)" title="@r.Libelle">@r.Libelle</a>
             }
         </nav>
         <main>
+            @if (Navigation.Onglets(DomaineCourant, Chemin) is { Count: > 0 } onglets)
+            {
+                @* Écrans du même métier en onglets au-dessus de l'écran (libellé court ; nom complet dans le fil d'Ariane) *@
+                <Onglets Libelle="@($"Écrans : {rubriqueCourante!.Libelle}")"
+                         Elements="@(onglets.Select(o => new Onglets.Onglet(o.Court ?? o.Libelle, o.Adresse,
+                                         string.Equals(o.Adresse, Chemin.Length == 0 ? "officines" : Chemin, StringComparison.OrdinalIgnoreCase))).ToList())" />
+            }
             @Body
         </main>
     </div>

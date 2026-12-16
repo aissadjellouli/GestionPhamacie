@@ -183,7 +183,7 @@ public sealed record TraitementProduitChifaRequete(int? DureeJours, PosologieChi
 /// Lot 2 du connecteur Chifa (script 261) : Posologie, SourceDuree (vendeur, ordonnance, produit, general) et Avertissement de quantité.
 /// </summary>
 public sealed record LigneListeChifaDto(long ProduitId, string Produit, string? CodeCnas, string? NomCnas, int Quantite, int? DureeJours,
-    PosologieChifaDto? Posologie = null, string? SourceDuree = null, string? Avertissement = null)
+    PosologieChifaDto? Posologie = null, string? SourceDuree = null, string? Avertissement = null, int? BoitesTraitement = null)
 {
     public const string Titre = "Liste CHIFA";
     public const string TexteSansCode = "code CNAS à associer";

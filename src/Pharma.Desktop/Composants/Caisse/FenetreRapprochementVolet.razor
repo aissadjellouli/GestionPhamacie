@@ -158,6 +158,10 @@
         var (v, e) = await Api.VenteChifaAsync(c.VenteId);
         venteChifa = v;
         saisieInfos = v is null ? new() : ChampsInfosChifa.SaisieInfosChifa.Depuis(v);
+        // Date des soins vide : reprise de la seconde date du QR (décision du 2026-12-16), jamais dans le futur ; modifiable
+        if (v is not null && saisieInfos.DateSoins is null && Rapprochement.DateOrdonnance is { } dq
+            && dq <= Rapprochement.DateFacture && dq <= DateOnly.FromDateTime(DateTime.Today))
+            saisieInfos.DateSoins = dq;
         erreur ??= e;
     }
 

@@ -8,7 +8,7 @@ namespace Pharma.Domain.Ventes;
 /// </summary>
 public sealed record ProduitControleChifa(long ProduitId, string Nom, bool Remboursable, decimal? TarifReference, string? CodeCnas, bool CodeCnasEnListe,
     string? NomCnas, int StockVendable, decimal Shp = 0, bool SousRegistre = false, int? Contenance = null, int? DureeDefaut = null,
-    PosologieChifa? PosologieDefaut = null);
+    PosologieChifa? PosologieDefaut = null, bool Medicament = true);
 
 /// <summary>
 /// Ligne du panier envoyée au contrôle (une ligne par lot servi : les lignes d'un même produit sont regroupées). PrixChifa : prix lu sur le

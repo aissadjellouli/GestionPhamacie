@@ -17,8 +17,10 @@ internal static class OrdonnancesEndpoints
                 var a = await analyser.ExecuterAsync(req.Lignes.Requise(), ct);
                 return Results.Ok(new AnalyseOrdonnanceDto(
                     a.Lignes.Select(l => new LigneOrdonnanceDto(l.Texte, l.Candidats.Select(c => new ProduitCandidatDto(
-                        c.ProduitId, c.NomCommercial, c.Dci, c.Dosage, c.Forme, c.PrixPublic, c.Stock, c.Classe.Code(), c.Score)).ToList(), l.NombreBoites)).ToList(),
-                    a.LignesIgnorees));
+                        c.ProduitId, c.NomCommercial, c.Dci, c.Dosage, c.Forme, c.PrixPublic, c.Stock, c.Classe.Code(), c.Score)).ToList(), l.NombreBoites,
+                        l.DureeJours, ConversionsDto.Dto(l.Posologie))).ToList(),
+                    a.LignesIgnorees,
+                    a.Entete is { } e ? new EnteteOrdonnanceDto(e.DatePrescription, e.Medecin, e.PatientNom, e.PatientPrenom) : null));
             })
            .ExigerPermission(Permissions.CaisseVendre).ExigerPack(PacksOffre.Comptoir);
 

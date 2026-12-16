@@ -8,6 +8,7 @@ using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
 using Windows.Storage;
 using Windows.Storage.Streams;
+using Pharma.Shared;
 
 namespace Pharma.Desktop.Services;
 
@@ -86,6 +87,32 @@ public static class LectureOrdonnance
 {
     private const string FormatJpegWia = "{B96B3CAE-0728-11D3-9D7B-0000F81EF32E}";
 
+    /// <summary>
+    /// Raison pour laquelle le bouton « Scanner » est grisé (2026-12-16) : composant WIA absent, ou aucun scanner vu par Windows (liste des
+    /// appareils WIA, sans ouvrir de fenêtre) ; null si un scanner est présent, ou si la liste n'a pas pu être lue (le bouton reste actif
+    /// et l'erreur est dite au clic, comme avant).
+    /// </summary>
+    public static Task<string?> ScannerAbsentAsync() => Task.Run<string?>(() =>
+    {
+        try
+        {
+            var type = Type.GetTypeFromProgID("WIA.DeviceManager");
+            if (type is null) return "Numérisation Windows (WIA) absente de ce poste.";
+            dynamic gestionnaire = Activator.CreateInstance(type)!;
+            foreach (dynamic info in gestionnaire.DeviceInfos)
+                if ((int)info.Type == TypeScannerWia) return null;
+            return MessageAucunScanner;
+        }
+        catch (Exception)
+        {
+            // Toute erreur (accès refusé au service WIA, composant abîmé…) : bouton laissé actif, l'erreur est dite au clic (revue du 2026-12-16)
+            return null;
+        }
+    });
+
+    private const int TypeScannerWia = 1;
+    private const string MessageAucunScanner = "Aucun scanner détecté : vérifiez qu’il est branché et allumé.";
+
     /// <summary>Numérise avec le scanner de documents (fenêtre WIA de Windows). Null si l'employé annule.</summary>
     public static async Task<ImageOrdonnance?> ScannerAsync()
     {
@@ -101,7 +128,7 @@ public static class LectureOrdonnance
         }
         catch (COMException e) when ((uint)e.HResult == 0x80210015)
         {
-            throw new InvalidOperationException("Aucun scanner détecté : vérifiez qu’il est branché et allumé.");
+            throw new InvalidOperationException(MessageAucunScanner);
         }
         if (image is null) return null;
         byte[] octets = (byte[])image.FileData.BinaryData;
@@ -125,7 +152,15 @@ public static class LectureOrdonnance
     /// <summary>Photo prise par la caméra (JPEG encodé en base64 par la page).</summary>
     public static ImageOrdonnance DepuisCamera(string base64Jpeg) => new(Convert.FromBase64String(base64Jpeg), "image/jpeg");
 
-    /// <summary>Lignes de texte reconnues, de haut en bas.</summary>
+    /// <summary>En dessous de cette taille (plus grand côté, en pixels), une seconde lecture de l'image agrandie complète la première.</summary>
+    private const int TaillePetiteImage = 2000;
+
+    /// <summary>
+    /// Rangées de texte reconnues, de haut en bas (2026-12-16) : les lignes d'une même hauteur sont rassemblées de gauche à droite
+    /// (« EXFORGE 5MG/80MG QSP 3 mois » : l'OCR rend la colonne de droite après celle de gauche, voir <see cref="RangeesOcr"/>). Photo
+    /// petite (téléphone, messagerie) : seconde lecture de l'image agrandie deux fois, qui lit mieux les posologies ; ses lignes ne
+    /// font que compléter la première lecture, qui lit mieux les noms.
+    /// </summary>
     public static async Task<IReadOnlyList<string>> LireTexteAsync(byte[] image)
     {
         var moteur = OcrEngine.TryCreateFromLanguage(new Language("fr-FR"))
@@ -138,8 +173,18 @@ public static class LectureOrdonnance
         var decodeur = await BitmapDecoder.CreateAsync(flux);
 
         // L'OCR refuse les images trop grandes : réduction proportionnelle si besoin
-        var max = OcrEngine.MaxImageDimension;
-        var echelle = Math.Min(1.0, (double)max / Math.Max(decodeur.OrientedPixelWidth, decodeur.OrientedPixelHeight));
+        double max = OcrEngine.MaxImageDimension;
+        double cote = Math.Max(decodeur.OrientedPixelWidth, decodeur.OrientedPixelHeight);
+        var echelle = Math.Min(1.0, max / cote);
+        var lignes = await LireAsync(moteur, decodeur, echelle, echelle);
+        if (cote * echelle < TaillePetiteImage && Math.Min(2 * echelle, max / cote) is var agrandie && agrandie > echelle)
+            lignes = RangeesOcr.Completer(lignes, await LireAsync(moteur, decodeur, agrandie, echelle));
+        return RangeesOcr.Rangees(lignes);
+    }
+
+    /// <summary>Lignes lues à l'échelle donnée, coordonnées ramenées à l'échelle de référence.</summary>
+    private static async Task<IReadOnlyList<LigneOcr>> LireAsync(OcrEngine moteur, BitmapDecoder decodeur, double echelle, double reference)
+    {
         var transformation = new BitmapTransform
         {
             ScaledWidth = (uint)(decodeur.PixelWidth * echelle),
@@ -149,7 +194,15 @@ public static class LectureOrdonnance
         using var bitmap = await decodeur.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied,
             transformation, ExifOrientationMode.RespectExifOrientation, ColorManagementMode.DoNotColorManage);
         var resultat = await moteur.RecognizeAsync(bitmap);
-        return resultat.Lines.Select(l => l.Text).Where(t => !string.IsNullOrWhiteSpace(t)).ToList();
+        var r = reference / echelle;
+        return resultat.Lines.Where(l => l.Words.Count > 0 && !string.IsNullOrWhiteSpace(l.Text)).Select(l =>
+        {
+            var x = l.Words.Min(w => w.BoundingRect.X);
+            var y = l.Words.Min(w => w.BoundingRect.Y);
+            var droite = l.Words.Max(w => w.BoundingRect.X + w.BoundingRect.Width);
+            var bas = l.Words.Max(w => w.BoundingRect.Y + w.BoundingRect.Height);
+            return new LigneOcr(l.Text, x * r, y * r, (droite - x) * r, (bas - y) * r);
+        }).ToList();
     }
 
     /// <summary>JPEG et PNG sont gardés tels quels ; les autres formats (BMP, TIFF) sont convertis en PNG.</summary>

@@ -121,7 +121,8 @@ Règles détaillées : `docs/regles-metier.md` (section « Bordereaux »).
 
 - **Où** : bloc « Liste CHIFA » à la caisse (vente CNAS ou CASNOS), section « Liste CHIFA » du ticket imprimé et du ticket PDF.
 - **Contenu, dans l'ordre** : code CNAS, nom CNAS, quantité, durée. Un produit remboursable sans code CNAS est signalé « code CNAS à associer ». Prestations et produits non remboursables exclus.
-- **Durée** : connue seulement pour un psychotrope ou stupéfiant (durée du traitement saisie à la caisse) ; sinon « durée — ». **À VÉRIFIER** avec le titulaire : où trouver la durée de chaque ligne.
+- **Durée et posologie (script 261, puis 2026-12-16)** : reprises de l'ordonnance lue quand elle est scannée, sinon du réglage (produit, puis général) ; le vendeur les corrige dans « Durée et posologie ». Psychotrope ou stupéfiant : durée de l'ordonnance, jamais changée. Le nombre de boîtes du traitement (posologie × durée, contenance de la boîte) est servi d'office depuis l'ordonnance quand aucun nombre de boîtes n'y est écrit, sur plusieurs lots si besoin.
+- **Vente en tiers payant collée à l'ordonnance (décision du titulaire du 2026-12-16)** : des boîtes en plus du traitement ne sont jamais facturées à l'organisme ni coupées d'office. Le vendeur les ramène au traitement, ou choisit « Vendre les boîtes en plus à part » : elles sont reprises dans une **seconde vente au même patient, sans tiers payant**, ouverte juste après l'encaissement. La liste CHIFA reste donc égale à ce qui est prescrit.
 - **À VÉRIFIER sur un poste CHIFA** (prérequis du lot P2, codes-barres) : le champ « Médicament » accepte-t-il le code CNAS à 5 chiffres, et que faut-il taper ensuite (Entrée, Tab, quantité, durée, posologie) ?
 - Règles : `docs/regles-metier.md` (« Liste CHIFA de la vente »).
 

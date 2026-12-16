@@ -1,7 +1,11 @@
 namespace Pharma.Cloud.Web.Donnees;
 
-/// <summary>Un écran d'un domaine, proposé dans le menu latéral du domaine.</summary>
-public sealed record EcranDomaine(string Libelle, string Adresse);
+/// <summary>
+/// Un écran d'un domaine, proposé dans le menu latéral du domaine. Onglets : écrans d'un même métier, affichés en onglets au-dessus de
+/// l'écran (découpage du menu « Officines », demande du titulaire du 2026-12-16 : 16 entrées, libellés coupés) ; Court : libellé de
+/// l'onglet, le libellé complet restant celui du fil d'Ariane.
+/// </summary>
+public sealed record EcranDomaine(string Libelle, string Adresse, IReadOnlyList<EcranDomaine>? Onglets = null, string? Court = null);
 
 /// <summary>
 /// Un domaine de l'en-tête : libellé, écran d'arrivée, rubriques (menu latéral quand il y en a plusieurs) et débuts de chemin qui en relèvent.
@@ -20,12 +24,19 @@ public static class Navigation
         new("officines", "Officines", "officines",
             // Script central 102 : le service matériel est rangé sous « Officines » (l'en-tête garde cinq domaines)
             // Scripts centraux 110 et 111 : la version légère est rangée sous « Officines » (officines sans le logiciel complet)
-            [new EcranDomaine("Officines", "officines"), new EcranDomaine("Version légère", "legeres"), new EcranDomaine("Services de la version légère", "legeres/services"),
-             new EcranDomaine("Demandes d'adhésion", "legeres/demandes"), new EcranDomaine("Passage au logiciel complet", "legeres/passage"), new EcranDomaine("Référentiel des produits", "legeres/produits"), new EcranDomaine("Invitations des postes", "legeres/invitations"), new EcranDomaine("Pharmacies de garde", "gardes"),
-             new EcranDomaine("Fournisseurs de matériel", "materiel/fournisseurs"), new EcranDomaine("Catalogue du matériel", "materiel/catalogue"),
-             new EcranDomaine("Formules de matériel", "materiel/formules"), new EcranDomaine("Commandes de matériel", "materiel/commandes"),
-             new EcranDomaine("Parc installé", "materiel/parc"), new EcranDomaine("Interventions", "materiel/interventions"),
-             new EcranDomaine("Demandes des officines", "materiel/demandes")], ["officines", "legeres", "gardes", "materiel"]),
+            // 2026-12-16 : trois métiers dans le menu latéral, leurs écrans en onglets (usage quotidien d'abord, paramétrage ensuite)
+            [new EcranDomaine("Officines", "officines",
+                 [new("Officines", "officines", Court: "Liste"), new("Pharmacies de garde", "gardes", Court: "Gardes")]),
+             new EcranDomaine("Version légère", "legeres",
+                 [new("Officines légères", "legeres"), new("Services de la version légère", "legeres/services", Court: "Services"),
+                  new("Demandes d'adhésion", "legeres/demandes", Court: "Adhésions"), new("Invitations des postes", "legeres/invitations", Court: "Invitations"),
+                  new("Passage au logiciel complet", "legeres/passage", Court: "Passage"), new("Référentiel des produits", "legeres/produits", Court: "Référentiel")]),
+             new EcranDomaine("Matériel", "materiel/commandes",
+                 [new("Commandes de matériel", "materiel/commandes", Court: "Commandes"), new("Parc installé", "materiel/parc", Court: "Parc"),
+                  new("Interventions", "materiel/interventions"), new("Demandes des officines", "materiel/demandes", Court: "Demandes"),
+                  new("Catalogue du matériel", "materiel/catalogue", Court: "Catalogue"), new("Formules de matériel", "materiel/formules", Court: "Formules"),
+                  new("Fournisseurs de matériel", "materiel/fournisseurs", Court: "Fournisseurs")])],
+            ["officines", "legeres", "gardes", "materiel"]),
         new("comptes", "Comptes et codes", "comptes",
             [new EcranDomaine("Comptes", "comptes"), new EcranDomaine("Envoi des codes", "envoi-codes")], ["comptes", "envoi-codes"]),
         new("reseaux", "Réseaux", "recherche-reseaux",
@@ -72,10 +83,24 @@ public static class Navigation
         return Chercher(Titulaire, c);
     }
 
-    /// <summary>Menu latéral du domaine : seulement sur un écran de premier niveau d'un domaine à plusieurs rubriques
-    /// (la fiche d'une officine porte son propre menu de rubriques).</summary>
-    public static bool MenuLateral(Domaine? domaine, string? chemin) =>
-        domaine is { Rubriques.Count: > 1 } && domaine.Rubriques.Any(r => Egal(r.Adresse, Chemin(chemin) is { Length: 0 } ? "officines" : Chemin(chemin)));
+    /// <summary>Tous les écrans d'un domaine : ses rubriques et leurs onglets (une adresse une fois).</summary>
+    public static IReadOnlyList<EcranDomaine> Ecrans(Domaine domaine) =>
+        domaine.Rubriques.SelectMany(r => (r.Onglets ?? []).Prepend(r)).DistinctBy(e => e.Adresse.ToLowerInvariant()).ToList();
+
+    /// <summary>Rubrique du menu latéral qui contient l'écran du chemin (elle-même ou un de ses onglets) ; null sinon.</summary>
+    public static EcranDomaine? Rubrique(Domaine? domaine, string? chemin)
+    {
+        var c = Chemin(chemin) is { Length: 0 } ? "officines" : Chemin(chemin);
+        return domaine?.Rubriques.FirstOrDefault(r => Egal(r.Adresse, c) || (r.Onglets ?? []).Any(o => Egal(o.Adresse, c)));
+    }
+
+    /// <summary>Onglets à afficher au-dessus de l'écran : ceux de sa rubrique, s'il y en a au moins deux.</summary>
+    public static IReadOnlyList<EcranDomaine> Onglets(Domaine? domaine, string? chemin) =>
+        Rubrique(domaine, chemin)?.Onglets is { Count: > 1 } o ? o : [];
+
+    /// <summary>Menu latéral du domaine : seulement sur un écran de premier niveau d'un domaine à plusieurs rubriques (rubrique ou un de
+    /// ses onglets ; la fiche d'une officine porte son propre menu de rubriques).</summary>
+    public static bool MenuLateral(Domaine? domaine, string? chemin) => domaine is { Rubriques.Count: > 1 } && Rubrique(domaine, chemin) is not null;
 
     /// <summary>Fil d'Ariane de l'éditeur : domaine, puis écran (et fiche d'une officine). Vide sur l'écran d'arrivée d'un domaine.</summary>
     public static IReadOnlyList<Miette> FilEditeur(string? chemin)
@@ -83,7 +108,14 @@ public static class Navigation
         var c = Chemin(chemin);
         if (DomaineEditeur(c) is not { } d || c.Length == 0 || Egal(c, d.Adresse)) return [];
         var racine = new Miette(d.Libelle, d.Adresse);
-        if (d.Rubriques.FirstOrDefault(r => Egal(r.Adresse, c)) is { } rubrique) return [racine, new(rubrique.Libelle, null)];
+        if (Rubrique(d, c) is { } rubrique)
+        {
+            // Écran d'arrivée de la rubrique : domaine › rubrique ; onglet : domaine › rubrique › écran (la rubrique de même adresse
+            // que le domaine, « Officines › Officines », n'est pas répétée)
+            if (Egal(rubrique.Adresse, c)) return [racine, new(rubrique.Libelle, null)];
+            var ecran = rubrique.Onglets!.First(o => Egal(o.Adresse, c));
+            return Egal(rubrique.Adresse, d.Adresse) ? [racine, new(ecran.Libelle, null)] : [racine, new(rubrique.Libelle, rubrique.Adresse), new(ecran.Libelle, null)];
+        }
         var morceaux = c.Split('/');
         if (d.Cle == "officines" && morceaux.Length == 2 && Egal(morceaux[0], "legeres") && Egal(morceaux[1], "nouvelle"))
             return [racine, new("Version légère", "legeres"), new("Créer une officine légère", null)];

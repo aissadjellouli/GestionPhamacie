@@ -13,8 +13,12 @@ public sealed record EntreeListeChifa(long ProduitId, int Quantite, int? DureeJo
 /// <param name="Posologie">Lot 2 du connecteur Chifa (2026-12-16) : posologie retenue, null si non renseignée.</param>
 /// <param name="SourceDuree">D'où vient la durée (RegleTraitementChifa.Source…) ; null si inconnue.</param>
 /// <param name="Avertissement">Quantité qui ne correspond pas à la posologie × la durée (jamais bloquant) ; null sinon.</param>
+/// <param name="BoitesTraitement">
+/// Boîtes du traitement (posologie × durée ÷ contenance, 2026-12-16) : la caisse sert ce nombre sur plusieurs lots si besoin, et les boîtes
+/// en plus sont payées par le patient (jamais en tiers payant) ; null si le calcul est impossible.
+/// </param>
 public sealed record LigneListeChifa(long ProduitId, string Produit, string? CodeCnas, string? NomCnas, int Quantite, int? DureeJours,
-    PosologieChifa? Posologie = null, string? SourceDuree = null, string? Avertissement = null)
+    PosologieChifa? Posologie = null, string? SourceDuree = null, string? Avertissement = null, int? BoitesTraitement = null)
 {
     public bool SansCode => CodeCnas is null;
 }
@@ -51,6 +55,25 @@ public static class ListeChifaVente
         return liste;
     }
 
+    /// <summary>
+    /// Médicaments d'une vente avec ordonnance (demande du titulaire du 2026-12-16 : durée et posologie pour toute vente avec ordonnance, Chifa
+    /// ou non ; remplies par défaut, corrigées d'après l'ordonnance, contrôle du nombre de boîtes) : un par produit, dans l'ordre du panier,
+    /// quantités regroupées. Exclus : prestations, parapharmacie (catégorie non médicament) et produits introuvables. À compléter ensuite par
+    /// <see cref="Completer"/>, comme la liste CHIFA.
+    /// </summary>
+    public static IReadOnlyList<LigneListeChifa> ConstruireTraitements(IEnumerable<EntreeListeChifa> lignes, IReadOnlyDictionary<long, ProduitControleChifa> produits)
+    {
+        ArgumentNullException.ThrowIfNull(lignes);
+        ArgumentNullException.ThrowIfNull(produits);
+        var liste = new List<LigneListeChifa>();
+        foreach (var g in lignes.Where(l => l.Quantite > 0).GroupBy(l => l.ProduitId))
+        {
+            if (!produits.TryGetValue(g.Key, out var p) || !p.Medicament) continue;
+            liste.Add(new LigneListeChifa(p.ProduitId, p.Nom, p.CodeCnas, p.NomCnas, g.Sum(l => l.Quantite), null));
+        }
+        return liste;
+    }
+
     /// <summary>Première ligne imprimée : code CNAS et nom CNAS (ou « code CNAS à associer » et notre produit).</summary>
     public static string Designation(LigneListeChifa l) =>
         l.CodeCnas is null ? $"{TexteSansCode} · {l.Produit}" : l.NomCnas is { Length: > 0 } nom ? $"{l.CodeCnas} · {nom}" : l.CodeCnas;
@@ -76,11 +99,15 @@ public static class ListeChifaVente
             var psychotrope = p?.SousRegistre == true;
             var (duree, source) = RegleTraitementChifa.Duree(psychotrope ? null : c?.DureeJours, psychotrope ? dureeOrdonnance : null,
                 p?.DureeDefaut, dureeGenerale);
+            // Durée lue sur l'ordonnance scannée (2026-12-16) : reprise par la caisse comme un choix, affichée « ordonnance »
+            if (source == RegleTraitementChifa.SourceVendeur && c?.SourceDuree == RegleTraitementChifa.SourceOrdonnance)
+                source = RegleTraitementChifa.SourceOrdonnance;
             var posologie = c?.Posologie ?? p?.PosologieDefaut;
             return l with
             {
                 DureeJours = duree, SourceDuree = source, Posologie = posologie,
-                Avertissement = RegleTraitementChifa.AvertissementQuantite(l.Quantite, posologie, duree, p?.Contenance)
+                Avertissement = RegleTraitementChifa.AvertissementQuantite(l.Quantite, posologie, duree, p?.Contenance),
+                BoitesTraitement = RegleTraitementChifa.BoitesNecessaires(posologie, duree, p?.Contenance)
             };
         }).ToList();
     }

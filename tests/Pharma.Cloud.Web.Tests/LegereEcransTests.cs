@@ -201,8 +201,8 @@ public class LegereEcransTests
     public void Navigation_sous_officines_et_fil_d_ariane()
     {
         var officines = Navigation.Editeur.Single(d => d.Cle == "officines");
-        Assert.Contains(officines.Rubriques, e => e.Adresse == "legeres");
-        Assert.Contains(officines.Rubriques, e => e.Adresse == "legeres/services");
+        Assert.Contains(officines.Rubriques, e => e.Adresse == "legeres");   // rubrique du menu latéral (découpage du 2026-12-16)
+        Assert.Contains(Navigation.Onglets(officines, "legeres"), e => e.Adresse == "legeres/services" && e.Court == "Services");
         Assert.Equal("officines", Navigation.DomaineEditeur("legeres/nouvelle")?.Cle);
         Assert.True(Navigation.MenuLateral(officines, "legeres"));
         var fil = Navigation.FilEditeur("legeres/nouvelle");

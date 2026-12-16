@@ -18,7 +18,7 @@ public class NavigationEcransTests
         var routes = Directory.GetFiles(Path.Combine(Depot.Racine(), "src", "Pharma.Cloud.Web", "Composants", "Pages"), "*.razor")
             .SelectMany(f => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(f), "@page \"/([^\"{]*)\"").Select(m => m.Groups[1].Value))
             .ToHashSet(StringComparer.Ordinal);
-        foreach (var adresse in Navigation.Editeur.Concat(Navigation.Titulaire).SelectMany(d => d.Rubriques.Select(r => r.Adresse).Append(d.Adresse)))
+        foreach (var adresse in Navigation.Editeur.Concat(Navigation.Titulaire).SelectMany(d => Navigation.Ecrans(d).Select(r => r.Adresse).Append(d.Adresse)))
             Assert.Contains(adresse, routes);
     }
 
@@ -81,5 +81,30 @@ public class NavigationEcransTests
         Assert.Equal(["Tracodex Qarib", "Seuils"], Navigation.FilEditeur("vitrine/seuils").Select(m => m.Libelle));
         // Un identifiant faux ne devient jamais un lien
         Assert.Equal(["Officines", "Écran"], Navigation.FilEditeur("officines/pas-un-guid/x").Select(m => m.Libelle));
+    }
+    /// <summary>
+    /// Découpage du menu « Officines » (demande du titulaire du 2026-12-16 : 16 entrées, libellés coupés) : trois métiers dans le menu
+    /// latéral, leurs écrans en onglets au-dessus de l'écran (libellé court), nom complet dans le fil d'Ariane ; adresses inchangées.
+    /// </summary>
+    [Fact]
+    public void Menu_officines_en_trois_metiers_et_onglets()
+    {
+        var officines = Navigation.Editeur.Single(d => d.Cle == "officines");
+        Assert.Equal(["Officines", "Version légère", "Matériel"], officines.Rubriques.Select(r => r.Libelle));
+        Assert.Equal(15, Navigation.Ecrans(officines).Count);
+        Assert.All(Navigation.Ecrans(officines), e => Assert.True((e.Court ?? e.Libelle).Length <= 20, e.Libelle));   // plus rien de coupé
+        Assert.Equal(["Liste", "Gardes"], Navigation.Onglets(officines, "officines").Select(o => o.Court));
+        Assert.Equal("Version légère", Navigation.Rubrique(officines, "legeres/passage")?.Libelle);
+        Assert.Equal("Matériel", Navigation.Rubrique(officines, "/materiel/parc/")?.Libelle);
+        Assert.Null(Navigation.Rubrique(officines, "officines/nouvelle"));
+        Assert.True(Navigation.MenuLateral(officines, "materiel/fournisseurs"));
+        Assert.Empty(Navigation.Onglets(Navigation.DomaineEditeur("fautes-reseau"), "fautes-reseau"));   // autres domaines inchangés
+        Assert.Equal(["Officines", "Version légère", "Passage au logiciel complet"], Navigation.FilEditeur("legeres/passage").Select(m => m.Libelle));
+        Assert.Equal("legeres", Navigation.FilEditeur("legeres/passage")[1].Adresse);
+        Assert.Equal(["Officines", "Version légère"], Navigation.FilEditeur("legeres").Select(m => m.Libelle));
+        Assert.Equal(["Officines", "Pharmacies de garde"], Navigation.FilEditeur("gardes").Select(m => m.Libelle));   // pas « Officines › Officines »
+        var mise = File.ReadAllText(Path.Combine(Depot.Racine(), "src", "Pharma.Cloud.Web", "Composants", "Mise", "MiseEnPage.razor"));
+        Assert.Contains("@if (Navigation.Onglets(DomaineCourant, Chemin) is { Count: > 0 } onglets)", mise);
+        Assert.Contains("new Onglets.Onglet(o.Court ?? o.Libelle, o.Adresse,", mise);
     }
 }

@@ -261,7 +261,7 @@ public class GardesEcransTests
         // Refonte du central (lot 2) : les gardes sont une rubrique du domaine « Officines » de l'éditeur (menu latéral, domaine actif),
         // et leurs trois vues restent des onglets de l'écran des gardes
         var officines = Pharma.Cloud.Web.Donnees.Navigation.Editeur.Single(d => d.Cle == "officines");
-        Assert.Contains(officines.Rubriques, r => r.Adresse == "gardes");
+        Assert.Contains(Pharma.Cloud.Web.Donnees.Navigation.Ecrans(officines), r => r.Adresse == "gardes");
         Assert.Same(officines, Pharma.Cloud.Web.Donnees.Navigation.DomaineEditeur("gardes"));
         var gardes = Page("Gardes.razor");
         Assert.Contains("href=\"gardes?vue=tableau\"", gardes);

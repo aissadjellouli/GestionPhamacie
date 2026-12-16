@@ -60,8 +60,12 @@ public class OrdonnanceTests
         ]);
 
         Assert.Equal(["AMOXICILLINE 1g cp", "Paracetamol 500"], r.Lignes.Select(l => l.Texte));
-        Assert.Equal(3, r.LignesIgnorees);
+        // 2026-12-16 : la rangée de posologie seule n'est plus ignorée, elle complète le médicament qui la précède
+        Assert.Equal(2, r.LignesIgnorees);
+        Assert.Equal(7, r.Lignes[0].DureeJours);
+        Assert.Equal(new PosologieChifa(1, "comprimé", 2), r.Lignes[0].Posologie);
         Assert.DoesNotContain("08/11/2026", catalogue.Recus);
+        Assert.DoesNotContain("Dr Médecin Fictif", catalogue.Recus);   // en-tête : plus envoyé au catalogue
     }
 
     [Theory]
@@ -105,6 +109,35 @@ public class OrdonnanceTests
             new ProduitAlternatif(5, "Amoxicilline 500 mg", 200, 40, Exact: false, Dosage: "500 mg")),
             new SubstitutionEnMemoire(exactSeulement: false)).ExecuterAsync(2);   // « équivalent exact seulement » désactivé (2026-11-16)
         Assert.False(Assert.Single(r).Exact);
+    }
+
+    /// <summary>
+    /// Ligne en rupture du panier (2026-12-16) : avec « équivalent exact seulement », exacts et liste blanche d'abord, puis les autres
+    /// dosages ou formes de même DCI à valider ; sans stock : jamais proposé.
+    /// </summary>
+    [Fact]
+    public async Task Rupture_du_panier_autres_dosages_apres_les_equivalents_meme_en_exact_seulement()
+    {
+        var lecture = new AlternativesEnMemoire(
+            new ProduitAlternatif(5, "Autre dosage cher", 300, 50, Exact: false, Dosage: "20 mg"),
+            new ProduitAlternatif(6, "Autre dosage", 100, 10, Exact: false, Dosage: "5 mg"),
+            new ProduitAlternatif(7, "Autre dosage épuisé", 50, 0, Exact: false),
+            new ProduitAlternatif(4, "Exact", 200, 3, Exact: true),
+            new ProduitAlternatif(8, "Liste blanche", 150, 2, Exact: false, ListeBlanche: true));
+        var lister = new ListerAlternatives(lecture, new SubstitutionEnMemoire(exactSeulement: true));
+
+        Assert.Equal([8L, 4L], (await lister.ExecuterAsync(1)).Select(a => a.ProduitId));                         // recherche : inchangé
+        var panier = await lister.ExecuterAsync(1, autresDosages: true);
+        Assert.Equal([8L, 4L, 6L, 5L], panier.Select(a => a.ProduitId));
+        Assert.All(panier.Skip(2), a => Assert.False(a.Exact || a.ListeBlanche));                                // « à valider »
+    }
+
+    [Fact]
+    public async Task Rupture_du_panier_seulement_d_autres_dosages()
+    {
+        var panier = await new ListerAlternatives(new AlternativesEnMemoire(new ProduitAlternatif(5, "Autre dosage", 100, 4, Exact: false)),
+            new SubstitutionEnMemoire(exactSeulement: true)).ExecuterAsync(1, autresDosages: true);
+        Assert.False(Assert.Single(panier).Exact);
     }
 
     private static Encaisser Encaisser(ScansEnMemoire scans) => new(

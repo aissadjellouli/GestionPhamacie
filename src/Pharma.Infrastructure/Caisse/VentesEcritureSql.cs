@@ -174,14 +174,16 @@ public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Se
         // Volet Chifa repris : n° de facture, date et QR brut ; un même volet n'est repris qu'une fois (ux_vente_chifa_facture)
         if (a.VoletChifa is { } volet)
         {
-            // Date de l'ordonnance (7e zone du QR) gardée aussi sur la vente (script 095), comme au rattachement d'un volet
+            // Date de l'ordonnance (7e zone du QR) gardée aussi sur la vente (script 095), comme au rattachement d'un volet ;
+            // date des soins reprise de la même zone (décision du 2026-12-16), modifiable ensuite dans Finances › Chifa
             await using var cmd = new NpgsqlCommand(
-                "UPDATE vente SET chifa_facture = $2, chifa_date = $3, chifa_qr = $4, chifa_date_ordonnance = $5 WHERE id = $1", cx, tx);
+                "UPDATE vente SET chifa_facture = $2, chifa_date = $3, chifa_qr = $4, chifa_date_ordonnance = $5, chifa_date_soins = $6 WHERE id = $1", cx, tx);
             cmd.Parameters.AddWithValue(venteId);
             cmd.Parameters.AddWithValue(volet.NumeroFacture);
             cmd.Parameters.AddWithValue(volet.DateFacture);
             cmd.Parameters.AddWithValue(volet.Brut);
             cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)volet.DateOrdonnance ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Date });
+            cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)volet.DateSoins ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Date });
             try { await cmd.ExecuteNonQueryAsync(ct); }
             catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
             {

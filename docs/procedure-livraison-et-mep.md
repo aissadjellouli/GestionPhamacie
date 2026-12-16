@@ -5,7 +5,9 @@
 > le détail (A01 à A79, B-01 à B-16, C-01 à C-27, F1 à F8) reste dans [manuel-mep.md](manuel-mep.md) ; la protection du code
 > dans [protection-du-code.md](protection-du-code.md) (§ 9, § 10).
 >
-> **Statut (2026-11-29)** : rédigé à partir des sources (scripts, code, procédures). **Aucune installation réelle chez un client
+> **Statut (2026-11-29, mis à jour le 2026-12-16)** : rédigé à partir des sources (scripts, code, procédures). Mise à jour du
+> 2026-12-16 : contrôle des scripts d'init avant fabrication (§ 2.0), script `245b` à la création et à la mise à jour de la base
+> (§ 3.3, § 4.5). **Aucune installation réelle chez un client
 > n'a encore été faite** avec le manifeste signé (protection-du-code.md § 10.4). Les points marqués **[À VÉRIFIER]** sont des
 > décisions ou des faits non confirmés ; ne pas les inventer.
 
@@ -163,6 +165,21 @@ les PC (`TrustedPublisher`) avant la politique `AllSigned` (protection-du-code.m
 
 - [ ] Tests verts sur le dépôt (`dotnet test -v q --nologo`, filtrer si besoin).
 - [ ] Scripts de base à jour (`database\init\officine\01_schema.sql` régénéré, un script `NNN` par changement de schéma : règle du dépôt).
+- [ ] Inits égales à la suite des scripts, contrôlées par les tests (PostgreSQL local joignable ; sinon ces tests sont **ignorés**,
+      pas réussis : vérifier « ignorée(s) : 0 ») :
+
+      | Base | Init | Test |
+      |---|---|---|
+      | Officine | `database\init\officine\` | `InitEquivalentSuiteMigrationsTests` (Pharma.Architecture.Tests) |
+      | Central | `database\init\cloud\` | `InitCentralEquivalentScriptsTests` (Pharma.Cloud.Tests) |
+      | Service patient | `database\init\qarib\` | `SchemaTests` (Pharma.Patient.Tests) |
+
+- [ ] Scripts PowerShell de l'init et de la mise en production contrôlés : `ScriptsMepTests`, `ScriptsLivraisonTests`,
+      `NettoyageLivraisonTests`, `MarqueurRejeuReglagesTests` (Pharma.Architecture.Tests), `OutilsLivraisonTests` (Pharma.Application.Tests).
+- [ ] Ces tests trouvent le dépôt et la base depuis leur dossier de compilation : les lancer depuis le dossier habituel du projet
+      (`dotnet test tests\<projet> --filter ...`), pas depuis une copie compilée ailleurs (sinon « Racine du dépôt introuvable »).
+- [ ] Bases de l'éditeur à jour avec les mêmes scripts que la livraison (développement, essai, central), chacune sauvegardée avant
+      (`pg_dump -Fc` ; base centrale : copie `CREATE DATABASE … TEMPLATE …`, car `pg_dump` y est refusé par la sécurité par ligne forcée).
 - [ ] Clé de livraison **principale** disponible (clé USB n° 1, mot de passe connu) ; clé publique intégrée dans la version (§ 1.3).
 - [ ] Dossier de sortie **inexistant ou vide** (`creer_livraison.ps1` refuse un dossier non vide sans `-Remplacer`).
 
@@ -364,7 +381,7 @@ cd "C:\Program Files\Tracodex"
 .\scripts\mep\creer_base_officine.ps1 -Base tracodex -DossierDepot "C:\Program Files\Tracodex\Api"
 ```
 - `-WhatIf` d'abord : affiche le plan sans rien créer.
-- Le script crée le compte `pharma_app` (avec `CREATEDB`) et la base, passe `01_schema.sql`, `02_fuseau_horaire.sql` et `03_seed_referentiel.sql`, puis `111b`, `163b` et `166b` avec `postgres`, et contrôle le résultat. Les mots de passe sont saisis à l'écran (12 caractères minimum pour `pharma_app`, à noter au coffre).
+- Le script crée le compte `pharma_app` (avec `CREATEDB`) et la base, passe `01_schema.sql`, `02_fuseau_horaire.sql` et `03_seed_referentiel.sql`, puis avec `postgres` `04_111b_roles_integrite.sql` (séparation des rôles), `05_163b_droit_identifiant_base.sql`, `06_166b_droit_promotion_base.sql` et `07_245b_connexions_visibles_sonde.sql` (le relevé de sécurité de la base voit toutes les connexions), et contrôle le résultat. Les mots de passe sont saisis à l'écran (12 caractères minimum pour `pharma_app`, à noter au coffre).
 - `101b` n'est **jamais** lancé par ce script. Ne jamais lancer `database\data\9xx_*.sql`.
 - **Attendu** : « Terminé », code de sortie `0` (`$LASTEXITCODE`), « Référentiel chargé. Connexion : titulaire / Provisoire-2026 (à changer à la première connexion). »
 - **Si ça ne marche pas** :
@@ -724,7 +741,8 @@ cd "C:\Program Files\Tracodex"
 .\scripts\mep\mettre_a_jour_base_officine.ps1 -Base tracodex -DossierSauvegarde "E:\Sauvegardes\Pharmacie" -DossierMigration "E:\<livraison>\Api\database"
 ```
 - Le script fait une **sauvegarde** `pg_dump -Fc` (`<base>_avant_maj_<date>_<heure>.dump`), la relit, puis **rejoue toute la suite depuis `001`**, un script à la fois. Les scripts sont réexécutables sans dégât.
-- `111b` est lancé par ce script avec `-SeparerRoles` si les rôles ne sont pas encore séparés ; `163b` et `166b` en fin de rejeu.
+- `111b` est lancé par ce script avec `-SeparerRoles` si les rôles ne sont pas encore séparés ; `163b`, `166b` et `245b` en fin de rejeu, avec le superutilisateur.
+- Ne pas utiliser `-SansDroitIdentifiantBase`, `-SansDroitPromotion` ni `-SansVisibiliteConnexions` en production. Sans `245b`, le relevé de sécurité de la base ne voit que les connexions du compte de l'API, et l'écran Sécurité de la base en avertit le titulaire.
 - **`101b` ne se lance jamais par ce script.** Opération destructive : seulement après le « go » du titulaire, procédure B-08 (manuel-mep.md).
 - **Attendu** : « Terminé », code `0`, la sauvegarde existe, « N scripts rejoués sans erreur ».
 - **Si ça ne marche pas** : le message donne le script en cause ; corriger, relancer **sans** `-ScriptDepart`. Retour arrière : § 5.5.

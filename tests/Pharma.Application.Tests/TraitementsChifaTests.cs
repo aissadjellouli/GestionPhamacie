@@ -73,14 +73,17 @@ public class TraitementsChifaTests
             new(3, null, null),                          // rien de renseigné : rien d'écrit
             new(1, 10, new PosologieChifa(1, "comprimé", 3), "vendeur")   // le dernier envoyé l'emporte
         };
-        var retenus = TraitementsVenteChifa.Preparer(envoyes, venteChifa: true, [1, 2, 3], new HashSet<long> { 2 }, dureeOrdonnance: 30)!;
+        var retenus = TraitementsVenteChifa.Preparer(envoyes, venteChifa: true, avecOrdonnance: false, [1, 2, 3], new HashSet<long> { 2 }, dureeOrdonnance: 30)!;
         Assert.Equal([1L, 2L], retenus.Select(t => t.ProduitId));
         Assert.Equal((10, "vendeur"), (retenus[0].DureeJours!.Value, retenus[0].SourceDuree!));
         Assert.Equal((30, "ordonnance"), (retenus[1].DureeJours!.Value, retenus[1].SourceDuree!));
 
-        Assert.Null(TraitementsVenteChifa.Preparer(envoyes, venteChifa: false, [1, 2, 3], new HashSet<long>(), null));
+        Assert.Null(TraitementsVenteChifa.Preparer(envoyes, venteChifa: false, avecOrdonnance: false, [1, 2, 3], new HashSet<long>(), null));
+        // Toute vente avec ordonnance (2026-12-16) : médicaments retenus par l'encaissement (ici 1 et 2 ; 3 est de la parapharmacie)
+        var horsChifa = TraitementsVenteChifa.Preparer(envoyes, venteChifa: false, avecOrdonnance: true, [1, 2], new HashSet<long> { 2 }, dureeOrdonnance: 30)!;
+        Assert.Equal([1L, 2L], horsChifa.Select(t => t.ProduitId));
         Assert.Throws<RegleMetierException>(() =>
-            TraitementsVenteChifa.Preparer([new TraitementChifa(1, 7, new PosologieChifa(0, "comprimé", 3))], true, [1], new HashSet<long>(), null));
+            TraitementsVenteChifa.Preparer([new TraitementChifa(1, 7, new PosologieChifa(0, "comprimé", 3))], true, false, [1], new HashSet<long>(), null));
     }
 
     [Fact]

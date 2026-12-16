@@ -181,8 +181,7 @@ public class MaterielParcEcransTests
         Assert.Equal("officines", d?.Cle);
         Assert.True(Navigation.MenuLateral(d, Ecran));
         var fil = Navigation.FilEditeur(Ecran);
-        Assert.Equal(2, fil.Count);
-        Assert.Equal("Parc installé", fil[1].Libelle);
+        Assert.Equal(["Officines", "Matériel", "Parc installé"], fil.Select(m => m.Libelle));   // onglet de « Matériel » (2026-12-16)
     }
 
     // ------------------------------------------------------------------ parcours complet par le dépôt, sur une base jetable

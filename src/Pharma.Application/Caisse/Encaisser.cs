@@ -769,9 +769,12 @@ public sealed partial class Encaisser(
         if (anciennePrep.Journal is { } journalAncienne) journaux.Add(journalAncienne(autorisePar));   // A3 : toujours au journal
 
         var sousRegistre = produits.Values.Where(p => p.EstSousRegistre).Select(p => p.Id).ToHashSet();
-        // Durée et posologie Chifa (script 261) : vente CNAS ou CASNOS seulement, écrites avec la vente ; jamais bloquant si incomplètes
-        var traitements = Chifa.TraitementsVenteChifa.Preparer(commande.Traitements, commande.TiersPayant && VignettesVente.Concerne(codeOrganisme),
-            vente.Lignes.Where(l => l.ProduitId is not null).Select(l => l.ProduitId!.Value).ToHashSet(), sousRegistre,
+        // Durée et posologie (script 261) écrites avec la vente ; jamais bloquant si incomplètes. Vente CNAS ou CASNOS : produits de la liste
+        // CHIFA ; toute vente avec ordonnance (demande du titulaire du 2026-12-16) : ses médicaments
+        var venteChifa = commande.TiersPayant && VignettesVente.Concerne(codeOrganisme);
+        var traitements = Chifa.TraitementsVenteChifa.Preparer(commande.Traitements, venteChifa, commande.Ordonnance is not null,
+            vente.Lignes.Where(l => l.ProduitId is { } pid && (venteChifa || (produits.TryGetValue(pid, out var p) && p.EstMedicament)))
+                .Select(l => l.ProduitId!.Value).ToHashSet(), sousRegistre,
             commande.Ordonnance?.DureeTraitementJours);
         long id;
         string numero;

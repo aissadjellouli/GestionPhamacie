@@ -105,6 +105,16 @@ public static class RegleTraitementChifa
             : $"Quantité supérieure au traitement : {detail} (vendu : {boites}). À vérifier avec l’ordonnance.";
     }
 
+    /// <summary>Texte imprimé sous un médicament du ticket (vente avec ordonnance hors Chifa, 2026-12-16) : posologie puis durée ; null si aucune.</summary>
+    public static string? TexteTicket(TraitementChifa t) =>
+        (t.Posologie?.Texte, t.DureeJours) switch
+        {
+            (null, null) => null,
+            ({ } p, null) => p,
+            (null, { } j) => $"durée {j} j",
+            ({ } p, { } j) => $"{p} · {j} j",
+        };
+
     /// <summary>Ligne de la liste sans durée ou sans posologie : rappel à l'écran, jamais bloquant.</summary>
     public static bool ACompleter(int? jours, PosologieChifa? p) => jours is null || p is null;
 }

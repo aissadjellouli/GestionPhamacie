@@ -151,7 +151,9 @@
         ("Caisse et contrôle", "Fond de caisse, fermeture de la caisse, alertes en cas d’écart ou d’annulation.", [
             new("Règles de la caisse", "admin/caisse", "admin.parametres", "fond de caisse clôture fermeture écart annulation remise déconnexion tiroir"),
             new("Contrôle interne", "admin/controle-interne", "role.titulaire", "seuil horaire journal fiscal intégrité anomalie"),
-            new("Motifs et catégories", "admin/motifs", "admin.parametres", "motif catégorie dépense sortie")]),
+            new("Motifs et catégories", "admin/motifs", "admin.parametres", "motif catégorie dépense sortie"),
+            // Rangé ici le 2026-12-16 : durée et posologie de toute vente avec ordonnance, plus seulement Chifa
+            new("Durées et posologies", "admin/traitements-chifa", "admin.parametres", "durée posologie traitement ordonnance chifa boîtes")]),
         ("Fiscal", "Taux de TVA et réglages fiscaux de la pharmacie.", [
             new("Réglages fiscaux", "admin/reglage-fiscal", "role.titulaire", "impôt fiscal timbre"),
             new("Taux de TVA", "admin/taux-tva", "role.titulaire", "tva taxe")]),
@@ -170,7 +172,6 @@
         ("Chifa", "Centres payeurs, nomenclature de la CNAS, numéros de facture Chifa.", [
             new("Centres payeurs Chifa", "admin/centres-payeurs", "admin.parametres", "centre payeur cnas casnos carte chifa"),
             new("Conflits de n° de facture", "admin/conflits-facture-chifa", "role.titulaire", "facture numéro conflit chifa"),
-            new("Durées et posologies", "admin/traitements-chifa", "admin.parametres", "durée posologie traitement ordonnance chifa"),
             new("Nomenclature CNAS", "admin/nomenclature-cnas", "role.titulaire", "cnas majoration tarif de référence"),
             new("Organismes repris", "admin/historique-chifa", "chifa.bordereaux", "historique bordereau organisme repris")]),
         ("Matériel et sauvegardes", "Imprimantes, sauvegardes, 2e serveur, sécurité de la base, matériel et dépannage, synchronisation.", [

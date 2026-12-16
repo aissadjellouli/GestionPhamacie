@@ -9,7 +9,8 @@ namespace Pharma.Application.Caisse;
 /// sur un médicament) de la ligne, au pourcentage PctReduction.
 /// </summary>
 public sealed record LigneTicket(string Produit, int Quantite, decimal PrixUnitaire, decimal Montant, decimal PartOrganisme, decimal Shp = 0, bool Medicament = true,
-    decimal Reduction = 0, decimal PctReduction = 0, bool DonPartiel = false, decimal? TauxTva = null, long? ProduitId = null, int? DureeJours = null)
+    decimal Reduction = 0, decimal PctReduction = 0, bool DonPartiel = false, decimal? TauxTva = null, long? ProduitId = null, int? DureeJours = null,
+    string? Posologie = null)
 {
     /// <summary>Libellé imprimé : prestation (TauxTva renseigné, script 105) suivie de son taux de TVA.</summary>
     public string Designation => LibelleTicket.Ligne(Produit, TauxTva);
@@ -137,6 +138,7 @@ public sealed class ObtenirTicket(ITicketLecture tickets, IPharmacie pharmacie, 
         // active, l'interrupteur de l'éditeur ouvert et l'officine publiée (sinon rien n'est imprimé)
         var qr = diffusion is null ? null : Vitrine.RegleDiffusionVitrine.QrTicket(await diffusion.LireAsync(ct));
         var liste = await ListeChifaAsync(t, venteId, ct);
+        if (liste is null) t = t with { Lignes = await PosologiesAsync(t, venteId, ct) };
         // Langue du ticket : réglage de l'éditeur descendu du central (jamais un appel au central au moment du ticket)
         var langueTicket = langue is null ? "fr" : await langue.LireAsync(ct);
         return t with { Pharmacie = p.Nom, Adresse = p.Adresse, Telephone = p.Telephone, Nif = p.Nif, Garde = garde.Count == 0 ? null : garde, Qr = qr, ListeChifa = liste,
@@ -144,22 +146,42 @@ public sealed class ObtenirTicket(ITicketLecture tickets, IPharmacie pharmacie, 
     }
 
     /// <summary>
+    /// Durée et posologie écrites avec une vente avec ordonnance hors Chifa (demande du titulaire du 2026-12-16), imprimées sous le médicament
+    /// (première ligne du produit) : « 1 comprimé × 3 par jour · 7 j ». Rien d'autre que ce qui a été écrit avec la vente (jamais le réglage) ;
+    /// une vente CNAS ou CASNOS les porte dans sa liste CHIFA.
+    /// </summary>
+    private async Task<IReadOnlyList<LigneTicket>> PosologiesAsync(TicketVente t, long venteId, CancellationToken ct)
+    {
+        if (traitementsChifa is null || t.Statut != "validee") return t.Lignes;
+        var ecrits = (await traitementsChifa.LireVenteAsync(venteId, ct)).ToDictionary(x => x.ProduitId);
+        if (ecrits.Count == 0) return t.Lignes;
+        var vus = new HashSet<long>();
+        return t.Lignes.Select(l => l.ProduitId is { } id && ecrits.TryGetValue(id, out var e) && vus.Add(id)
+            && Pharma.Domain.Ventes.RegleTraitementChifa.TexteTicket(e) is { } texte ? l with { Posologie = texte } : l).ToList();
+    }
+
+    /// <summary>
     /// Liste CHIFA du ticket (passerelle, lot P1, 2026-12-01) : vente validée en tiers payant CNAS ou CASNOS seulement ; mêmes règles que l'aperçu
     /// de la caisse (ListeChifaVente). Aucune liste si aucun produit n'est retenu. Durée et posologie : celles écrites avec la vente (script
-    /// 261) ; à défaut (vente plus ancienne), la durée du registre (psychotrope ou stupéfiant).
+    /// 261), sinon la durée du registre (psychotrope ou stupéfiant) et la posologie réglée pour le produit (Réglages › Chifa).
     /// </summary>
     private async Task<IReadOnlyList<Pharma.Domain.Ventes.LigneListeChifa>?> ListeChifaAsync(TicketVente t, long venteId, CancellationToken ct)
     {
         if (produitsChifa is null || t.Statut != "validee" || !Pharma.Domain.Ventes.VignettesVente.Concerne(t.Organisme)) return null;
         var ecrits = traitementsChifa is null ? new Dictionary<long, Pharma.Domain.Ventes.TraitementChifa>()
             : (await traitementsChifa.LireVenteAsync(venteId, ct)).ToDictionary(x => x.ProduitId);
-        var entrees = t.Lignes.Where(l => l.ProduitId is not null)
-            .Select(l => ecrits.GetValueOrDefault(l.ProduitId!.Value) is { } e
-                ? new Pharma.Domain.Ventes.EntreeListeChifa(l.ProduitId!.Value, l.Quantite, e.DureeJours ?? l.DureeJours, e.Posologie)
-                : new Pharma.Domain.Ventes.EntreeListeChifa(l.ProduitId!.Value, l.Quantite, l.DureeJours)).ToList();
-        if (entrees.Count == 0) return null;
-        var lus = await produitsChifa.LireAsync(entrees.Select(e => e.ProduitId).Distinct().ToList(), horloge?.Aujourdhui ?? DateOnly.FromDateTime(DateTime.Now), ct);
-        var liste = Pharma.Domain.Ventes.ListeChifaVente.Construire(entrees, lus.ToDictionary(x => x.ProduitId));
+        var lignes = t.Lignes.Where(l => l.ProduitId is not null).ToList();
+        if (lignes.Count == 0) return null;
+        var lus = (await produitsChifa.LireAsync(lignes.Select(l => l.ProduitId!.Value).Distinct().ToList(),
+            horloge?.Aujourdhui ?? DateOnly.FromDateTime(DateTime.Now), ct)).ToDictionary(x => x.ProduitId);
+        var entrees = lignes.Select(l =>
+        {
+            var id = l.ProduitId!.Value;
+            var e = ecrits.GetValueOrDefault(id);
+            return new Pharma.Domain.Ventes.EntreeListeChifa(id, l.Quantite, e?.DureeJours ?? l.DureeJours,
+                e?.Posologie ?? lus.GetValueOrDefault(id)?.PosologieDefaut);
+        }).ToList();
+        var liste = Pharma.Domain.Ventes.ListeChifaVente.Construire(entrees, lus);
         return liste.Count == 0 ? null : liste;
     }
 }
