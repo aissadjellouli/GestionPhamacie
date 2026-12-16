@@ -1440,7 +1440,7 @@
                                 @* Psychotrope ou stupéfiant (2026-12-03, retour du relecteur) : fond rouge léger et mention « Registre » (jamais la couleur seule) *@
                                 <div class="panier-ligne @(l.SousRegistre ? "sous-registre" : null)" data-ligne="@lignes.IndexOf(l)">
                                     <div class="panier-produit">
-                                        <span>@l.Nom@if (l.SousRegistre) { <span class="mention-registre" title="Psychotrope ou stupéfiant : inscrit au registre, ordonnance obligatoire">Registre</span> }</span>
+                                        <span>@l.Nom@if (l.SousRegistre) { <span class="mention-registre" title="Psychotrope ou stupéfiant : inscrit au registre, ordonnance obligatoire">Registre</span> }@if (l.EstDetail) { <span class="mention-detail" title="Vendu à l’unité : @l.UnitesParBoite unités par boîte, prix d’une unité">Au détail</span> }</span>
                                         <span>
                                             @if (l.InstanceLigneId is not null)
                                             {
@@ -1458,9 +1458,23 @@
                                             }
                                             else
                                             {
-                                            @if (l.LotConseilleServi) { <span class="fefo">lot conseillé (péremption proche)</span> } else if (l.BoiteScannee) { <span class="fefo">boîte scannée</span> } else if (lignes.FirstOrDefault(x => x.ProduitId == l.ProduitId && x.Lot is not null && !x.BoiteScannee) != l) { <span class="fefo">lot suivant (FEFO), le précédent ne suffit pas</span> } else { <span class="fefo">premier à expirer (FEFO)</span> }
+                                            @if (l.LotConseilleServi) { <span class="fefo">lot conseillé (péremption proche)</span> } else if (l.BoiteScannee) { <span class="fefo">boîte scannée</span> } else if (lignes.FirstOrDefault(x => x.ProduitId == l.ProduitId && x.Lot is not null && !x.BoiteScannee) != l) { <span class="fefo" title="Lot qui périme juste après le précédent (règle FEFO)">lot suivant (périme ensuite), le précédent ne suffit pas</span> } else { <span class="fefo" title="Lot qui périme en premier (règle FEFO)">périme en premier</span> }
                                             @* Stock sur la même ligne que le lot (2026-11-28) : une ligne de panier tient sur deux lignes de texte *@
-                                            <text>· </text><span class="stock-restant @(StockApresVente(l) == 0 ? "epuise" : null)">stock @l.StockProduit · reste @StockApresVente(l) après cette vente</span>
+                                            <text>· </text><span class="stock-restant @(StockEpuise(l) ? "epuise" : null)">@TexteStock(l)</span>
+                                            @* Vente au détail (2026-12-16) : sous le nom du produit, pour garder la colonne Qté alignée *@
+                                            @if (!l.EstDetail && l.Lot is { UnitesDetail: >= 2 } lotDetail && !tiersPayant && reservationQarib is null)
+                                            {
+                                                <text> · </text><button type="button" class="lien-bouton detail-unite" data-champ="detail"
+                                                        title="Une boîte de cette ligne devient des unités, vendues au prix d’une unité"
+                                                        @onclick="() => PasserAuDetailAsync(l)">Vendre au détail (@lotDetail.UnitesDetail par boîte)</button>
+                                            }
+                                            else if (l.EstDetail && (l.Boites.Count > 0 || l.StockProduit > 0))
+                                            {
+                                                @* Le patient change d'avis (2026-12-16) : la ligne redevient des boîtes entières, rien n'est encore écrit en stock *@
+                                                <text> · </text><button type="button" class="lien-bouton detail-unite" data-champ="detail"
+                                                        title="Les unités redeviennent des boîtes entières (une boîte par boîte entamée), au prix de la boîte"
+                                                        @onclick="() => RevenirALaBoiteAsync(l)">Revenir à la boîte</button>
+                                            }
                                             @if (lignes.First(x => x.ProduitId == l.ProduitId && x.Lot is not null && x.InstanceLigneId is null) == l)
                                             {
                                                 @if (restesDelivres.ContainsKey(l.ProduitId))
@@ -1546,10 +1560,11 @@
                                     }
                                     else
                                     {
-                                    <div class="quantite">
-                                        <button type="button" class="btn btn-icone" aria-label="Retirer une boîte" @onclick="() => ChangerAsync(l, -1)">−</button>
-                                        <span>× @l.Quantite</span>
-                                        <button type="button" class="btn btn-icone" aria-label="Ajouter une boîte" disabled="@(l.Quantite >= lot.Quantite)" @onclick="() => ChangerAsync(l, +1)">+</button>
+                                    @* Vente au détail (script 256, décisions du titulaire du 2026-12-15) : quantité en unités, au plus les unités vendables du lot *@
+                                    <div class="quantite" title="@(l.EstDetail ? $"Au détail : {lot.Quantite} unité(s) vendable(s) dans ce lot ({l.UnitesParBoite} par boîte)" : null)">
+                                        <button type="button" class="btn btn-icone" aria-label="@(l.EstDetail ? "Retirer une unité" : "Retirer une boîte")" @onclick="() => ChangerAsync(l, -1)">−</button>
+                                        <span>× @l.Quantite@(l.EstDetail ? " u." : "")</span>
+                                        <button type="button" class="btn btn-icone" aria-label="@(l.EstDetail ? "Ajouter une unité" : "Ajouter une boîte")" disabled="@(l.Quantite >= lot.Quantite)" @onclick="() => ChangerAsync(l, +1)">+</button>
                                     </div>
                                     }
                                     <span class="panier-prix">@Libelles.Dinars(l.Prix, 2)</span>
@@ -1609,7 +1624,7 @@
                         }
                     </div>
                 }
-                    <div class="panier-pied detail"><span role="status">@(lignes.Count == 0 ? "Aucun produit" : $"{NombreProduits} produit(s) · {lignes.Where(l => !l.EstPrestation).Sum(l => l.Quantite)} boîte(s){(lignes.Any(l => l.EstPrestation) ? $", {lignes.Where(l => l.EstPrestation).Sum(l => l.Quantite)} prestation(s)" : "")}")</span>
+                    <div class="panier-pied detail"><span role="status">@(lignes.Count == 0 ? "Aucun produit" : $"{NombreProduits} produit(s) · {lignes.Where(l => !l.EstPrestation && !l.EstDetail).Sum(l => l.Quantite)} boîte(s){(lignes.Any(l => l.EstDetail) ? $", {lignes.Where(l => l.EstDetail).Sum(l => l.Quantite)} unité(s) au détail" : "")}{(lignes.Any(l => l.EstPrestation) ? $", {lignes.Where(l => l.EstPrestation).Sum(l => l.Quantite)} prestation(s)" : "")}")</span>
                         @if (ancienneOrdonnance is { } ao)
                         {
                             @* Script 233 : ancienne ordonnance rattachée au panier (vente libre imposée), dans le pied du panier pour ne pas allonger la
@@ -2263,6 +2278,30 @@
         public long? InstanceLigneId { get; init; }
         /// <summary>Q4 (tiers payant) : « prescrit », « autre_couverte » (décision d'un ayant droit) ou « autre_patient » (payée par le patient).</summary>
         public string Couverture { get; set; } = CouverturePrescrit;
+        /// <summary>
+        /// Vente au détail (script 256) : unités par boîte ; Quantite en unités, Prix d'une unité, Lot.Quantite = unités vendables du lot.
+        /// null : ligne vendue à la boîte.
+        /// </summary>
+        public int? UnitesParBoite { get; init; }
+        public bool EstDetail => UnitesParBoite is not null;
+        /// <summary>Vente au détail : unités déjà dans les boîtes ouvertes du lot quand la ligne a été créée (servies avant d'ouvrir une boîte).</summary>
+        public int UnitesEntamees { get; init; }
+        /// <summary>Vente au détail (2026-12-16) : prix de la boîte et lot de la ligne à la boîte d'origine, pour « Revenir à la boîte ».</summary>
+        public decimal? PrixBoite { get; init; }
+        public LotFefoDto? LotBoite { get; init; }
+
+        /// <summary>
+        /// Vente au détail (2026-12-16) : boîtes entières ouvertes par cette ligne et unités qui restent dans la boîte ouverte après la vente
+        /// (les unités déjà ouvertes partent d'abord, puis une boîte est ouverte à chaque fois qu'il en faut).
+        /// </summary>
+        public (int BoitesOuvertes, int UnitesRestantes) Ouverture()
+        {
+            if (UnitesParBoite is not { } c || c <= 0) return (0, 0);
+            var depuisOuvertes = Math.Min(Quantite, UnitesEntamees);
+            var aOuvrir = Quantite - depuisOuvertes;
+            var boites = (aOuvrir + c - 1) / c;
+            return (boites, UnitesEntamees - depuisOuvertes + boites * c - aOuvrir);
+        }
     }
     private const string CouverturePrescrit = "prescrit", CouvertureAutreCouverte = "autre_couverte", CouvertureAutrePatient = "autre_patient";
 
@@ -3623,7 +3662,7 @@
 
         // Lignes du produit déjà au panier (une par lot) : on y ajoute d'abord, dans la limite de chaque lot.
         // Ce qui n'avait pas pu être servi (QuantiteDemandee) est repris avec la nouvelle quantité.
-        var duProduit = lignes.Where(l => l.ProduitId == produitId && l.Lot is not null && l.InstanceLigneId is null).ToList();
+        var duProduit = lignes.Where(l => l.ProduitId == produitId && l.Lot is not null && l.InstanceLigneId is null && !l.EstDetail).ToList();
         var reste = quantite + duProduit.Sum(l => Math.Max(l.QuantiteDemandee - l.Quantite, 0));
         foreach (var l in duProduit)
         {
@@ -3637,11 +3676,13 @@
         var derniere = duProduit.LastOrDefault();
         while (reste > 0)
         {
-            var reponse = await Api.LotFefoAsync(produitId, lignes.Where(l => l.ProduitId == produitId && l.Lot is not null && l.InstanceLigneId is null).Select(l => l.Lot!.LotId));
+            var reponse = await Api.LotFefoAsync(produitId, lignes.Where(l => l.ProduitId == produitId && l.Lot is not null && l.InstanceLigneId is null && !l.EstDetail).Select(l => l.Lot!.LotId));
             if (reponse.Erreur is not null) { erreur = reponse.Erreur; break; }
             if (reponse.Lot is not { } lot)
             {
                 if (derniere is not null) break;   // plus d'autre lot vendable : le manque est signalé sur la dernière ligne
+                // Plus de boîte entière mais des unités d'une boîte ouverte (relecture du 2026-12-16) : servies au détail, une unité pour commencer
+                if (await AjouterUnitesSansBoiteAsync(produitId, nom, prix) is { } auDetail) { derniere = auDetail; reste = 0; break; }
                 // Rupture complète : la ligne est gardée sans lot, avec les équivalents
                 derniere = new LignePanier
                 {
@@ -3684,7 +3725,7 @@
             erreur = $"{b.Produit} : cette boîte est déjà au panier (même étiquette scannée deux fois).";
             return;
         }
-        var existante = lignes.FirstOrDefault(l => l.ProduitId == b.ProduitId && l.Lot?.LotId == b.Lot.LotId && l.InstanceLigneId is null);
+        var existante = lignes.FirstOrDefault(l => l.ProduitId == b.ProduitId && l.Lot?.LotId == b.Lot.LotId && l.InstanceLigneId is null && !l.EstDetail);
         if (existante is not null)
         {
             if (b.BoiteId is { } id) existante.Boites.Add(id);
@@ -3725,7 +3766,20 @@
     }
 
     /// <summary>Stock du produit après cette vente (toutes les lignes du même produit).</summary>
-    private int StockApresVente(LignePanier l) => Math.Max(0, l.StockProduit - lignes.Where(x => x.ProduitId == l.ProduitId).Sum(x => x.Quantite));
+    /// <summary>Boîtes entières du produit après cette vente : une ligne au détail compte les boîtes qu'elle ouvre, pas ses unités.</summary>
+    private int StockApresVente(LignePanier l) => Math.Max(0, l.StockProduit - lignes.Where(x => x.ProduitId == l.ProduitId)
+        .Sum(x => x.EstDetail ? x.Ouverture().BoitesOuvertes : x.Quantite));
+
+    /// <summary>Stock affiché sous le produit : boîtes, et pour une ligne au détail les unités de la boîte ouverte, avant et après la vente.</summary>
+    private string TexteStock(LignePanier l)
+    {
+        var apres = StockApresVente(l);
+        if (!l.EstDetail) return $"stock {l.StockProduit} · reste {apres} après cette vente";
+        var avant = l.UnitesEntamees > 0 ? $"stock {l.StockProduit} + {l.UnitesEntamees} u." : $"stock {l.StockProduit}";
+        return $"{avant} · reste {apres} + {l.Ouverture().UnitesRestantes} u. après cette vente";
+    }
+
+    private bool StockEpuise(LignePanier l) => StockApresVente(l) == 0 && (!l.EstDetail || l.Ouverture().UnitesRestantes == 0);
 
     private async Task ProposerEquivalentSiManqueAsync(LignePanier l)
     {
@@ -4125,6 +4179,116 @@
         await AnnulerRepriseSiPanierVideAsync();
         if (lignes.Count == 0) (focaliserScan, renvoiDepuisPatient) = (true, false);   // 2026-12-14 : dernière ligne retirée (le bouton disparaît) : curseur dans la zone produit
         await RecalculerAsync();
+    }
+
+    /// <summary>
+    /// Vente au détail (script 256) : une boîte de la ligne devient une ligne d'unités (1 unité pour commencer), sur le lot servi au
+    /// détail par le serveur (boîte déjà ouverte d'abord). Le prix d'une unité est recalculé par le serveur.
+    /// </summary>
+    private async Task PasserAuDetailAsync(LignePanier l)
+    {
+        erreur = null;
+        // Boîte identifiée scannée (script 257) : c'est elle qu'on ouvre ; la ligne au détail la garde (sa vente la marque « ouverte au détail »)
+        if (l.Boites.Count > 0 && l.Lot is { UnitesDetail: >= 2 } lotScanne)
+        {
+            var boite = l.Boites[^1];
+            var c = lotScanne.UnitesDetail.Value;
+            var ouverte = new LignePanier
+            {
+                ProduitId = l.ProduitId, Nom = l.Nom, Prix = Math.Round(l.Prix / c, 2, MidpointRounding.AwayFromZero),
+                Lot = lotScanne with { Quantite = c },
+                StockProduit = l.StockProduit, Quantite = 1, QuantiteDemandee = 1, UnitesParBoite = c, PrixBoite = l.Prix, LotBoite = lotScanne
+            };
+            ouverte.Boites.Add(boite);
+            l.Boites.RemoveAt(l.Boites.Count - 1);
+            l.Quantite--;
+            l.QuantiteDemandee = l.Quantite;
+            if (l.Quantite <= 0) lignes.Insert(lignes.IndexOf(l), ouverte); else lignes.Insert(lignes.IndexOf(l) + 1, ouverte);
+            if (l.Quantite <= 0) lignes.Remove(l);
+            (ligneAVoir, derniereAjoutee) = (ouverte, ouverte);
+            await RecalculerAsync();
+            return;
+        }
+        if (lignes.FirstOrDefault(x => x.ProduitId == l.ProduitId && x.EstDetail && x.Boites.Count == 0) is { } dejaAuDetail)
+        {
+            await ChangerAsync(l, -1);
+            if (dejaAuDetail.Quantite < dejaAuDetail.Lot!.Quantite) await ChangerAsync(dejaAuDetail, +1);
+            return;
+        }
+        var (d, e) = await Api.LotDetailAsync(l.ProduitId);
+        if (d is null) { erreur = e ?? "Vente au détail impossible pour ce produit."; return; }
+        var unite = new LignePanier
+        {
+            ProduitId = l.ProduitId, Nom = l.Nom, Prix = Math.Round(l.Prix / d.UnitesParBoite, 2, MidpointRounding.AwayFromZero),
+            Lot = new LotFefoDto(d.LotId, d.NumeroLot, d.DatePeremption, d.UnitesDisponibles, "", [], l.StockProduit, d.UnitesParBoite),
+            StockProduit = l.StockProduit, Quantite = 1, QuantiteDemandee = 1, UnitesParBoite = d.UnitesParBoite, UnitesEntamees = d.UnitesEntamees,
+            PrixBoite = l.Prix
+        };
+        // La boîte qui devient des unités quitte la ligne à la boîte ; ligne vide : retirée
+        l.Quantite--;
+        l.QuantiteDemandee = l.Quantite;
+        if (l.Quantite <= 0) lignes.Insert(lignes.IndexOf(l), unite); else lignes.Insert(lignes.IndexOf(l) + 1, unite);
+        if (l.Quantite <= 0) lignes.Remove(l);
+        (ligneAVoir, derniereAjoutee) = (unite, unite);
+        await RecalculerAsync();
+    }
+
+    /// <summary>
+    /// Produit autorisé au détail sans boîte entière vendable (relecture du 2026-12-16) : s'il reste des unités dans une boîte ouverte, une
+    /// ligne au détail est créée (ou augmentée d'une unité) ; sinon null et la rupture est signalée comme avant.
+    /// </summary>
+    private async Task<LignePanier?> AjouterUnitesSansBoiteAsync(long produitId, string nom, decimal prix)
+    {
+        if (lignes.FirstOrDefault(x => x.ProduitId == produitId && x.EstDetail && x.Boites.Count == 0 && x.InstanceLigneId is null) is { } existante)
+        {
+            if (existante.Quantite >= existante.Lot!.Quantite) return null;
+            await ChangerAsync(existante, +1);
+            return existante;
+        }
+        var (d, _) = await Api.LotDetailAsync(produitId);   // produit non autorisé ou sans unité : rupture ordinaire
+        if (d is not { UnitesDisponibles: > 0, UnitesParBoite: >= 2 }) return null;
+        var unite = new LignePanier
+        {
+            ProduitId = produitId, Nom = nom, Prix = Math.Round(prix / d.UnitesParBoite, 2, MidpointRounding.AwayFromZero),
+            Lot = new LotFefoDto(d.LotId, d.NumeroLot, d.DatePeremption, d.UnitesDisponibles, "", [], 0, d.UnitesParBoite),
+            Quantite = 1, QuantiteDemandee = 1, UnitesParBoite = d.UnitesParBoite, UnitesEntamees = d.UnitesEntamees, PrixBoite = prix
+        };
+        lignes.Add(unite);
+        return unite;
+    }
+
+    /// <summary>
+    /// Ligne au détail rendue en boîtes entières (2026-12-16, le patient change d'avis) : une boîte identifiée scannée retourne à sa ligne de
+    /// boîtes (elle n'est ouverte qu'à l'encaissement) ; sinon autant de boîtes que de boîtes entamées par les unités, servies comme une
+    /// recherche du produit (lot qui périme en premier, ligne existante complétée). Rien n'est écrit en stock avant l'encaissement.
+    /// </summary>
+    private async Task RevenirALaBoiteAsync(LignePanier d)
+    {
+        erreur = null;
+        if (d.UnitesParBoite is not { } c) return;
+        var prixBoite = d.PrixBoite ?? Math.Round(d.Prix * c, 2, MidpointRounding.AwayFromZero);
+        var position = lignes.IndexOf(d);
+        lignes.Remove(d);
+        if (d.Boites.Count > 0 && d.LotBoite is { } lotBoite)
+        {
+            var ligne = lignes.FirstOrDefault(x => x.ProduitId == d.ProduitId && !x.EstDetail && x.InstanceLigneId is null && x.Lot?.LotId == lotBoite.LotId);
+            if (ligne is null)
+            {
+                ligne = new LignePanier
+                {
+                    ProduitId = d.ProduitId, Nom = d.Nom, Prix = prixBoite, Lot = lotBoite, StockProduit = d.StockProduit, BoiteScannee = true,
+                    Quantite = 0, QuantiteDemandee = 0
+                };
+                lignes.Insert(Math.Clamp(position, 0, lignes.Count), ligne);
+            }
+            ligne.Boites.AddRange(d.Boites);
+            ligne.Quantite += d.Boites.Count;
+            ligne.QuantiteDemandee = ligne.Quantite;
+            (ligneAVoir, derniereAjoutee) = (ligne, ligne);
+            await RecalculerAsync();
+            return;
+        }
+        await AjouterAsync(d.ProduitId, d.Nom, prixBoite, Math.Max(1, (d.Quantite + c - 1) / c), viderSaisie: false);
     }
 
     private async Task ChangerAsync(LignePanier l, int delta, bool confirme = false)
@@ -4693,7 +4857,8 @@
                 l.Boites.Count > 0 ? l.Boites.Take(l.Quantite).ToList() : null, l.RaisonLot,
                 InstanceLigneId: l.InstanceLigneId,
                 HorsTiersPayant: tiersPayant && l.InstanceLigneId is not null && l.Couverture == CouvertureAutrePatient,
-                AutreProduitQuePrescrit: tiersPayant && l.InstanceLigneId is not null && l.Couverture != CouverturePrescrit)).ToList(),
+                AutreProduitQuePrescrit: tiersPayant && l.InstanceLigneId is not null && l.Couverture != CouverturePrescrit,
+                Detail: l.EstDetail)).ToList(),
         tiersPayant, tiersPayant ? organismeId : null, tiersPayant ? taux : null,
         patient?.Id,
         AvecOrdonnance
@@ -5384,7 +5549,7 @@
     {
         return new PanierAttenteDto(
             lignes.Select(l => new LignePanierAttenteDto(l.ProduitId, l.Nom, l.Prix, l.Lot, l.Quantite, l.BoiteScannee, l.StockProduit,
-                l.Boites.ToList(), l.RaisonLot, l.LotConseilleServi, l.TypePrestationId, l.TauxTva)).ToList(),
+                l.Boites.ToList(), l.RaisonLot, l.LotConseilleServi, l.TypePrestationId, l.TauxTva, l.UnitesParBoite)).ToList(),
             tiersPayant, organismeId, taux, patient, medecin, datePrescription, numeroOrdonnance, remisePct, jetonScan, texteReconnu, voletBrut,
             resteSaisi, porteurAutre, porteurNom, porteurAdresse, porteurPiece, remiseAdditionnee, remiseProcheId, remiseProcheNom, remiseAutre ? remiseNom : null,
             ChoixChifaAttente.Garder(voletBrut, choixChifa), dureeTraitement, ReservationQaribActive ? reservationQarib : null, ReservationQaribActive ? prenomRetraitQarib : null,
@@ -5497,7 +5662,7 @@
         {
             var ligne = new LignePanier { ProduitId = l.ProduitId, Nom = l.Nom, Prix = l.Prix, Lot = l.Lot, Quantite = l.Quantite, BoiteScannee = l.BoiteScannee,
                 StockProduit = l.StockProduit, RaisonLot = l.RaisonLot, LotConseilleServi = l.LotConseilleServi,
-                TypePrestationId = l.TypePrestationId, TauxTva = l.TauxTva };
+                TypePrestationId = l.TypePrestationId, TauxTva = l.TauxTva, UnitesParBoite = l.UnitesParBoite };
             ligne.Boites.AddRange(l.Boites ?? []);
             lignes.Add(ligne);
         }
@@ -5595,6 +5760,8 @@
     private async Task PrendreEnInstanceAsync()
     {
         if (enCours || patient is not { } p) return;
+        // Vente au détail (script 256) : une instance se prend à la boîte
+        if (lignes.Any(l => l.EstDetail)) { erreurInstance = "Instance d’ordonnance : vendez à la boîte (retirez les lignes au détail)."; return; }
         enCours = true;
         try
         {
@@ -5737,7 +5904,7 @@
     private List<PrescritDto>? PrescritsEnvoyes => OrdonnanceSaisiePourReste && prescrits.Count > 0
         ? prescrits.Where(p => ProduitAuPanier(p.Key) && !restesDelivres.ContainsKey(p.Key) && p.Value > BoitesAuPanier(p.Key)).Select(p => new PrescritDto(p.Key, p.Value)).ToList() : null;
     private List<long>? RestesEnvoyes => restesDelivres.Count > 0 ? restesDelivres.Where(r => ProduitAuPanier(r.Key)).Select(r => r.Value).ToList() : null;
-    private int BoitesAuPanier(long produitId) => lignes.Where(l => l.ProduitId == produitId && l.Envoyee && l.InstanceLigneId is null).Sum(l => l.Quantite);
+    private int BoitesAuPanier(long produitId) => lignes.Where(l => l.ProduitId == produitId && l.Envoyee && l.InstanceLigneId is null && !l.EstDetail).Sum(l => l.Quantite);
 
     private async Task ChargerRestesPatientAsync(long patientId)
     {

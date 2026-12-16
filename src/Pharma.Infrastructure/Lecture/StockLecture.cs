@@ -45,7 +45,10 @@ public sealed class StockLecture(NpgsqlDataSource db) : IStockLecture
                    COALESCE(lots.grossistes, '{}'), COALESCE(lots.numeros, '{}'),
                    e.statut, proche.produit_id IS NOT NULL,
                    p.emplacement_id, ev.code, p.reserve_id, er.code,
-                   p.categorie, cat.libelle, NOT COALESCE(cat.medicament, true)
+                   p.categorie, cat.libelle, NOT COALESCE(cat.medicament, true),
+                   -- Vente au détail (script 256) : unités des boîtes ouvertes des lots non périmés
+                   (SELECT COALESCE(sum(le.unites_entamees), 0) FROM lot le
+                    WHERE le.produit_id = e.produit_id AND le.unites_entamees > 0 AND le.date_peremption > current_date)::int
             FROM v_etat_stock e
             JOIN produit p       ON p.id = e.produit_id
             LEFT JOIN categorie_produit cat ON cat.code = p.categorie
@@ -69,7 +72,7 @@ public sealed class StockLecture(NpgsqlDataSource db) : IStockLecture
                 r.GetString(11), r.GetBoolean(12),
                 r.IsDBNull(13) ? null : r.GetInt64(13), r.IsDBNull(14) ? null : r.GetString(14),
                 r.IsDBNull(15) ? null : r.GetInt64(15), r.IsDBNull(16) ? null : r.GetString(16),
-                r.GetString(17), r.IsDBNull(18) ? null : r.GetString(18), r.GetBoolean(19)));
+                r.GetString(17), r.IsDBNull(18) ? null : r.GetString(18), r.GetBoolean(19), r.GetInt32(20)));
         return liste;
     }
 }

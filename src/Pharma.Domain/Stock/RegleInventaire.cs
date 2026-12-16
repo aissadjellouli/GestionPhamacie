@@ -17,6 +17,15 @@ public static class RegleInventaire
             throw new RegleMetierException($"Quantité comptée entre 0 et {QuantiteMax}.");
     }
 
+    public const string ChampUnites = "compte_unites";
+
+    /// <summary>Unités comptées dans les boîtes ouvertes d'un lot (vente au détail, script 257).</summary>
+    public static void VerifierComptageUnites(int unites)
+    {
+        if (unites is < 0 or > QuantiteMax)
+            throw new RegleMetierException($"Unités comptées entre 0 et {QuantiteMax}.", ChampUnites);
+    }
+
     /// <summary>
     /// Un écart est ajusté tout de suite s'il reste strictement sous les deux seuils : nombre de boîtes ET valeur au prix d'achat.
     /// Un écart égal à un seuil attend la validation du titulaire.
@@ -25,6 +34,21 @@ public static class RegleInventaire
         ecart == 0 ? DecisionEcart.Conforme
         : Math.Abs(ecart) < seuilBoites && Math.Abs(valeurEcart) < seuilMontant ? DecisionEcart.Ajuste
         : DecisionEcart.AValider;
+
+    /// <summary>
+    /// Vente au détail (script 257) : écart en boîtes et en unités des boîtes ouvertes d'un même lot. Conforme si les deux sont nuls ;
+    /// sinon les seuils jouent sur les boîtes équivalentes (boîtes + unités ÷ contenance, arrondi au-dessus) et sur la valeur totale.
+    /// </summary>
+    public static DecisionEcart DeciderAvecUnites(int ecart, int ecartUnites, int contenance, decimal valeurTotale, int seuilBoites, decimal seuilMontant)
+    {
+        if (ecartUnites == 0) return Decider(ecart, valeurTotale, seuilBoites, seuilMontant);
+        var equivalentes = Math.Abs(ecart) + (Math.Abs(ecartUnites) + Math.Max(1, contenance) - 1) / Math.Max(1, contenance);
+        return equivalentes < seuilBoites && Math.Abs(valeurTotale) < seuilMontant ? DecisionEcart.Ajuste : DecisionEcart.AValider;
+    }
+
+    /// <summary>Valeur d'un écart en unités : prix d'achat de la boîte ÷ contenance, par unité, arrondi au centime.</summary>
+    public static decimal ValeurUnites(int ecartUnites, decimal prixAchatBoite, int contenance) =>
+        Math.Round(ecartUnites * prixAchatBoite / Math.Max(1, contenance), 2, MidpointRounding.AwayFromZero);
 
     /// <summary>
     /// Rayon proposé aujourd'hui : d'abord ceux qui ont des lots « date à vérifier » (reprise),

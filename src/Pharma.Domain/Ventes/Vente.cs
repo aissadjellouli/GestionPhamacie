@@ -106,10 +106,11 @@ public class Vente
         if (dejaSortie) controlerLot = false;
         if (controlerLot) lot.VerifierVendable(aujourdhui);
         // Les boîtes déjà sorties du stock (instance reprise) ne pèsent pas sur le disponible du lot : seules les boîtes neuves comptent
-        var demandee = _lignes.Where(l => l.LotId == lot.Id && !l.DejaSortie).Sum(l => l.Quantite) + quantite;
+        var demandee = _lignes.Where(l => l.LotId == lot.Id && !l.DejaSortie && !l.EstDetail).Sum(l => l.Quantite) + quantite;
         if (controlerLot && demandee > lot.QuantiteDisponible)
             throw new RegleMetierException(
                 $"{produit.NomCommercial}, lot {lot.NumeroLot} : {lot.QuantiteDisponible} boîte(s) disponible(s), {demandee} demandée(s).");
+        if (controlerLot) VerifierUnitesDuLot(produit, lot, demandee, 0);
 
         var ligne = new LigneVente
         {
@@ -130,6 +131,60 @@ public class Vente
         _lignes.Add(ligne);
         RecalculerTotaux();
         return ligne;
+    }
+
+    /// <summary>
+    /// Vente au détail (script 256) : unités d'un lot d'un produit autorisé, au prix d'une unité (prix de la boîte ÷ contenance, SHP
+    /// compris) ; jamais en tiers payant ni pour un psychotrope (RegleVenteDetail.VerifierAutorise). Le stock du lot doit couvrir les
+    /// boîtes vendues entières et les unités (boîtes ouvertes d'abord, puis boîtes entières à ouvrir).
+    /// </summary>
+    public LigneVente AjouterUnites(Produit produit, Lot lot, int unites, DateOnly aujourdhui, bool autoriserBloque = false, bool controlerLot = true,
+        long? boiteOuverte = null)
+    {
+        if (unites <= 0)
+            throw new RegleMetierException("La quantité doit être d’au moins une unité.", RegleVenteDetail.ChampDetail);
+        if (lot.ProduitId != produit.Id)
+            throw new RegleMetierException($"{produit.NomCommercial} : ce lot n’appartient pas à ce produit, rescannez la boîte.");
+        RegleVenteDetail.VerifierAutorise(produit, Type == TypeVente.TiersPayant);
+        var contenance = produit.UnitesDetail!.Value;
+        if (produit.BloqueVente && !autoriserBloque)
+            throw new RegleMetierException($"{produit.NomCommercial} : produit bloqué à la vente{(produit.MotifBlocage is { } m ? $" ({m})" : "")}. Retirez-le du panier.");
+        if (controlerLot)
+        {
+            lot.VerifierVendableAuDetail(aujourdhui);
+            var boites = _lignes.Where(l => l.LotId == lot.Id && !l.DejaSortie && !l.EstDetail).Sum(l => l.Quantite);
+            VerifierUnitesDuLot(produit, lot, boites, unites);
+        }
+
+        var ligne = new LigneVente
+        {
+            ProduitId = produit.Id, LotId = lot.Id, Quantite = unites, UnitesParBoite = contenance, BoiteOuverte = boiteOuverte,
+            PrixUnitaire = RegleVenteDetail.PrixUnite(PrixVente.Unitaire(produit, lot), contenance),
+            Shp = RegleVenteDetail.PrixUnite(produit.ShpParBoite, contenance),
+            Medicament = produit.EstMedicament, Remboursable = produit.Remboursable
+        };
+        ligne.SansTiersPayant();
+        _surOrdonnance |= produit.EstSurOrdonnance;
+        _lignes.Add(ligne);
+        RecalculerTotaux();
+        return ligne;
+    }
+
+    /// <summary>
+    /// Stock d'un lot servi à la fois à la boîte et au détail : les boîtes entières demandées, plus les boîtes à ouvrir pour les unités
+    /// (après les unités déjà entamées), ne dépassent pas les boîtes du lot.
+    /// </summary>
+    private void VerifierUnitesDuLot(Produit produit, Lot lot, int boitesDemandees, int unitesAjoutees)
+    {
+        var unites = _lignes.Where(l => l.LotId == lot.Id && l.EstDetail).Sum(l => l.Quantite) + unitesAjoutees;
+        if (unites == 0) return;
+        var contenance = _lignes.FirstOrDefault(l => l.LotId == lot.Id && l.EstDetail)?.UnitesParBoite ?? produit.UnitesDetail ?? 0;
+        if (contenance < RegleVenteDetail.ContenanceMinimum) return;
+        var boitesRestantes = lot.QuantiteDisponible - boitesDemandees;
+        if (boitesRestantes < 0 || RegleVenteDetail.UnitesDisponibles(boitesRestantes, lot.UnitesEntamees, contenance) < unites)
+            throw new RegleMetierException(
+                $"{produit.NomCommercial}, lot {lot.NumeroLot} : {RegleVenteDetail.Stock(lot.QuantiteDisponible, lot.UnitesEntamees)} disponible(s), "
+                + $"{boitesDemandees} boîte(s) et {unites} unité(s) demandée(s).", RegleVenteDetail.ChampDetail);
     }
 
     /// <summary>

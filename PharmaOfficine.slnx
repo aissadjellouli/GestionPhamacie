@@ -408,6 +408,9 @@
     <File Path="database/migration/officine/252_carnet_operations_motif_chainage.sql" />
     <File Path="database/migration/officine/253_carnet_destinataires_extrait_violations_donnees.sql" />
     <File Path="database/migration/officine/254_prevenir_patient_canaux_relais.sql" />
+    <File Path="database/migration/officine/255_peremption_minimale_reception.sql" />
+    <File Path="database/migration/officine/256_vente_au_detail.sql" />
+    <File Path="database/migration/officine/257_vente_au_detail_suite.sql" />
   </Folder>
   <Folder Name="/database/migration/officine/retour/">
     <File Path="database/migration/officine/retour/162_deconnexion_inactivite_defaut_15_minutes_retour.sql" />
@@ -502,6 +505,9 @@
     <File Path="database/migration/officine/retour/252_carnet_operations_motif_chainage_retour.sql" />
     <File Path="database/migration/officine/retour/253_carnet_destinataires_extrait_violations_donnees_retour.sql" />
     <File Path="database/migration/officine/retour/254_prevenir_patient_canaux_relais_retour.sql" />
+    <File Path="database/migration/officine/retour/255_peremption_minimale_reception_retour.sql" />
+    <File Path="database/migration/officine/retour/256_vente_au_detail_retour.sql" />
+    <File Path="database/migration/officine/retour/257_vente_au_detail_suite_retour.sql" />
     <File Path="database/migration/officine/retour/245b_connexions_visibles_sonde_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/officine/tests/">
@@ -635,6 +641,9 @@
     <File Path="database/migration/officine/tests/252_carnet_operations_motif_chainage_tests.sql" />
     <File Path="database/migration/officine/tests/253_carnet_destinataires_extrait_violations_donnees_tests.sql" />
     <File Path="database/migration/officine/tests/254_prevenir_patient_canaux_relais_tests.sql" />
+    <File Path="database/migration/officine/tests/255_peremption_minimale_reception_tests.sql" />
+    <File Path="database/migration/officine/tests/256_vente_au_detail_tests.sql" />
+    <File Path="database/migration/officine/tests/257_vente_au_detail_suite_tests.sql" />
     <File Path="database/migration/officine/tests/245b_connexions_visibles_sonde_tests.sql" />
     <File Path="database/migration/officine/tests/rejeu_complet.ps1" />
   </Folder>
@@ -779,6 +788,8 @@
     <File Path="database/migration/cloud/137_qarib_sans_prix_psychotropes_exclus.sql" />
     <File Path="database/migration/cloud/138_copie_cle_restauration_sauvegardes.sql" />
     <File Path="database/migration/cloud/139_carnet_operations_central_motif_lectures.sql" />
+    <File Path="database/migration/cloud/140_conservation_mouvement_detail.sql" />
+    <File Path="database/migration/cloud/141_conservation_lot_unites_entamees.sql" />
   </Folder>
   <Folder Name="/database/migration/cloud/retour/">
     <File Path="database/migration/cloud/retour/045_reseau_disponibilite_retour.sql" />
@@ -876,6 +887,8 @@
     <File Path="database/migration/cloud/retour/137_qarib_sans_prix_psychotropes_exclus_retour.sql" />
     <File Path="database/migration/cloud/retour/138_copie_cle_restauration_sauvegardes_retour.sql" />
     <File Path="database/migration/cloud/retour/139_carnet_operations_central_motif_lectures_retour.sql" />
+    <File Path="database/migration/cloud/retour/140_conservation_mouvement_detail_retour.sql" />
+    <File Path="database/migration/cloud/retour/141_conservation_lot_unites_entamees_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/cloud/tests/">
     <File Path="database/migration/cloud/tests/001_base_centrale_tests.sql" />
@@ -1016,6 +1029,8 @@
     <File Path="database/migration/cloud/tests/137_qarib_sans_prix_psychotropes_exclus_tests.sql" />
     <File Path="database/migration/cloud/tests/138_copie_cle_restauration_sauvegardes_tests.sql" />
     <File Path="database/migration/cloud/tests/139_carnet_operations_central_motif_lectures_tests.sql" />
+    <File Path="database/migration/cloud/tests/140_conservation_mouvement_detail_tests.sql" />
+    <File Path="database/migration/cloud/tests/141_conservation_lot_unites_entamees_tests.sql" />
   </Folder>
   <Folder Name="/database/migration/qarib/">
     <File Path="database/migration/qarib/001_schema_patient.sql" />

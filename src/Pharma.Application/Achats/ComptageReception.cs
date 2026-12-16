@@ -215,6 +215,8 @@ public sealed class FacturerComptage(IComptagesReception comptages, Receptionner
 
         // Écart : la facture est contrôlée puis gardée telle quelle (jamais de code comptoir), rien n'entre en stock
         RegleAchats.VerifierReception(c.NumeroBl, fusion.Lignes, horloge.Aujourdhui);
+        // Motif d'un lot à péremption trop courte choisi dès la facture : gardé avec elle, repris à la validation de l'écart
+        await receptionner.ExigerMotifPeremptionAsync(fusion.Lignes, saisie, ct);
         RegleFactureAchat.Verifier(fusion.Lignes, saisie.Timbre);
         var valeur = SaisieJson.ValeurManquante(fusion);
         if (!await comptages.EnregistrerEcartAsync(comptageId, SaisieJson.Ecrire(saisie with { Blocage = null }), fusion, valeur, utilisateurId, ct))
@@ -272,8 +274,9 @@ public sealed class DeciderEcartReception(IComptagesReception comptages, Recepti
         {
             // Celui qui valide réceptionne (un produit bloqué à l'achat demande aussi son droit produits.bloquer) ; l'entrée en stock,
             // la sortie des boîtes manquantes et le rattachement du comptage forment une seule transaction : tout ou rien
+            // Péremption minimale contrôlée à la saisie de la facture : pas redemandée au jour de la validation (relecture du 2026-12-16)
             r = await receptionner.ExecuterDepuisComptageAsync(saisie with { Lignes = fusion.Lignes, Blocage = new Catalogue.ValidationBlocage(true) },
-                utilisateurId, comptageId, fusion.Manquants, ct);
+                utilisateurId, comptageId, fusion.Manquants, ct, peremptionControlee: true);
         }
         catch
         {

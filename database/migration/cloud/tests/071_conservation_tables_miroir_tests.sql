@@ -120,7 +120,7 @@ BEGIN
     ASSERT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.journal_audit'::regclass AND tgname = 'trg_cloud_journal_audit_ajout_seul' AND tgenabled = 'O')
        AND EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.journal_audit'::regclass AND tgname = 'trg_cloud_journal_audit_non_vidable'), 'journal_audit : ajout seul';
     -- Index valides ; effacement d'une officine partie : ancres comprises, époques en dernier
-    ASSERT (SELECT count(*) FROM pg_index x JOIN pg_class pc ON pc.oid = x.indexrelid WHERE pc.relname LIKE 'ix_conservation_%' AND x.indisvalid) = 23, 'index de conservation';
+    ASSERT (SELECT count(*) FROM pg_index x JOIN pg_class pc ON pc.oid = x.indexrelid WHERE pc.relname LIKE 'ix_conservation_%' AND x.indisvalid) = 24, 'index de conservation';   -- 24e : mouvement_detail (script 140)
     ASSERT 'cloud_miroir_ancre' = ANY (cloud_effacement_tables_techniques())
        AND (cloud_effacement_tables_techniques())[cardinality(cloud_effacement_tables_techniques())] = 'officine_epoque', 'effacement : ancres comprises';
     -- Instant d'une date : minuit heure d'Algérie

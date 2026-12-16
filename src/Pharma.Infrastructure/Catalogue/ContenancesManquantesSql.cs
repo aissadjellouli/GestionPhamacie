@@ -84,11 +84,20 @@ public sealed class ContenancesManquantesSql(NpgsqlDataSource db) : IContenances
 
     public async Task<string?> CorrigerAsync(long produitId, int? attendue, int contenance, CancellationToken ct = default)
     {
-        await using var cmd = db.CreateCommand("UPDATE produit SET contenance = $2 WHERE id = $1 AND contenance IS NOT DISTINCT FROM $3 RETURNING nom_commercial");
-        cmd.Parameters.AddWithValue(produitId);
-        cmd.Parameters.AddWithValue(contenance);
-        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = (object?)attendue ?? DBNull.Value });
-        return await cmd.ExecuteScalarAsync(ct) as string;
+        await using var cx = await db.OpenConnectionAsync(ct);
+        await using var tx = await cx.BeginTransactionAsync(ct);
+        // Vente au détail (relecture du 2026-12-16) : contenance figée tant que le produit est vendu au détail ou a des unités entamées
+        await VenteDetailProduitsSql.ExigerContenanceModifiableAsync(cx, tx, produitId, contenance, ct);
+        string? nom;
+        await using (var cmd = new NpgsqlCommand("UPDATE produit SET contenance = $2 WHERE id = $1 AND contenance IS NOT DISTINCT FROM $3 RETURNING nom_commercial", cx, tx))
+        {
+            cmd.Parameters.AddWithValue(produitId);
+            cmd.Parameters.AddWithValue(contenance);
+            cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = (object?)attendue ?? DBNull.Value });
+            nom = await cmd.ExecuteScalarAsync(ct) as string;
+        }
+        await tx.CommitAsync(ct);
+        return nom;
     }
 
     public async Task<string?> EnregistrerSiVideAsync(long produitId, int contenance, CancellationToken ct = default)

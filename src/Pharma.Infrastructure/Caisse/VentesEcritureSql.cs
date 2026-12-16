@@ -313,8 +313,8 @@ public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Se
                 INSERT INTO ligne_vente (vente_id, produit_id, lot_id, quantite, prix_unitaire,
                                          base_remboursement, taux_remboursement, montant_organisme, montant_patient, shp, raison_lot,
                                          remise_auto_pct, reduction_auto, reduction_manuelle, don_partiel, prix_chifa, choix_prix_chifa,
-                                         type_prestation_id, libelle, taux_tva, chifa_dans_majoration)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21) RETURNING id
+                                         type_prestation_id, libelle, taux_tva, chifa_dans_majoration, unites_par_boite)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22) RETURNING id
                 """, cx, tx))
             {
                 cmd.Parameters.AddWithValue(venteId);
@@ -338,11 +338,19 @@ public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Se
                 cmd.Parameters.Add(Valeur(l.Libelle, NpgsqlDbType.Text));
                 cmd.Parameters.Add(Valeur(l.TauxTva, NpgsqlDbType.Numeric));
                 cmd.Parameters.AddWithValue(l.DansMajorationChifa);
+                cmd.Parameters.Add(Valeur(l.UnitesParBoite, NpgsqlDbType.Integer));
                 ligneId = (long)(await cmd.ExecuteScalarAsync(ct))!;
             }
 
             // Prestation (script 105) : ni boîte, ni stock, ni mouvement, ni registre
             if (l.LotId is not { } lotId || l.ProduitId is not { } produitId) continue;
+
+            // Vente au détail (script 256) : unités des boîtes ouvertes d'abord, puis boîtes entières ouvertes (jamais un psychotrope)
+            if (l.UnitesParBoite is { } contenance)
+            {
+                await VenteDetailSql.SortirAsync(cx, tx, lotId, ligneId, l.Quantite, contenance, numero, v.UtilisateurId, ct, l.BoiteOuverte);
+                continue;
+            }
 
             // Boîtes identifiées de ce lot : rattachées à la ligne (statut « vendue »), pour retrouver la vente au remboursement
             var boitesLot = boitesInstance.GetValueOrDefault(lotId) is { Count: > 0 } deLInstance

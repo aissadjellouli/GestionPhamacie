@@ -16,7 +16,9 @@ public sealed class PreparationVenteSql(NpgsqlDataSource db) : IPreparationVente
             SELECT id, nom_commercial, prix_public, tarif_reference, remboursable, classe, actif, code_barre, a_verifier,
                    liste_psychotrope, categorie,
                    COALESCE((SELECT c.medicament FROM categorie_produit c WHERE c.code = produit.categorie), true),
-                   bloque_vente, motif_blocage
+                   bloque_vente, motif_blocage,
+                   -- Vente au détail (script 256) : autorisée par le titulaire, contenance de la fiche
+                   CASE WHEN EXISTS (SELECT 1 FROM produit_vente_detail d WHERE d.produit_id = produit.id) THEN contenance END
             FROM produit WHERE id = ANY($1)
             """);
         cmd.Parameters.AddWithValue(ids.ToArray());
@@ -30,7 +32,8 @@ public sealed class PreparationVenteSql(NpgsqlDataSource db) : IPreparationVente
                 Classe = CodesMetier.ClasseDepuisCode(r.GetString(5)), Actif = r.GetBoolean(6),
                 CodeBarre = r.IsDBNull(7) ? null : r.GetString(7), AVerifier = r.GetBoolean(8),
                 ListePsychotrope = r.IsDBNull(9) ? null : r.GetString(9), Categorie = r.GetString(10), EstMedicament = r.GetBoolean(11),
-                BloqueVente = r.GetBoolean(12), MotifBlocage = r.IsDBNull(13) ? null : r.GetString(13)
+                BloqueVente = r.GetBoolean(12), MotifBlocage = r.IsDBNull(13) ? null : r.GetString(13),
+                UnitesDetail = r.IsDBNull(14) ? null : r.GetInt32(14)
             };
         return produits;
     }
@@ -39,7 +42,7 @@ public sealed class PreparationVenteSql(NpgsqlDataSource db) : IPreparationVente
     {
         await using var cmd = db.CreateCommand("""
             SELECT l.id, l.produit_id, l.reception_id, l.fournisseur_id, l.numero_lot, l.date_peremption,
-                   l.quantite_disponible, l.prix_achat_ht, l.bloque, l.motif_blocage, l.date_a_verifier, f.raison_sociale, l.ppa
+                   l.quantite_disponible, l.prix_achat_ht, l.bloque, l.motif_blocage, l.date_a_verifier, f.raison_sociale, l.ppa, l.unites_entamees
             FROM lot l JOIN fournisseur f ON f.id = l.fournisseur_id
             WHERE l.id = ANY($1)
             """);
@@ -54,7 +57,7 @@ public sealed class PreparationVenteSql(NpgsqlDataSource db) : IPreparationVente
                 QuantiteDisponible = r.GetInt32(6), PrixAchatHt = r.GetDecimal(7), Bloque = r.GetBoolean(8),
                 MotifBlocage = r.IsDBNull(9) ? null : r.GetString(9), DateAVerifier = r.GetBoolean(10),
                 Fournisseur = new Fournisseur { Id = r.GetInt64(3), RaisonSociale = r.GetString(11) },
-                Ppa = r.IsDBNull(12) ? null : r.GetDecimal(12)
+                Ppa = r.IsDBNull(12) ? null : r.GetDecimal(12), UnitesEntamees = r.GetInt32(13)
             };
         return lots;
     }

@@ -97,7 +97,7 @@ public sealed class SaisonsSql(NpgsqlDataSource db) : ISaisons
         // sont lus à part : la rupture retenue pour l'avance se calcule dans le domaine (chez tous les grossistes en même temps).
         await using var cmd = db.CreateCommand("""
             WITH ventes AS (
-                SELECT lv.produit_id, SUM(lv.quantite)::numeric AS qte, MIN(v.date_vente) AS premiere
+                SELECT lv.produit_id, SUM(boites_vendues(lv.quantite, lv.unites_par_boite)) AS qte, MIN(v.date_vente) AS premiere  -- détail (257) : en boîtes
                 FROM ligne_vente lv JOIN vente v ON v.id = lv.vente_id
                 WHERE v.statut = 'validee' AND lv.produit_id IS NOT NULL AND v.date_vente >= now() - make_interval(days => $1)
                 GROUP BY lv.produit_id),
@@ -199,7 +199,7 @@ public sealed class SaisonsSql(NpgsqlDataSource db) : ISaisons
                 SELECT * FROM unnest($1::int[], $2::date[], $3::date[], $4::date[]) AS t(idx, debut, fin, ref_debut)),
             b AS (SELECT MIN(ref_debut) AS mini, MAX(fin) AS maxi FROM w),
             ventes AS (
-                SELECT lv.produit_id, v.date_vente::date AS jour, lv.quantite
+                SELECT lv.produit_id, v.date_vente::date AS jour, boites_vendues(lv.quantite, lv.unites_par_boite) AS quantite  -- détail (257) : en boîtes
                 FROM ligne_vente lv JOIN vente v ON v.id = lv.vente_id CROSS JOIN b
                 WHERE v.statut = 'validee' AND lv.produit_id IS NOT NULL AND v.date_vente >= b.mini AND v.date_vente < b.maxi + 1),
             premiere AS (

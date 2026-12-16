@@ -13,7 +13,14 @@ public sealed record ParametresInventaire(int SeuilBoites, decimal SeuilMontant)
 public sealed record LigneInventaire(
     long Id, long LotId, string Produit, string NumeroLot, DateOnly DatePeremption, bool DateAVerifier, string? Emplacement,
     decimal PrixAchatHt, int? Compte, DateOnly? DateVerifiee, string Statut, int? Theorique, int? Ecart, decimal? ValeurEcart,
-    long ProduitId = 0, IReadOnlyList<CompteEmploye>? Comptes = null, long? TenuPar = null, string? TenuParNom = null);
+    long ProduitId = 0, IReadOnlyList<CompteEmploye>? Comptes = null, long? TenuPar = null, string? TenuParNom = null,
+    int? CompteUnites = null, int? TheoriqueUnites = null, int UnitesEntamees = 0, int? Contenance = null)
+{
+    /// <summary>
+    /// Vente au détail (script 257) : le lot a des boîtes ouvertes (maintenant ou au comptage des unités), leurs unités sont à compter.
+    /// </summary>
+    public bool UnitesACompter => UnitesEntamees > 0 || TheoriqueUnites > 0 || CompteUnites is not null;
+}
 
 /// <summary>Compte d'un employé sur une ligne (script 230) ; le compte de la ligne est la somme des comptes des employés.</summary>
 public sealed record CompteEmploye(long UtilisateurId, string Nom, int Compte, DateTime CompteLe);
@@ -29,11 +36,13 @@ public sealed record InventaireResume(long Id, string Rayon, string Statut, Date
 /// <param name="CampagneId">Inventaire complet auquel le rayon compté est rattaché (null : inventaire tournant, d'un produit ou des sensibles).</param>
 public sealed record EcartAValider(
     long LigneId, long InventaireId, string Rayon, string Produit, string NumeroLot, int Theorique, int Compte, int Ecart,
-    decimal ValeurEcart, string ComptePar, DateTime CompteLe, long? CampagneId = null);
+    decimal ValeurEcart, string ComptePar, DateTime CompteLe, long? CampagneId = null, int? EcartUnites = null, decimal? ValeurEcartUnites = null);
 
 /// <summary>Résultat d'une ligne au moment de terminer : écart, valeur et décision.</summary>
 /// <summary>Compte et Theorique : valeurs sur lesquelles l'écart a été calculé ; la base les relit sous verrou avant d'ajuster.</summary>
-public sealed record DecisionLigne(long LigneId, int Ecart, decimal ValeurEcart, DecisionEcart Decision, int? Compte = null, int? Theorique = null);
+/// <summary>Vente au détail (script 257) : écart en unités des boîtes ouvertes, et comptage d'unités sur lequel il a été calculé.</summary>
+public sealed record DecisionLigne(long LigneId, int Ecart, decimal ValeurEcart, DecisionEcart Decision, int? Compte = null, int? Theorique = null,
+    int EcartUnites = 0, decimal ValeurEcartUnites = 0, int? CompteUnites = null, int? TheoriqueUnites = null);
 
 public interface IInventaires
 {
@@ -50,6 +59,9 @@ public interface IInventaires
     Task<InventaireDetail?> DetailAsync(long id, CancellationToken ct = default);
     /// <summary>Enregistre le comptage et relève le stock théorique du lot à cet instant.</summary>
     Task EnregistrerComptageAsync(long ligneId, int compte, DateOnly? dateVerifiee, long utilisateurId, CancellationToken ct = default);
+    /// <summary>Vente au détail (script 257) : unités comptées dans les boîtes ouvertes du lot, unités entamées relues à cet instant.</summary>
+    Task EnregistrerUnitesAsync(long ligneId, int unites, long utilisateurId, CancellationToken ct = default) =>
+        throw new NotSupportedException("Comptage des unités non pris en charge.");
     /// <summary>
     /// Une boîte scannée de plus sur la ligne, ajoutée en base de façon atomique (deux téléphones qui scannent le même lot
     /// au même instant comptent chacun leur boîte). Renvoie le nouveau compte, ou null si le maximum est atteint.
@@ -169,7 +181,9 @@ public sealed class ObtenirInventaire(IInventaires inventaires)
     {
         if (await inventaires.DetailAsync(id, ct) is not { } d) return null;
         return d.Statut != "en_cours" ? d
-            : d with { Lignes = d.Lignes.Select(l => l with { Theorique = null, Ecart = null, ValeurEcart = null }).ToList() };
+            // Comptage à l'aveugle ; unités des boîtes ouvertes (script 257) : seul « à compter » reste visible (UnitesACompter)
+            : d with { Lignes = d.Lignes.Select(l => l with { Theorique = null, Ecart = null, ValeurEcart = null, TheoriqueUnites = null,
+                UnitesEntamees = l.UnitesACompter ? 1 : 0 }).ToList() };
     }
 }
 
@@ -201,6 +215,25 @@ public sealed class CompterLot(IInventaires inventaires, IPermissionService droi
 /// <summary>
 /// Scan d'une boîte pendant le comptage : une boîte de plus sur la ligne de son lot, au compte de l'employé qui scanne (script 230).
 /// </summary>
+/// <summary>
+/// Vente au détail (script 257) : unités comptées dans les boîtes ouvertes d'un lot (0 si la boîte ouverte est introuvable). Même droit
+/// et mêmes contrôles d'équipe que le comptage des boîtes.
+/// </summary>
+public sealed class CompterUnitesLot(IInventaires inventaires, IPermissionService droits, IInventairesEquipe? equipe = null)
+{
+    public async Task ExecuterAsync(long inventaireId, long ligneId, int unites, long utilisateurId, CancellationToken ct = default)
+    {
+        await droits.ExigerAsync(utilisateurId, Permissions.StockAjuster, "faire un inventaire", ct);
+        RegleInventaire.VerifierComptageUnites(unites);
+        var d = await CompterLot.EnCours(inventaires, inventaireId, ct);
+        var ligne = d.Lignes.FirstOrDefault(l => l.Id == ligneId) ?? throw new RegleMetierException("Ligne introuvable dans cet inventaire.");
+        if (!ligne.UnitesACompter && ligne.Contenance is null)
+            throw new RegleMetierException($"{ligne.Produit}, lot {ligne.NumeroLot} : aucune boîte ouverte au détail à compter.", RegleInventaire.ChampUnites);
+        if (equipe is not null) await ControleEquipe.VerifierAsync(equipe, d, ligne, utilisateurId, ct);
+        await inventaires.EnregistrerUnitesAsync(ligne.Id, unites, utilisateurId, ct);
+    }
+}
+
 public sealed class ScannerBoiteInventaire(IInventaires inventaires, IPermissionService droits, IInventairesEquipe? equipe = null)
 {
     /// <remarks>
@@ -243,7 +276,9 @@ public sealed class ScannerBoiteInventaire(IInventaires inventaires, IPermission
     }
 }
 
-public sealed record BilanInventaire(int Lignes, int Conformes, int Ajustes, int AValider, int BoitesEcart, decimal ValeurEcart);
+/// <param name="ValeurEcart">Valeur des écarts en boîtes et en unités (vente au détail).</param>
+/// <param name="UnitesEcart">Vente au détail (script 257) : écart total en unités des boîtes ouvertes.</param>
+public sealed record BilanInventaire(int Lignes, int Conformes, int Ajustes, int AValider, int BoitesEcart, decimal ValeurEcart, int UnitesEcart = 0);
 
 /// <summary>
 /// Fin du comptage : chaque écart est ajusté tout de suite s'il reste sous les seuils, sinon il attend le titulaire,
@@ -263,6 +298,12 @@ public sealed class TerminerInventaire(IInventaires inventaires, IPermissionServ
         var restants = d.Lignes.Count(l => l.Compte is null);
         if (restants > 0)
             throw new RegleMetierException($"{restants} lot(s) pas encore compté(s) : saisissez 0 si le lot est introuvable.");
+        // Vente au détail (script 257) : les unités des boîtes ouvertes se comptent aussi
+        var unitesRestantes = d.Lignes.Count(l => l.UnitesACompter && l.CompteUnites is null);
+        if (unitesRestantes > 0)
+            throw new RegleMetierException(
+                $"{unitesRestantes} lot(s) avec une boîte ouverte au détail : comptez aussi ses unités (0 si la boîte ouverte est introuvable).",
+                RegleInventaire.ChampUnites);
         var question = RegleInventaireEquipe.ConfirmationTerminer(
             d.Lignes.SelectMany(l => l.Comptes ?? []).Select(c => (c.UtilisateurId, c.Nom, c.CompteLe)), utilisateurId,
             horloge?.MaintenantUtc ?? DateTime.UtcNow);
@@ -282,21 +323,26 @@ public sealed class TerminerInventaire(IInventaires inventaires, IPermissionServ
         {
             var ecart = l.Compte!.Value + corrections.GetValueOrDefault(l.Id) - (l.Theorique ?? 0);
             var valeur = Arrondi.Centime(ecart * l.PrixAchatHt);
-            return new DecisionLigne(l.Id, ecart, valeur, RegleInventaire.Decider(ecart, valeur, p.SeuilBoites, p.SeuilMontant),
-                l.Compte, l.Theorique);
+            // Unités des boîtes ouvertes (script 257) : écart au prix d'achat d'une unité, seuils sur les boîtes équivalentes
+            var ecartUnites = l.CompteUnites is { } cu ? cu - (l.TheoriqueUnites ?? 0) : 0;
+            var contenance = l.Contenance ?? 1;
+            var valeurUnites = RegleInventaire.ValeurUnites(ecartUnites, l.PrixAchatHt, contenance);
+            return new DecisionLigne(l.Id, ecart, valeur,
+                RegleInventaire.DeciderAvecUnites(ecart, ecartUnites, contenance, valeur + valeurUnites, p.SeuilBoites, p.SeuilMontant),
+                l.Compte, l.Theorique, ecartUnites, valeurUnites, l.CompteUnites, l.TheoriqueUnites);
         }).ToList();
 
         var aValider = decisions.Where(x => x.Decision == DecisionEcart.AValider).ToList();
         var bilan = new BilanInventaire(decisions.Count, decisions.Count(x => x.Decision == DecisionEcart.Conforme),
             decisions.Count(x => x.Decision == DecisionEcart.Ajuste), aValider.Count,
-            decisions.Sum(x => x.Ecart), decisions.Sum(x => x.ValeurEcart));
+            decisions.Sum(x => x.Ecart), decisions.Sum(x => x.ValeurEcart + x.ValeurEcartUnites), decisions.Sum(x => x.EcartUnites));
 
         // Journal des actions sensibles écrit dans la transaction de la clôture
         await inventaires.TerminerAsync(id, decisions, utilisateurId, new JournalDansTransaction("inventaire_termine", "inventaire", id,
             new Dictionary<string, object?>
             {
                 ["rayon"] = d.Rayon, ["lots"] = bilan.Lignes, ["ajustes"] = bilan.Ajustes, ["a_valider"] = bilan.AValider,
-                ["boites_ecart"] = bilan.BoitesEcart, ["valeur_ecart"] = bilan.ValeurEcart,
+                ["boites_ecart"] = bilan.BoitesEcart, ["valeur_ecart"] = bilan.ValeurEcart, ["unites_ecart"] = bilan.UnitesEcart == 0 ? null : bilan.UnitesEcart,
                 // Terminé malgré le comptage récent d'un collègue, après confirmation (question posée, nom et minutes)
                 ["termine_malgre_comptage_recent"] = question,
                 // Mouvements pendant le comptage pris en compte (réponse de l'employé ou automatique), correction de l'écart
@@ -344,7 +390,8 @@ public sealed class DeciderEcartInventaire(IInventaires inventaires, IPermission
             new Dictionary<string, object?>
             {
                 ["rayon"] = ecart.Rayon, ["produit"] = ecart.Produit, ["lot"] = ecart.NumeroLot,
-                ["theorique"] = ecart.Theorique, ["compte"] = ecart.Compte, ["ecart"] = ecart.Ecart, ["valeur"] = ecart.ValeurEcart
+                ["theorique"] = ecart.Theorique, ["compte"] = ecart.Compte, ["ecart"] = ecart.Ecart, ["valeur"] = ecart.ValeurEcart,
+                ["ecart_unites"] = ecart.EcartUnites, ["valeur_unites"] = ecart.ValeurEcartUnites
             }, Permissions.StockAjuster, ct);
         if (valider && surveillance is not null) await surveillance.ExecuterAsync(ct);
     }

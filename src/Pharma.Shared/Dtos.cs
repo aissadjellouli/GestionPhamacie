@@ -32,9 +32,10 @@ public sealed record ProduitDto(
 public sealed record LotEcarteDto(string NumeroLot, DateOnly DatePeremption, string Raison, string? MotifBlocage);
 
 /// <summary>StockProduit : boîtes vendables du produit, tous lots confondus.</summary>
+/// <param name="UnitesDetail">Vente au détail (script 256) : unités par boîte si le titulaire autorise ce produit au détail, sinon null.</param>
 public sealed record LotFefoDto(
     long LotId, string NumeroLot, DateOnly DatePeremption, int Quantite, string Fournisseur,
-    IReadOnlyList<LotEcarteDto> Ecartes, int StockProduit = 0);
+    IReadOnlyList<LotEcarteDto> Ecartes, int StockProduit = 0, int? UnitesDetail = null);
 
 /// <summary>Réponse 404 de lot-fefo : aucun lot vendable, avec les lots écartés s'il y en a.</summary>
 public sealed record AucunLotDto(string Message, IReadOnlyList<LotEcarteDto> Ecartes);
@@ -74,7 +75,8 @@ public sealed record LigneStockDto(
     int Stock, int? CouvertureJours, DateOnly? PremierePeremption, int NombreLots,
     IReadOnlyList<string> Grossistes, IReadOnlyList<string> NumerosLots,
     string Statut, bool PeremptionProche, long? EmplacementId = null, string? Emplacement = null, long? ReserveId = null, string? Reserve = null,
-    string Categorie = "medicament", string? CategorieLibelle = null, bool Parapharmacie = false);
+    string Categorie = "medicament", string? CategorieLibelle = null, bool Parapharmacie = false,
+    int UnitesEntamees = 0);   // vente au détail (script 256) : unités des boîtes ouvertes, hors Stock (boîtes entières)
 
 public sealed record EtatStockDto(IndicateursStockDto Indicateurs, IReadOnlyList<LigneStockDto> Lignes);
 
@@ -135,7 +137,9 @@ public sealed record LigneCommandeDto(long? ProduitId, long? LotId, int Quantite
     long? TypePrestationId = null,
     // Reprise d'une instance d'ordonnance (script 229, lot 3b) : ligne de l'instance reprise ; boîte payée par le patient (hors tiers payant) ;
     // autre marque ou générique que le produit prescrit (décision de couverture Q4)
-    long? InstanceLigneId = null, bool HorsTiersPayant = false, bool AutreProduitQuePrescrit = false);
+    long? InstanceLigneId = null, bool HorsTiersPayant = false, bool AutreProduitQuePrescrit = false,
+    // Vente au détail (script 256) : Quantite en unités d'un produit autorisé par le titulaire
+    bool Detail = false);
 
 /// <summary>Type de prestation vendu à la caisse sans stock (script 105) : prix TTC et taux de TVA figés sur la ligne de vente.</summary>
 public sealed record TypePrestationDto(long Id, string Code, string Libelle, decimal Prix, decimal TauxTva, bool Actif,
@@ -489,9 +493,19 @@ public sealed record LigneReceptionDto(
     decimal RemisePct = 0, decimal? Ppa = null, decimal? Shp = null,
     int Ug = 0, bool UgCoutReparti = false, bool RemplacerPrixCatalogue = false);
 
+/// <param name="MotifPeremptionCode">Motif d'accepter un lot à péremption trop courte (liste reception_peremption_courte, script 255).</param>
 public sealed record ReceptionRequete(
     long FournisseurId, long? CommandeId, string? NumeroBl, string? NumeroFacture, IReadOnlyList<LigneReceptionDto> Lignes, decimal Timbre = 0,
-    ValidationBlocageDto? Blocage = null, DateOnly? DateFacture = null);
+    ValidationBlocageDto? Blocage = null, DateOnly? DateFacture = null, string? MotifPeremptionCode = null, string? MotifPeremptionTexte = null);
+
+/// <summary>Réception : durée minimale de péremption en mois (0 : pas de contrôle), script 255.</summary>
+/// <summary>Lot servi au détail (script 256) : boîtes entières, unités des boîtes ouvertes, unités par boîte, unités vendables.</summary>
+public sealed record LotDetailDto(long LotId, string NumeroLot, DateOnly DatePeremption, int Boites, int UnitesEntamees, int UnitesParBoite, int UnitesDisponibles);
+
+/// <summary>Vente au détail d'un produit (script 256) : autorisé, contenance saisie, permis (ni psychotrope ni stupéfiant).</summary>
+public sealed record VenteDetailProduitDto(bool Autorise, int? Contenance = null, bool Permis = true);
+
+public sealed record ReglageReceptionDto(int PeremptionMinMois);
 
 /// <summary>Liste du médicament, prix public du catalogue, TVA et SHP proposé par boîte.</summary>
 /// <summary>LibelleClasseShp : classe telle qu'écrite dans le contrôle du SHP (RegleShp.LibelleClasse du serveur : « liste I », « hors liste »…).</summary>
@@ -697,10 +711,12 @@ public sealed record FicheProduitModifiableDto(long Id, string NomCommercial, st
 
 /// <summary>Lot en stock proposé à la sortie (périmé ou cassé).</summary>
 public sealed record LotEnStockDto(long LotId, long ProduitId, string Produit, string NumeroLot, DateOnly DatePeremption, int Quantite, bool Bloque, bool SousRegistre,
-    int BoitesIdentifiees = 0);
+    int BoitesIdentifiees = 0, int UnitesEntamees = 0);
 /// <summary>Motif : perime, casse ou echantillon. CodesBoites (revue n° 33) : boîtes identifiées scannées, exigées pour une sortie partielle
 /// d'un lot suivi à la boîte.</summary>
-public sealed record SortieStockRequete(long LotId, int Quantite, string? Motif, string? Commentaire, IReadOnlyList<string>? CodesBoites = null);
+/// <param name="Unites">Vente au détail (script 257) : unités des boîtes ouvertes sorties (périmé ou cassé).</param>
+public sealed record SortieStockRequete(long LotId, int Quantite, string? Motif, string? Commentaire, IReadOnlyList<string>? CodesBoites = null,
+    int Unites = 0);
 
 /// <summary>Blocage d'un produit à l'achat et/ou à la vente (046).</summary>
 public sealed record BlocageProduitDto(long ProduitId, string Nom, bool BloqueAchat, bool BloqueVente, string? Motif);
@@ -744,7 +760,7 @@ public sealed record LigneInventaireDto(
     long Id, long LotId, string Produit, string NumeroLot, DateOnly DatePeremption, bool DateAVerifier, string? Emplacement,
     int? Compte, DateOnly? DateVerifiee, string Statut, int? Theorique, int? Ecart, decimal? ValeurEcart,
     IReadOnlyList<CompteInventaireEmployeDto>? Comptes = null, int? MonCompte = null, string? TenuPar = null, bool TenuParAutre = false,
-    string? DejaCompte = null);
+    string? DejaCompte = null, bool UnitesACompter = false, int? CompteUnites = null, int? TheoriqueUnites = null);
 
 /// <summary>« Repartir de zéro » : boîtes identifiées déjà scannées restées comptées au nom de l'employé.</summary>
 public sealed record RemiseAZeroInventaireDto(int BoitesIdentifieesGardees);
@@ -784,7 +800,8 @@ public static class LibellesInventaireEquipe
 
 public sealed record InventaireDto(long Id, string Rayon, string Statut, DateTime CommenceLe, string CommencePar, DateTime? TermineLe, IReadOnlyList<LigneInventaireDto> Lignes);
 public sealed record InventaireResumeDto(long Id, string Rayon, string Statut, DateTime CommenceLe, string CommencePar, DateTime? TermineLe, int Lignes, int Ecarts, int AValider, decimal ValeurEcarts);
-public sealed record EcartAValiderDto(long LigneId, long InventaireId, string Rayon, string Produit, string NumeroLot, int Theorique, int Compte, int Ecart, decimal ValeurEcart, string ComptePar, DateTime CompteLe);
+public sealed record EcartAValiderDto(long LigneId, long InventaireId, string Rayon, string Produit, string NumeroLot, int Theorique, int Compte, int Ecart, decimal ValeurEcart, string ComptePar, DateTime CompteLe,
+    int? EcartUnites = null, decimal? ValeurEcartUnites = null);
 public sealed record TableauInventaireDto(IReadOnlyList<RayonInventaireDto> Rayons, string? RayonPropose, ParametresInventaireDto Parametres, IReadOnlyList<EcartAValiderDto> EcartsAValider,
     EtatSensiblesDto? Sensibles = null);   // historique : à part, par page (api/inventaires/historique)
 /// <summary>Produits sensibles : nombre, fin du dernier comptage, comptage en cours.</summary>
@@ -793,6 +810,8 @@ public sealed record EtatSensiblesDto(int Produits, DateTime? Dernier, long? EnC
 /// <summary>Aide : l'employé confirme qu'il vient aider sur un rayon qui n'est pas le sien (inventaire complet, rayons conseillés).</summary>
 public sealed record CommencerInventaireRequete(string Rayon, bool Aide = false);
 public sealed record ComptageRequete(int Compte, DateOnly? DateVerifiee);
+/// <summary>Vente au détail (script 257) : unités comptées dans les boîtes ouvertes d'un lot.</summary>
+public sealed record ComptageUnitesRequete(int Unites);
 public sealed record ScanInventaireRequete(string Code);
 /// <summary>DonneesNonLues (2026-12-14) : Data Matrix lu en partie seulement, alerte non bloquante (la boîte est comptée).</summary>
 public sealed record ScanInventaireDto(long LigneId, string Produit, string NumeroLot, int Compte, bool DonneesNonLues = false);
@@ -808,7 +827,7 @@ public sealed record QuestionComptageDto(long Id, long LigneId, string Produit, 
 
 /// <summary>Reponse : comptees (oui), non_comptees (non), en_partie (Comptees : nombre de boîtes comptées).</summary>
 public sealed record ReponseComptageRequete(string Reponse, int? Comptees);
-public sealed record BilanInventaireDto(int Lignes, int Conformes, int Ajustes, int AValider, int BoitesEcart, decimal ValeurEcart);
+public sealed record BilanInventaireDto(int Lignes, int Conformes, int Ajustes, int AValider, int BoitesEcart, decimal ValeurEcart, int UnitesEcart = 0);
 public sealed record DecisionEcartRequete(bool Valider);
 
 // ---- Scanner mobile ---------------------------------------------------------------
@@ -904,8 +923,9 @@ public sealed record TvaSortiesDto(bool Perime, bool Casse, bool Don);
 public sealed record MargeApresSortiesDto(decimal MargeBrute, decimal PertesHt, decimal TvaAReverser, decimal Montant);
 
 /// <summary>Boîte(s) sortie(s) du stock sans vente : Motif « perime », « casse » ou « echantillon ». Valeur : coût d'achat HT, null sans le droit de voir les marges.</summary>
+/// <remarks>Unites : unités d'une boîte ouverte (vente au détail, script 257) sorties sans boîte entière (Quantite 0).</remarks>
 public sealed record SortieSansVenteDto(DateTime Date, string Motif, string Produit, string Lot, int Quantite, decimal? Valeur, string Employe,
-    string? Reference, long? EmployeId = null, decimal? TvaAchat = null);
+    string? Reference, long? EmployeId = null, decimal? TvaAchat = null, int Unites = 0);
 public sealed record TotalSortiesDto(string Cle, int Perimes, int Casses, int Dons, int Boites, decimal? Valeur);
 /// <summary>Sorties de stock sans vente de la période : total, par employé, par produit et détail.</summary>
 public sealed record SortiesRapportDto(TotalSortiesDto Total, IReadOnlyList<TotalSortiesDto> ParEmploye, IReadOnlyList<TotalSortiesDto> ParProduit,
@@ -1091,7 +1111,8 @@ public sealed record MiseEnAttenteReceptionRequete(string? Libelle, string Mode,
 /// <summary>Boites : boîtes identifiées scannées (rattachées à la vente) ; RaisonLot et LotConseilleServi : choix du caissier sur le lot.</summary>
 public sealed record LignePanierAttenteDto(long ProduitId, string Nom, decimal Prix, LotFefoDto? Lot, int Quantite, bool BoiteScannee, int StockProduit,
     IReadOnlyList<long>? Boites = null, string? RaisonLot = null, bool LotConseilleServi = false,
-    long? TypePrestationId = null, decimal? TauxTva = null);   // prestation (script 105) : ProduitId 0, sans lot
+    long? TypePrestationId = null, decimal? TauxTva = null,   // prestation (script 105) : ProduitId 0, sans lot
+    int? UnitesParBoite = null);   // vente au détail (script 256) : Quantite en unités, Lot.Quantite = unités vendables
 
 /// <summary>Panier mis en attente par le poste : lignes et règlement en cours de saisie.</summary>
 public sealed record PanierAttenteDto(

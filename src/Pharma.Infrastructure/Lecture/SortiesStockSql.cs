@@ -10,12 +10,12 @@ public sealed class SortiesStockSql(NpgsqlDataSource db, Pharma.Application.Secu
     private const string Requete = """
         SELECT l.id, l.produit_id, p.nom_commercial, l.numero_lot, l.date_peremption, l.quantite_disponible, l.bloque,
                p.classe IN ('psychotrope', 'stupefiant'),
-               (SELECT count(*)::int FROM boite b WHERE b.lot_id = l.id AND b.statut = 'en_stock')
+               (SELECT count(*)::int FROM boite b WHERE b.lot_id = l.id AND b.statut = 'en_stock'), l.unites_entamees
         FROM lot l JOIN produit p ON p.id = l.produit_id
         """;
 
     private static LotEnStock Lire(NpgsqlDataReader r) => new(r.GetInt64(0), r.GetInt64(1), r.GetString(2), r.GetString(3),
-        r.GetFieldValue<DateOnly>(4), r.GetInt32(5), r.GetBoolean(6), r.GetBoolean(7), r.GetInt32(8));
+        r.GetFieldValue<DateOnly>(4), r.GetInt32(5), r.GetBoolean(6), r.GetBoolean(7), r.GetInt32(8), r.GetInt32(9));
 
     public async Task<IReadOnlyList<Pharma.Application.Achats.BoiteEnStock>> BoitesEnStockAsync(long lotId, CancellationToken ct = default)
     {
@@ -32,7 +32,7 @@ public sealed class SortiesStockSql(NpgsqlDataSource db, Pharma.Application.Secu
 
     public async Task<IReadOnlyList<LotEnStock>> LotsAsync(long produitId, CancellationToken ct = default)
     {
-        await using var cmd = db.CreateCommand(Requete + " WHERE l.produit_id = $1 AND l.quantite_disponible > 0 ORDER BY l.date_peremption, l.id");
+        await using var cmd = db.CreateCommand(Requete + " WHERE l.produit_id = $1 AND (l.quantite_disponible > 0 OR l.unites_entamees > 0) ORDER BY l.date_peremption, l.id");
         cmd.Parameters.AddWithValue(produitId);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         var liste = new List<LotEnStock>();
@@ -64,6 +64,26 @@ public sealed class SortiesStockSql(NpgsqlDataSource db, Pharma.Application.Secu
             if (!await lu.ReadAsync(ct)) throw new RegleMetierException("Lot introuvable.");
             var refus = Pharma.Application.Stock.DeclarerSortieStock.RefusDon(lu.GetString(2), lu.GetString(3), lu.GetBoolean(0), lu.GetBoolean(1));
             if (refus is not null) throw new RegleMetierException(refus, "motif_sortie");
+        }
+        // Vente au détail (script 257) : unités des boîtes ouvertes sorties (périmé ou cassé), boîte identifiée vidée « détruite »
+        if (s.Unites > 0)
+        {
+            int entamees;
+            await using (var lire = new NpgsqlCommand("SELECT unites_entamees FROM lot WHERE id = $1 FOR UPDATE", cx, tx))
+            {
+                lire.Parameters.AddWithValue(s.LotId);
+                entamees = await lire.ExecuteScalarAsync(ct) as int? ?? 0;
+            }
+            if (entamees < s.Unites) throw new RegleMetierException("Le stock du lot vient de changer : rechargez la liste.");
+            await Caisse.VenteDetailSql.RetirerAsync(cx, tx, s.LotId, s.Unites, s.Motif, "detruite", "destruction", s.Reference, s.UtilisateurId, ct);
+        }
+        if (s.Quantite == 0)
+        {
+            if (s.Journal?.Invoke(0) is { } j0)
+                await Securite.JournalSql.EcrireAsync(cx, tx, s.UtilisateurId, j0.Action, j0.TableCible, j0.EnregistrementId, j0.Details, j0.PermissionCode, ct,
+                    autorisation?.AutoriseParId);
+            await tx.CommitAsync(ct);
+            return 0;
         }
         await using (var verrou = new NpgsqlCommand(
             "UPDATE lot SET quantite_disponible = quantite_disponible - $2 WHERE id = $1 AND quantite_disponible >= $2", cx, tx))

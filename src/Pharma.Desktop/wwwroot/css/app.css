@@ -371,6 +371,9 @@ input[type=date], input[type=time] { height: 44px; padding: 0 12px; border-radiu
 .panier-ligne.rupture { flex-direction: column; align-items: stretch; background: var(--avert-fond); }
 /* Psychotrope ou stupéfiant (2026-12-03) : fond rouge léger, filet rouge à gauche (sans changer la taille) et mention « Registre » */
 .panier-ligne.sous-registre { background: var(--alerte-fond); box-shadow: inset 4px 0 0 var(--urgent-vif); }
+/* Vente au détail (script 256) : ligne vendue à l'unité, mention en texte (jamais la couleur seule) */
+.mention-detail { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  vertical-align: middle; background: transparent; color: var(--texte-2); border: 1px solid var(--bordure); }
 .mention-registre { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
   vertical-align: middle; background: var(--urgent-fond); color: var(--urgent); border: 1px solid var(--alerte-bord); }
 /* Ligne de panier compacte (2026-11-28) : produit à gauche, quantité et montant toujours sur la même rangée à droite ;
@@ -385,6 +388,7 @@ input[type=date], input[type=time] { height: 44px; padding: 0 12px; border-radiu
 /* Lot écarté (périmé, bloqué) sur la ligne du produit (2026-11-29, remplace le bandeau rouge au-dessus du panier) */
 .panier-produit > .lot-ecarte { color: var(--urgent); font-weight: 600; cursor: help; }
 .quantite { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--texte-3); }
+.quantite > span { white-space: nowrap; }   /* « × 10 u. » sur une seule ligne (vente au détail) */
 .montant { font-size: 15px; font-weight: 600; min-width: 90px; text-align: right; }
 .alternative { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 8px; background: var(--surface); border: 1px solid var(--avert-bord); }
 .alternative > span { font-size: 14px; color: var(--texte-3); flex: 999 1 260px; }
@@ -621,6 +625,7 @@ html:root input:is([type=date], [type=datetime-local]):disabled { cursor: not-al
 .suggestions .choix-vide { padding: 10px 12px; color: var(--texte-2); }
 .stock-restant { font-size: 13px; color: var(--texte-2); }
 .stock-restant.epuise { color: var(--urgent); font-weight: 600; }
+.lien-bouton.detail-unite { white-space: nowrap; }
 .avertissement-fefo { flex-basis: 100%; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 8px;
   background: var(--avert-fond); border: 1px solid var(--avert-bord); color: var(--attention); font-weight: 500; }
 /* Lot plus ancien proche de sa péremption : alerte rouge */

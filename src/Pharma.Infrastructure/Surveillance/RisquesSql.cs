@@ -24,9 +24,15 @@ public sealed class RisquesSql(NpgsqlDataSource db) : IRisques
                 SELECT s.fermee_le::date AS jour, sum(s.ecart) AS ecart, -sum(least(s.ecart, 0)) AS manque
                 FROM session_caisse s WHERE s.fermee_le IS NOT NULL AND s.ecart IS NOT NULL AND s.fermee_le::date BETWEEN $1 AND $2 GROUP BY 1),
             stock AS (
-                SELECT m.cree_le::date AS jour, sum(-m.quantite * l.prix_achat_ht) AS perte, sum(-m.quantite)::int AS boites
-                FROM mouvement_stock m JOIN lot l ON l.id = m.lot_id
-                WHERE m.type = 'ajustement_inventaire' AND m.quantite < 0 AND m.cree_le::date BETWEEN $1 AND $2 GROUP BY 1),
+                -- Unités manquantes des boîtes ouvertes (script 257) : dans la perte, pas dans les boîtes
+                SELECT jour, sum(perte) AS perte, sum(boites)::int AS boites FROM (
+                    SELECT m.cree_le::date AS jour, -m.quantite * l.prix_achat_ht AS perte, -m.quantite AS boites
+                    FROM mouvement_stock m JOIN lot l ON l.id = m.lot_id
+                    WHERE m.type = 'ajustement_inventaire' AND m.quantite < 0 AND m.cree_le::date BETWEEN $1 AND $2
+                    UNION ALL
+                    SELECT d.cree_le::date, d.valeur, 0 FROM ({Pharma.Infrastructure.Caisse.VenteDetailSql.UnitesSortiesSql}) d
+                    WHERE d.type = 'inventaire' AND d.cree_le::date BETWEEN $1 AND $2) x
+                GROUP BY 1),
             anomalies AS (
                 -- Jour de création de l'anomalie (et non son jour de rattachement : 1er du mois, date d'envoi d'un retour…)
                 SELECT a.cree_le::date AS jour, count(*)::int AS n, count(*) FILTER (WHERE a.niveau = 'urgent')::int AS urgentes,
@@ -57,7 +63,12 @@ public sealed class RisquesSql(NpgsqlDataSource db) : IRisques
         await using var cmd = db.CreateCommand($"""
             WITH pres AS ({Presence}),
             journal AS (SELECT j.* FROM journal_audit j WHERE j.cree_le::date BETWEEN $1 AND $2),
-            mvt AS (SELECT m.* FROM mouvement_stock m WHERE m.cree_le::date BETWEEN $1 AND $2 AND m.quantite < 0)
+            mvt AS (SELECT m.* FROM mouvement_stock m WHERE m.cree_le::date BETWEEN $1 AND $2 AND m.quantite < 0),
+            -- Unités des boîtes ouvertes cassées ou manquantes (script 257) : une boîte équivalente arrondie au-dessus par sortie
+            unites AS (SELECT d.utilisateur_id, d.type, ceil(d.unites::numeric / COALESCE(NULLIF(b.c, 0), 1))::int AS boites
+                       FROM ({Pharma.Infrastructure.Caisse.VenteDetailSql.UnitesSortiesSql}) d
+                       CROSS JOIN LATERAL (SELECT p.contenance AS c FROM lot lo JOIN produit p ON p.id = lo.produit_id WHERE lo.id = d.lot_id) b
+                       WHERE d.cree_le::date BETWEEN $1 AND $2)
             SELECT u.id, u.nom_complet, u.actif,
                    COALESCE((SELECT -sum(least(s.ecart, 0)) FROM session_caisse s WHERE s.utilisateur_id = u.id AND s.fermee_le::date BETWEEN $1 AND $2), 0),
                    (SELECT count(*) FROM session_caisse s WHERE s.utilisateur_id = u.id AND s.fermee_le::date BETWEEN $1 AND $2)::int,
@@ -71,9 +82,11 @@ public sealed class RisquesSql(NpgsqlDataSource db) : IRisques
                       AND c.cree_le::date BETWEEN $1 AND $2), 0),
                    (SELECT count(*) FROM journal j WHERE j.utilisateur_id = u.id AND j.action = 'autorisation_code')::int,
                    (SELECT count(*) FROM journal j WHERE j.autorise_par = u.id AND j.action = 'autorisation_code')::int,
-                   COALESCE((SELECT sum(-m.quantite) FROM mvt m WHERE m.utilisateur_id = u.id AND m.type = 'casse'), 0)::int,
+                   (COALESCE((SELECT sum(-m.quantite) FROM mvt m WHERE m.utilisateur_id = u.id AND m.type = 'casse'), 0)
+                    + COALESCE((SELECT sum(x.boites) FROM unites x WHERE x.utilisateur_id = u.id AND x.type = 'casse'), 0))::int,
                    COALESCE((SELECT sum(-m.quantite) FROM mvt m WHERE m.utilisateur_id = u.id AND m.type = 'echantillon'), 0)::int,
-                   COALESCE((SELECT sum(-m.quantite) FROM mvt m WHERE m.utilisateur_id = u.id AND m.type = 'ajustement_inventaire'), 0)::int
+                   (COALESCE((SELECT sum(-m.quantite) FROM mvt m WHERE m.utilisateur_id = u.id AND m.type = 'ajustement_inventaire'), 0)
+                    + COALESCE((SELECT sum(x.boites) FROM unites x WHERE x.utilisateur_id = u.id AND x.type = 'inventaire'), 0))::int
             FROM utilisateur u
             WHERE u.actif OR EXISTS (SELECT 1 FROM pres p WHERE p.utilisateur_id = u.id)
             ORDER BY u.nom_complet

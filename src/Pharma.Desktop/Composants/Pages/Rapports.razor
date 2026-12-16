@@ -721,7 +721,7 @@
                                     <td>@Libelles.DateHeureLocale(s.Date)</td>
                                     <td class="nom"><LienProduit Texte="@s.Produit" /><br /><span class="detail">lot <LienProduit Texte="@s.Lot" Lot="true" /></span></td>
                                     <td><span class="pastille @(s.Motif == "echantillon" ? "info" : "attention")">@MotifSortie(s.Motif)</span></td>
-                                    <td>@s.Quantite</td>
+                                    <td>@(s.Unites == 0 ? s.Quantite.ToString() : s.Quantite == 0 ? $"{s.Unites} u." : $"{s.Quantite} + {s.Unites} u.")</td>
                                     @if (valeur) { <td>@Libelles.Dinars(s.Valeur ?? 0, 2)</td> }
                                     <td><LienContact Type="employe" Id="s.EmployeId" Nom="@s.Employe" />@if (!string.IsNullOrWhiteSpace(s.Reference)) {<br /><span class="detail">@s.Reference</span>}</td>
                                 </tr>

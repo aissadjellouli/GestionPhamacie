@@ -419,9 +419,14 @@ public sealed class AnnulerCommande(IAchats achats, IPermissionService droits, I
 
 // ---- Cas d'usage : réception -----------------------------------------------
 
+/// <param name="MotifPeremptionCode">Motif d'accepter un lot à péremption trop courte (liste reception_peremption_courte, script 255) ;
+/// gardé avec la facture d'une livraison en écart, comme le reste de la saisie.</param>
 public sealed record SaisieReception(
     long FournisseurId, long? CommandeId, string? NumeroBl, string? NumeroFacture, IReadOnlyList<LigneReceptionSaisie> Lignes, decimal Timbre = 0,
-    Catalogue.ValidationBlocage? Blocage = null, DateOnly? DateFacture = null);
+    Catalogue.ValidationBlocage? Blocage = null, DateOnly? DateFacture = null, string? MotifPeremptionCode = null, string? MotifPeremptionTexte = null);
+
+/// <summary>Lots acceptés malgré une péremption trop courte et le motif choisi (null : aucun lot concerné).</summary>
+public sealed record AcceptationPeremptionCourte(IReadOnlyList<LotPeremptionCourte> Lots, int MoisMinimum, string Code, string Libelle);
 
 /// <summary>
 /// Entrée en stock d'une livraison : un lot par ligne (le même lot déjà livré par ce grossiste est complété),
@@ -430,8 +435,33 @@ public sealed record SaisieReception(
 /// Le SHP de chaque ligne, s'il n'est pas saisi, suit la liste du produit (RegleShp).
 /// </summary>
 public sealed class Receptionner(IAchats achats, IPermissionService droits, IHorloge horloge, IJournal journal, VerificationCodeComptoir? codesComptoir = null,
-    ModeReception? mode = null, Caisse.ISignauxCaisse? signaux = null, Stock.ICampagnesInventaire? campagnes = null)
+    ModeReception? mode = null, Caisse.ISignauxCaisse? signaux = null, Stock.ICampagnesInventaire? campagnes = null,
+    IReglageReception? reglage = null, Referentiels.MotifsActifs? motifs = null)
 {
+    public const string ActionPeremptionCourte = "reception_peremption_courte";
+
+    /// <summary>
+    /// Durée minimale de péremption (script 255, décision du titulaire du 2026-12-15) : un lot qui périme avant la durée réglée n'entre
+    /// qu'avec un motif de la liste « reception_peremption_courte » (« Autre » avec un texte). Sans motif : refus avec le champ
+    /// <see cref="RegleAchats.ChampMotifPeremption"/>, l'écran propose alors la liste. Sans réglage branché : aucun contrôle.
+    /// </summary>
+    /// <param name="controleFait">Écart de réception validé (relecture du 2026-12-16) : le contrôle a été fait à la saisie de la facture ;
+    /// sans motif gardé avec elle, rien n'est redemandé (lot devenu court depuis, ou réglage relevé entre-temps), le motif gardé est journalisé.</param>
+    public async Task<AcceptationPeremptionCourte?> ExigerMotifPeremptionAsync(IReadOnlyList<LigneReceptionSaisie> lignes, SaisieReception s,
+        CancellationToken ct = default, bool controleFait = false)
+    {
+        if (reglage is null) return null;
+        if (controleFait && string.IsNullOrWhiteSpace(s.MotifPeremptionCode)) return null;
+        var mois = await reglage.PeremptionMinMoisAsync(ct);
+        var lots = RegleAchats.PeremptionsCourtes(lignes, horloge.Aujourdhui, mois);
+        if (lots.Count == 0) return null;
+        if (string.IsNullOrWhiteSpace(s.MotifPeremptionCode) || motifs is null)
+            throw new RegleMetierException(RegleAchats.MessagePeremptionCourte(lots, mois), RegleAchats.ChampMotifPeremption);
+        var (code, libelle, _) = await motifs.ChoisirAsync(Pharma.Domain.Referentiels.RegleMotifs.ReceptionPeremptionCourte,
+            s.MotifPeremptionCode, s.MotifPeremptionTexte, "d’accepter un lot à péremption trop courte", ct);
+        return new AcceptationPeremptionCourte(lots, mois, code, libelle);
+    }
+
     public async Task<ReceptionEnregistree> ExecuterAsync(SaisieReception s, long utilisateurId, CancellationToken ct = default)
     {
         // Réception à l'aveugle : la livraison est d'abord comptée, la facture se saisit ensuite sur ce comptage
@@ -463,12 +493,13 @@ public sealed class Receptionner(IAchats achats, IPermissionService droits, IHor
 
     /// <summary>Livraison comptée puis facturée (FacturerComptage, DeciderEcartReception) : lignes déjà rapprochées du comptage.</summary>
     /// <param name="manquants">Boîtes facturées absentes du carton : sorties du stock dans la même transaction que l'entrée.</param>
+    /// <param name="peremptionControlee">Écart validé : durée minimale de péremption contrôlée à la saisie de la facture (ExigerMotifPeremptionAsync).</param>
     public Task<ReceptionEnregistree> ExecuterDepuisComptageAsync(SaisieReception s, long utilisateurId, long comptageId,
-        IReadOnlyList<LigneManquante>? manquants = null, CancellationToken ct = default) =>
-        EntrerAsync(s, utilisateurId, ct, comptageId, manquants);
+        IReadOnlyList<LigneManquante>? manquants = null, CancellationToken ct = default, bool peremptionControlee = false) =>
+        EntrerAsync(s, utilisateurId, ct, comptageId, manquants, peremptionControlee: peremptionControlee);
 
     private async Task<ReceptionEnregistree> EntrerAsync(SaisieReception s, long utilisateurId, CancellationToken ct,
-        long? comptageId = null, IReadOnlyList<LigneManquante>? manquants = null, bool droitsVerifies = false)
+        long? comptageId = null, IReadOnlyList<LigneManquante>? manquants = null, bool droitsVerifies = false, bool peremptionControlee = false)
     {
         if (!droitsVerifies) await droits.ExigerAsync(utilisateurId, Permissions.AchatsReceptionner, "réceptionner une livraison", ct);
         // Inventaire complet « pharmacie fermée » : réception directe, facture d'une livraison comptée, achat à un confrère (le comptage d'une
@@ -485,6 +516,8 @@ public sealed class Receptionner(IAchats achats, IPermissionService droits, IHor
             NumerosSerie = l.NumerosSerie?.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()).ToList()
         }).ToList();
         RegleAchats.VerifierReception(s.NumeroBl, lignes, horloge.Aujourdhui);
+        // Achat à un confrère (droitsVerifies) : hors contrôle, le produit est pris pour un patient précis (à confirmer par le titulaire)
+        var peremptionCourte = droitsVerifies ? null : await ExigerMotifPeremptionAsync(lignes, s, ct, peremptionControlee);
         RegleFactureAchat.Verifier(lignes, s.Timbre);
         RegleFactureAchat.VerifierDateFacture(s.DateFacture, horloge.Aujourdhui);
         if (lignes.GroupBy(l => (l.ProduitId, l.NumeroLot.ToUpperInvariant())).Any(g => g.Count() > 1))
@@ -550,6 +583,13 @@ public sealed class Receptionner(IAchats achats, IPermissionService droits, IHor
             await journal.EcrireAsync(utilisateurId, "reception_produit_bloque", "reception", r.ReceptionId,
                 new Dictionary<string, object?> { ["bl"] = s.NumeroBl, ["produits"] = bloques, ["valide_par"] = vp.Id, ["validateur"] = vp.NomComplet },
                 Permissions.ProduitsBloquer, ct);
+        if (peremptionCourte is { } pc)
+            await journal.EcrireAsync(utilisateurId, ActionPeremptionCourte, "reception", r.ReceptionId,
+                new Dictionary<string, object?>
+                {
+                    ["bl"] = s.NumeroBl, ["minimum_mois"] = pc.MoisMinimum, ["motif_code"] = pc.Code, ["motif"] = pc.Libelle,
+                    ["lots"] = pc.Lots.Select(l => $"{l.Nom} lot {l.NumeroLot} : périme le {l.DatePeremption:dd/MM/yyyy} ({l.JoursRestants} j)").ToList()
+                }, Permissions.AchatsReceptionner, ct);
         foreach (var l in lignes.Where(l => l.RemplacerPrixCatalogue))
             if (infos.TryGetValue(l.ProduitId, out var info) && info.PrixPublic != l.Ppa)
                 await journal.EcrireAsync(utilisateurId, "prix_modifie", "produit", l.ProduitId,

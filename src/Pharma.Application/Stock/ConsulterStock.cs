@@ -16,7 +16,8 @@ public sealed record LigneStock(
     int Stock, int? CouvertureJours, DateOnly? PremierePeremption, int NombreLots,
     IReadOnlyList<string> Grossistes, IReadOnlyList<string> NumerosLots,
     string Statut, bool PeremptionProche, long? EmplacementId = null, string? Emplacement = null, long? ReserveId = null, string? Reserve = null,
-    string Categorie = "medicament", string? CategorieLibelle = null, bool Parapharmacie = false);
+    string Categorie = "medicament", string? CategorieLibelle = null, bool Parapharmacie = false,
+    int UnitesEntamees = 0);   // vente au détail (script 256) : unités des boîtes ouvertes, lots non périmés, hors Stock (boîtes entières)
 
 public sealed record EtatStock(IndicateursStock Indicateurs, IReadOnlyList<LigneStock> Lignes);
 

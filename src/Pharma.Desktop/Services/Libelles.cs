@@ -475,6 +475,7 @@ public static class Libelles
         ["caisse.vendre"] = "Encaisser une vente",
         ["caisse.voir_ecart"] = "Voir le montant attendu et les écarts",
         ["catalogue.creer"] = "Créer un produit au catalogue",
+        ["catalogue.vente_detail"] = "Autoriser un produit à la vente au détail (comprimé, flacon)",
         ["chifa.bordereaux"] = "Gérer les bordereaux et rejets",
         ["chifa.importer"] = "Importer les factures Chifa",
         ["chifa.exclure"] = "Exclure une vente Chifa",
@@ -831,6 +832,7 @@ public static class Libelles
         "reseau_malgre_equivalent" => "Raisons de chercher ailleurs malgré un équivalent en stock",
         "demande_malgre_stock" => "Raisons de demander à un confrère un produit en stock",
         "refus_demande_confrere" => "Raisons de refuser une demande d’un confrère du groupe",
+        "reception_peremption_courte" => "Raisons d’accepter un lot reçu à péremption trop courte",
         _ => Humaniser(liste)
     };
 

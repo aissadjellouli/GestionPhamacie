@@ -64,7 +64,7 @@
                                     <td>@e.Rayon</td>
                                     <td>@e.Theorique</td>
                                     <td>@e.Compte</td>
-                                    <td class="@(e.Ecart < 0 ? "texte-urgent" : null)"><strong>@Signe(e.Ecart)</strong><br /><span class="detail">@Libelles.Dinars(e.ValeurEcart, 2)</span></td>
+                                    <td class="@(e.Ecart < 0 || e.EcartUnites < 0 ? "texte-urgent" : null)"><strong>@Signe(e.Ecart)@(e.EcartUnites is { } eu && eu != 0 ? $" · {Signe(eu)} u." : "")</strong><br /><span class="detail">@Libelles.Dinars(e.ValeurEcart + (e.ValeurEcartUnites ?? 0), 2)</span></td>
                                     <td>@e.ComptePar<br /><span class="detail">@Libelles.DateHeureLocale(e.CompteLe)</span></td>
                                     <td>
                                         @if (EstTitulaire)
@@ -249,6 +249,14 @@
                                         {
                                             <input type="number" min="0" class="champ-compte" aria-label="Vos boîtes comptées de @l.Produit lot @l.NumeroLot"
                                                    value="@l.MonCompte" @onchange="e => CompterAsync(l, e)" @onfocus="() => OuvrirLigneAsync(l)" />
+                                            @if (l.UnitesACompter)
+                                            {
+                                                @* Vente au détail (script 257) : unités des boîtes ouvertes du lot, comptées à part (0 si introuvables) *@
+                                                <label class="detail comptes-employes">+ unités des boîtes ouvertes
+                                                    <input type="number" min="0" class="champ-compte" aria-label="Unités des boîtes ouvertes de @l.Produit lot @l.NumeroLot"
+                                                           value="@l.CompteUnites" @onchange="e => CompterUnitesAsync(l, e)" />
+                                                </label>
+                                            }
                                         }
                                         @if (UnSeul && !l.TenuParAutre && l.DejaCompte is not null && l.Comptes is { } cs)
                                         {
@@ -314,9 +322,9 @@
                             {
                                 <tr>
                                     <td><span class="nom"><LienProduit Texte="@l.Produit" /></span><br /><span class="detail">lot <LienProduit Texte="@l.NumeroLot" Lot="true" />@(l.DateVerifiee is { } dv ? $" · péremption vérifiée {Libelles.Date(dv)}" : "")</span></td>
-                                    <td>@l.Theorique</td>
-                                    <td>@l.Compte</td>
-                                    <td>@(l.Ecart is { } e && e != 0 ? $"{Signe(e)} ({Libelles.Dinars(l.ValeurEcart ?? 0, 2)})" : "—")</td>
+                                    <td>@l.Theorique@(l.TheoriqueUnites is > 0 ? $" + {l.TheoriqueUnites} u." : "")</td>
+                                    <td>@l.Compte@(l.CompteUnites is { } cu ? $" + {cu} u." : "")</td>
+                                    <td>@(l.Ecart is { } e && e != 0 ? $"{Signe(e)} ({Libelles.Dinars(l.ValeurEcart ?? 0, 2)})" : "—")@(EcartUnites(l) is { } eu && eu != 0 ? $" · {Signe(eu)} u." : "")</td>
                                     <td><span class="pastille @ClasseStatut(l.Statut)">@LibelleStatut(l.Statut)</span></td>
                                 </tr>
                             }
@@ -838,6 +846,21 @@
             return await OuvrirAsync(inventaire.Id);
         });
     }
+
+    /// <summary>Vente au détail (script 257) : unités comptées dans les boîtes ouvertes du lot.</summary>
+    private async Task CompterUnitesAsync(LigneInventaireDto l, ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), out var n)) return;
+        await Executer(async () =>
+        {
+            var err = await Api.CompterUnitesLotAsync(inventaire!.Id, l.Id, n);
+            if (err is not null) return err;
+            return await OuvrirAsync(inventaire.Id);
+        });
+    }
+
+    /// <summary>Écart en unités des boîtes ouvertes, une fois l'inventaire terminé.</summary>
+    private static int? EcartUnites(LigneInventaireDto l) => l.CompteUnites is { } c && l.TheoriqueUnites is { } t ? c - t : null;
 
     private async Task ToucheScanAsync(KeyboardEventArgs e)
     {

@@ -22,7 +22,7 @@ public sealed class RapportsSql(NpgsqlDataSource db) : IRapports
 
     /// <summary>Boîtes rendues pendant la période, par ligne de vente : quantité, part payée rendue, boîtes remises en stock.</summary>
     internal const string LignesRendues =$"""
-        SELECT lv.id AS ligne_vente_id, lv.produit_id, lv.lot_id, rl.quantite, rl.montant, rl.destination
+        SELECT lv.id AS ligne_vente_id, lv.produit_id, lv.lot_id, boites_vendues(rl.quantite, lv.unites_par_boite) AS quantite, rl.montant, rl.destination
         FROM retour_client_ligne rl
         JOIN retour_client rc ON rc.id = rl.retour_id
         JOIN vente vr ON vr.id = rc.vente_id AND vr.statut = 'validee'
@@ -30,10 +30,13 @@ public sealed class RapportsSql(NpgsqlDataSource db) : IRapports
         WHERE rc.cree_le >= $1::date AND rc.cree_le < ($2::date + 1)
         """;
 
-    /// <summary>Lignes des ventes validées de la période, avec leur montant net de remise (« net »).</summary>
+    /// <summary>
+    /// Lignes des ventes validées de la période, avec leur montant net de remise (« net ») ; quantite en boîtes (vente au détail,
+    /// script 257 : unités ÷ contenance, boites_vendues), d'où un coût d'achat au prorata de la boîte ouverte.
+    /// </summary>
     internal const string LignesNettes =$"""
         WITH v AS (SELECT v.id, v.montant_total FROM vente v WHERE v.statut = 'validee' AND {Periode}),
-        l AS (SELECT lv.id, lv.produit_id, lv.lot_id, lv.quantite, lv.taux_tva AS taux_tva_ligne, lv.prix_unitaire * lv.quantite AS brut,
+        l AS (SELECT lv.id, lv.produit_id, lv.lot_id, boites_vendues(lv.quantite, lv.unites_par_boite) AS quantite, lv.taux_tva AS taux_tva_ligne, lv.prix_unitaire * lv.quantite AS brut,
                      SUM(lv.prix_unitaire * lv.quantite) OVER (PARTITION BY lv.vente_id) AS brut_vente, v.montant_total
               FROM ligne_vente lv JOIN v ON v.id = lv.vente_id),
         n AS (SELECT l.*, CASE WHEN l.brut_vente > 0 THEN l.brut * l.montant_total / l.brut_vente ELSE 0 END AS net FROM l)
@@ -235,24 +238,35 @@ public sealed class RapportsSql(NpgsqlDataSource db) : IRapports
     public async Task<IReadOnlyList<SortieSansVente>> SortiesAsync(DateOnly du, DateOnly au, CancellationToken ct = default)
     {
         // Périmés, casses et dons : mouvements négatifs écrits par la sortie de stock ; le prix d'achat est fixé à l'écriture du mouvement
-        await using var cmd = Commande("""
+        // Unités des boîtes ouvertes sorties pour périmé ou cassé (vente au détail, script 257) : une ligne à 0 boîte avec ses unités
+        await using var cmd = Commande($"""
+            SELECT * FROM (
             SELECT m.cree_le, m.type, p.nom_commercial, lo.numero_lot, abs(m.quantite),
                    ROUND(abs(m.quantite) * COALESCE(m.prix_achat_ht, lo.prix_achat_ht), 2),
                    COALESCE(u.nom_complet, '—'), m.reference, u.id,
-                   ROUND(abs(m.quantite) * COALESCE(m.prix_achat_ht, lo.prix_achat_ht) * p.taux_tva / 100, 2)
+                   ROUND(abs(m.quantite) * COALESCE(m.prix_achat_ht, lo.prix_achat_ht) * p.taux_tva / 100, 2), 0 AS unites, m.id
             FROM mouvement_stock m
             JOIN lot lo ON lo.id = m.lot_id
             JOIN produit p ON p.id = lo.produit_id
             LEFT JOIN utilisateur u ON u.id = m.utilisateur_id
             WHERE m.type IN ('perime', 'casse', 'echantillon')
               AND m.cree_le >= $1::date AND m.cree_le < ($2::date + 1)
-            ORDER BY m.cree_le DESC, m.id DESC
+            UNION ALL
+            SELECT d.cree_le, d.type, p.nom_commercial, lo.numero_lot, 0, ROUND(d.valeur, 2), COALESCE(u.nom_complet, '—'), d.reference, u.id,
+                   ROUND(d.valeur * p.taux_tva / 100, 2), d.unites, 0
+            FROM ({Pharma.Infrastructure.Caisse.VenteDetailSql.UnitesSortiesSql}) d
+            JOIN lot lo ON lo.id = d.lot_id
+            JOIN produit p ON p.id = lo.produit_id
+            LEFT JOIN utilisateur u ON u.id = d.utilisateur_id
+            WHERE d.type IN ('perime', 'casse') AND d.cree_le >= $1::date AND d.cree_le < ($2::date + 1)
+            ) s
+            ORDER BY 1 DESC, 12 DESC
             """, du, au);
         var liste = new List<SortieSansVente>();
         await using var r = await cmd.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct))
             liste.Add(new SortieSansVente(r.GetDateTime(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetInt32(4), r.GetDecimal(5),
-                r.GetString(6), r.IsDBNull(7) ? null : r.GetString(7), r.IsDBNull(8) ? null : r.GetInt64(8), r.GetDecimal(9)));
+                r.GetString(6), r.IsDBNull(7) ? null : r.GetString(7), r.IsDBNull(8) ? null : r.GetInt64(8), r.GetDecimal(9), r.GetInt32(10)));
         return liste;
     }
 

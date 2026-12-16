@@ -127,12 +127,7 @@ internal static class AchatsEndpoints
 
         achats.MapPost("/receptions", async (ReceptionRequete req, Receptionner receptionner, ClaimsPrincipal user, CancellationToken ct) =>
             {
-                var r = await receptionner.ExecuterAsync(new SaisieReception(req.FournisseurId, req.CommandeId, req.NumeroBl, req.NumeroFacture,
-                    req.Lignes.Requise().Select(l => new LigneReceptionSaisie(l.ProduitId, l.Nom, l.NumeroLot, l.DatePeremption, l.Quantite,
-                        l.PrixAchatHt, l.Gtin, l.NumerosSerie, l.LotSepare, l.EntrerBloque, l.RemisePct, l.Ppa, l.Shp,
-                        l.Ug, l.UgCoutReparti, l.RemplacerPrixCatalogue)).ToList(), req.Timbre,
-                    req.Blocage is { } b ? new Pharma.Application.Catalogue.ValidationBlocage(b.Accepte, b.ValidateurIdentifiant, b.ValidateurCode) : null, req.DateFacture),
-                    user.UtilisateurId(), ct);
+                var r = await receptionner.ExecuterAsync(VersSaisie(req), user.UtilisateurId(), ct);
                 return Results.Ok(VersDto(r));
             })
            .ExigerPermission(Permissions.AchatsReceptionner);
@@ -234,6 +229,17 @@ internal static class AchatsEndpoints
         // ---- Réception à l'aveugle (057) : comptage sans voir le BL, puis facture saisie et comparée ----
         achats.MapGet("/receptions/mode", async (ModeReception mode, CancellationToken ct) => Results.Ok(new ModeReceptionDto(await mode.AveugleAsync(ct))))
            .ExigerPermission(Lecture);
+
+        // Durée minimale de péremption à la réception (script 255) : lue par qui réceptionne ou règle, réglée avec le droit des réglages
+        achats.MapGet("/receptions/reglage", async (ReglerPeremptionReception regler, CancellationToken ct) =>
+                Results.Ok(new ReglageReceptionDto(await regler.LireAsync(ct))))
+           .ExigerPermission(Permissions.AchatsReceptionner, Permissions.AdminParametres);
+        achats.MapPut("/receptions/reglage", async (ReglageReceptionDto req, ReglerPeremptionReception regler, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                await regler.EnregistrerAsync(req.PeremptionMinMois, user.UtilisateurId(), ct);
+                return Results.NoContent();
+            })
+           .ExigerPermission(Permissions.AdminParametres);
 
         // Réceptions en attente : saisie mise de côté (bouton, départ de l'écran, déconnexion), reprise depuis n'importe quel poste
         achats.MapGet("/receptions/attente", async (GererReceptionsEnAttente gerer, CancellationToken ct) =>
@@ -349,7 +355,8 @@ internal static class AchatsEndpoints
         req.Lignes.Requise().Select(l => new LigneReceptionSaisie(l.ProduitId, l.Nom, l.NumeroLot, l.DatePeremption, l.Quantite,
             l.PrixAchatHt, l.Gtin, l.NumerosSerie, l.LotSepare, l.EntrerBloque, l.RemisePct, l.Ppa, l.Shp,
             l.Ug, l.UgCoutReparti, l.RemplacerPrixCatalogue)).ToList(), req.Timbre,
-        req.Blocage is { } b ? new Pharma.Application.Catalogue.ValidationBlocage(b.Accepte, b.ValidateurIdentifiant, b.ValidateurCode) : null, req.DateFacture);
+        req.Blocage is { } b ? new Pharma.Application.Catalogue.ValidationBlocage(b.Accepte, b.ValidateurIdentifiant, b.ValidateurCode) : null, req.DateFacture,
+        req.MotifPeremptionCode, req.MotifPeremptionTexte);
 
     private static ReceptionEnregistreeDto VersDto(ReceptionEnregistree r) => new(r.ReceptionId, r.MontantTtc,
         r.Lots.Select(l => new LotRecuDto(l.LotId, l.Produit, l.NumeroLot, l.DatePeremption, l.Quantite, l.Etiquettes, l.LotExistant)).ToList(),

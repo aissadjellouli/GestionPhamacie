@@ -172,6 +172,8 @@ ALTER TABLE public."boite" ADD COLUMN IF NOT EXISTS "scannee_le" timestamp with 
 ALTER TABLE public."boite" ADD COLUMN IF NOT EXISTS "code_etiquette" text;
 ALTER TABLE public."boite" ADD COLUMN IF NOT EXISTS "reception_id" bigint;
 ALTER TABLE public."boite" ADD COLUMN IF NOT EXISTS "prix_achat_ht" numeric(12,2);
+ALTER TABLE public."boite" ADD COLUMN IF NOT EXISTS "unites_par_boite" integer;
+ALTER TABLE public."boite" ADD COLUMN IF NOT EXISTS "unites_restantes" integer;
 ALTER TABLE public."boite" ADD COLUMN IF NOT EXISTS sync_chargement integer;
 ALTER TABLE public."boite" ADD COLUMN IF NOT EXISTS sync_absente_le timestamp with time zone;
 ALTER TABLE public."boite" ENABLE ROW LEVEL SECURITY;
@@ -179,7 +181,7 @@ ALTER TABLE public."boite" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS cloisonnement ON public."boite";
 CREATE POLICY cloisonnement ON public."boite" USING (officine_id = cloud_officine_courante()) WITH CHECK (officine_id = cloud_officine_courante());
 GRANT SELECT, INSERT, UPDATE, DELETE ON public."boite" TO pharma_cloud_api;
-INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('boite', '{id}', '{id,lot_id,gtin,numero_serie,statut,ligne_vente_id,scannee_le,code_etiquette,reception_id,prix_achat_ht,officine_id}')
+INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('boite', '{id}', '{id,lot_id,gtin,numero_serie,statut,ligne_vente_id,scannee_le,code_etiquette,reception_id,prix_achat_ht,officine_id,unites_par_boite,unites_restantes}')
     ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
 
 CREATE TABLE IF NOT EXISTS public."boite_evenement" (
@@ -1346,6 +1348,10 @@ ALTER TABLE public."ligne_inventaire" ADD COLUMN IF NOT EXISTS "valeur_ecart" nu
 ALTER TABLE public."ligne_inventaire" ADD COLUMN IF NOT EXISTS "statut" text;
 ALTER TABLE public."ligne_inventaire" ADD COLUMN IF NOT EXISTS "decide_par" bigint;
 ALTER TABLE public."ligne_inventaire" ADD COLUMN IF NOT EXISTS "decide_le" timestamp with time zone;
+ALTER TABLE public."ligne_inventaire" ADD COLUMN IF NOT EXISTS "compte_unites" integer;
+ALTER TABLE public."ligne_inventaire" ADD COLUMN IF NOT EXISTS "theorique_unites" integer;
+ALTER TABLE public."ligne_inventaire" ADD COLUMN IF NOT EXISTS "ecart_unites" integer;
+ALTER TABLE public."ligne_inventaire" ADD COLUMN IF NOT EXISTS "valeur_ecart_unites" numeric(12,2);
 ALTER TABLE public."ligne_inventaire" ADD COLUMN IF NOT EXISTS sync_chargement integer;
 ALTER TABLE public."ligne_inventaire" ADD COLUMN IF NOT EXISTS sync_absente_le timestamp with time zone;
 ALTER TABLE public."ligne_inventaire" ENABLE ROW LEVEL SECURITY;
@@ -1353,7 +1359,7 @@ ALTER TABLE public."ligne_inventaire" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS cloisonnement ON public."ligne_inventaire";
 CREATE POLICY cloisonnement ON public."ligne_inventaire" USING (officine_id = cloud_officine_courante()) WITH CHECK (officine_id = cloud_officine_courante());
 GRANT SELECT, INSERT, UPDATE, DELETE ON public."ligne_inventaire" TO pharma_cloud_api;
-INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('ligne_inventaire', '{id}', '{id,inventaire_id,lot_id,theorique,compte,date_verifiee,compte_par,compte_le,ecart,valeur_ecart,statut,decide_par,decide_le,officine_id}')
+INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('ligne_inventaire', '{id}', '{id,inventaire_id,lot_id,theorique,compte,date_verifiee,compte_par,compte_le,ecart,valeur_ecart,statut,decide_par,decide_le,officine_id,compte_unites,theorique_unites,ecart_unites,valeur_ecart_unites}')
     ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
 
 CREATE TABLE IF NOT EXISTS public."ligne_retour_fournisseur" (
@@ -1406,6 +1412,7 @@ ALTER TABLE public."ligne_vente" ADD COLUMN IF NOT EXISTS "type_prestation_id" b
 ALTER TABLE public."ligne_vente" ADD COLUMN IF NOT EXISTS "libelle" text;
 ALTER TABLE public."ligne_vente" ADD COLUMN IF NOT EXISTS "taux_tva" numeric(5,2);
 ALTER TABLE public."ligne_vente" ADD COLUMN IF NOT EXISTS "chifa_dans_majoration" boolean;
+ALTER TABLE public."ligne_vente" ADD COLUMN IF NOT EXISTS "unites_par_boite" integer;
 ALTER TABLE public."ligne_vente" ADD COLUMN IF NOT EXISTS sync_chargement integer;
 ALTER TABLE public."ligne_vente" ADD COLUMN IF NOT EXISTS sync_absente_le timestamp with time zone;
 ALTER TABLE public."ligne_vente" ENABLE ROW LEVEL SECURITY;
@@ -1413,7 +1420,7 @@ ALTER TABLE public."ligne_vente" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS cloisonnement ON public."ligne_vente";
 CREATE POLICY cloisonnement ON public."ligne_vente" USING (officine_id = cloud_officine_courante()) WITH CHECK (officine_id = cloud_officine_courante());
 GRANT SELECT, INSERT, UPDATE, DELETE ON public."ligne_vente" TO pharma_cloud_api;
-INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('ligne_vente', '{id}', '{id,vente_id,produit_id,lot_id,quantite,prix_unitaire,base_remboursement,taux_remboursement,montant_organisme,montant_patient,shp,raison_lot,remise_auto_pct,reduction_auto,reduction_manuelle,don_partiel,prix_chifa,choix_prix_chifa,type_prestation_id,libelle,taux_tva,officine_id,chifa_dans_majoration}')
+INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('ligne_vente', '{id}', '{id,vente_id,produit_id,lot_id,quantite,prix_unitaire,base_remboursement,taux_remboursement,montant_organisme,montant_patient,shp,raison_lot,remise_auto_pct,reduction_auto,reduction_manuelle,don_partiel,prix_chifa,choix_prix_chifa,type_prestation_id,libelle,taux_tva,officine_id,chifa_dans_majoration,unites_par_boite}')
     ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
 
 CREATE TABLE IF NOT EXISTS public."lot" (
@@ -1438,6 +1445,7 @@ ALTER TABLE public."lot" ADD COLUMN IF NOT EXISTS "motif_blocage" text;
 ALTER TABLE public."lot" ADD COLUMN IF NOT EXISTS "date_a_verifier" boolean;
 ALTER TABLE public."lot" ADD COLUMN IF NOT EXISTS "ppa" numeric(12,2);
 ALTER TABLE public."lot" ADD COLUMN IF NOT EXISTS "shp" numeric(10,2);
+ALTER TABLE public."lot" ADD COLUMN IF NOT EXISTS "unites_entamees" integer;
 ALTER TABLE public."lot" ADD COLUMN IF NOT EXISTS sync_chargement integer;
 ALTER TABLE public."lot" ADD COLUMN IF NOT EXISTS sync_absente_le timestamp with time zone;
 ALTER TABLE public."lot" ENABLE ROW LEVEL SECURITY;
@@ -1445,7 +1453,7 @@ ALTER TABLE public."lot" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS cloisonnement ON public."lot";
 CREATE POLICY cloisonnement ON public."lot" USING (officine_id = cloud_officine_courante()) WITH CHECK (officine_id = cloud_officine_courante());
 GRANT SELECT, INSERT, UPDATE, DELETE ON public."lot" TO pharma_cloud_api;
-INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('lot', '{id}', '{id,produit_id,ligne_commande_id,numero_lot,date_peremption,quantite_disponible,prix_achat_ht,reception_id,fournisseur_id,code_interne,bloque,motif_blocage,date_a_verifier,ppa,shp,officine_id}')
+INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('lot', '{id}', '{id,produit_id,ligne_commande_id,numero_lot,date_peremption,quantite_disponible,prix_achat_ht,reception_id,fournisseur_id,code_interne,bloque,motif_blocage,date_a_verifier,ppa,shp,officine_id,unites_entamees}')
     ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
 
 CREATE TABLE IF NOT EXISTS public."medecin" (
@@ -1496,6 +1504,32 @@ DROP POLICY IF EXISTS cloisonnement ON public."motif_reglable";
 CREATE POLICY cloisonnement ON public."motif_reglable" USING (officine_id = cloud_officine_courante()) WITH CHECK (officine_id = cloud_officine_courante());
 GRANT SELECT, INSERT, UPDATE, DELETE ON public."motif_reglable" TO pharma_cloud_api;
 INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('motif_reglable', '{id}', '{id,liste,code,libelle,actif,systeme,ordre,cree_le,modifie_le,effet,detail,officine_id,modele_code_central}')
+    ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
+
+CREATE TABLE IF NOT EXISTS public."mouvement_detail" (
+    officine_id uuid NOT NULL,
+    "id" bigint NOT NULL,
+    sync_epoque integer NOT NULL,
+    sync_numero bigint NOT NULL,
+    sync_recu_le timestamp with time zone DEFAULT now() NOT NULL,
+    PRIMARY KEY (officine_id, "id")
+);
+ALTER TABLE public."mouvement_detail" ADD COLUMN IF NOT EXISTS "lot_id" bigint;
+ALTER TABLE public."mouvement_detail" ADD COLUMN IF NOT EXISTS "type" text;
+ALTER TABLE public."mouvement_detail" ADD COLUMN IF NOT EXISTS "unites" integer;
+ALTER TABLE public."mouvement_detail" ADD COLUMN IF NOT EXISTS "ligne_vente_id" bigint;
+ALTER TABLE public."mouvement_detail" ADD COLUMN IF NOT EXISTS "reference" text;
+ALTER TABLE public."mouvement_detail" ADD COLUMN IF NOT EXISTS "utilisateur_id" bigint;
+ALTER TABLE public."mouvement_detail" ADD COLUMN IF NOT EXISTS "cree_le" timestamp with time zone;
+ALTER TABLE public."mouvement_detail" ADD COLUMN IF NOT EXISTS "boite_id" bigint;
+ALTER TABLE public."mouvement_detail" ADD COLUMN IF NOT EXISTS sync_chargement integer;
+ALTER TABLE public."mouvement_detail" ADD COLUMN IF NOT EXISTS sync_absente_le timestamp with time zone;
+ALTER TABLE public."mouvement_detail" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."mouvement_detail" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS cloisonnement ON public."mouvement_detail";
+CREATE POLICY cloisonnement ON public."mouvement_detail" USING (officine_id = cloud_officine_courante()) WITH CHECK (officine_id = cloud_officine_courante());
+GRANT SELECT, INSERT, UPDATE, DELETE ON public."mouvement_detail" TO pharma_cloud_api;
+INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('mouvement_detail', '{id}', '{id,lot_id,type,unites,ligne_vente_id,reference,utilisateur_id,cree_le,officine_id,boite_id}')
     ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
 
 CREATE TABLE IF NOT EXISTS public."mouvement_stock" (

@@ -185,6 +185,6 @@ internal static class RapportsEndpoints
         return new(T(SortiesRapport.Total("Total", sorties)),
             SortiesRapport.ParEmploye(sorties).Select(T).ToList(),
             SortiesRapport.ParProduit(sorties).Select(T).ToList(),
-            sorties.Select(s => new SortieSansVenteDto(s.Date, s.Motif, s.Produit, s.Lot, s.Quantite, s.Valeur, s.Employe, s.Reference, s.EmployeId, s.TvaAchat)).ToList());
+            sorties.Select(s => new SortieSansVenteDto(s.Date, s.Motif, s.Produit, s.Lot, s.Quantite, s.Valeur, s.Employe, s.Reference, s.EmployeId, s.TvaAchat, s.Unites)).ToList());
     }
 }

@@ -40,6 +40,8 @@ public static class Permissions
     public const string PrixModifier = "prix.modifier";
     public const string ProduitsBloquer = "produits.bloquer";
     public const string CatalogueCreer = "catalogue.creer";
+    /// <summary>Autoriser un produit à la vente au détail (comprimé, flacon), script 257 : titulaire seul par défaut.</summary>
+    public const string CatalogueVenteDetail = "catalogue.vente_detail";
     public const string AchatsCommander = "achats.commander";
     public const string AchatsReceptionner = "achats.receptionner";
     public const string AchatsRegler = "achats.regler";

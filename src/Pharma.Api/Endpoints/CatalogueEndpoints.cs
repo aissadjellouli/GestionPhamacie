@@ -124,6 +124,19 @@ internal static class CatalogueEndpoints
                     f.Remboursable, f.TauxTva, f.Actif, f.Classe, f.Contenance, f.ContenanceNomenclature, f.ConditionnementNomenclature, f.Categorie, f.NumeroAttestationClassification));
             })
            .ExigerPermission(Permissions.CatalogueCreer);
+        // Vente au détail (script 256) : autorisation du produit, lue avec la fiche, posée ou retirée avec le droit des réglages
+        api.MapGet("/produits/{id:long}/vente-detail", async (long id, AutoriserVenteDetail autoriser, CancellationToken ct) =>
+            {
+                var e = await autoriser.LireAsync(id, ct);
+                return Results.Ok(new VenteDetailProduitDto(e.Autorise, e.Contenance, !e.SousRegistre));
+            })
+           .ExigerPermission(Permissions.CatalogueCreer, Permissions.CatalogueVenteDetail, Permissions.AdminParametres);
+        api.MapPut("/produits/{id:long}/vente-detail", async (long id, VenteDetailProduitDto d, AutoriserVenteDetail autoriser, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                await autoriser.EnregistrerAsync(id, d.Autorise, user.UtilisateurId(), ct);
+                return Results.NoContent();
+            })
+           .ExigerPermission(Permissions.CatalogueVenteDetail);
         api.MapPut("/produits/{id:long}", async (long id, FicheProduitModifiableDto d, ModifierProduit modifier, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var information = await modifier.ExecuterAsync(new FicheProduitModifiable(id, d.NomCommercial, d.Dci, d.Dosage, d.Forme, d.CodeBarre, d.PrixPublic,
@@ -140,7 +153,7 @@ internal static class CatalogueEndpoints
                 await sorties.LotAsync(lotId, ct) is { } l ? Results.Ok(VersDto(l)) : Results.NotFound(new ErreurDto("Lot introuvable.")))
            .ExigerPermission(Permissions.StockConsulter, Permissions.StockDonner, Permissions.StockDeclarerPerime);
         api.MapPost("/stock/sorties", async (SortieStockRequete req, Pharma.Application.Stock.DeclarerSortieStock declarer, ClaimsPrincipal user, CancellationToken ct) =>
-                Results.Ok(new NombreDto(await declarer.ExecuterAsync(req.LotId, req.Quantite, req.Motif, req.Commentaire, user.UtilisateurId(), ct, req.CodesBoites))))
+                Results.Ok(new NombreDto(await declarer.ExecuterAsync(req.LotId, req.Quantite, req.Motif, req.Commentaire, user.UtilisateurId(), ct, req.CodesBoites, req.Unites))))
            // Don sans le droit : le cas d'usage refuse, et le poste propose le code d'un employé qui l'a
            .ExigerPermission(Permissions.StockDeclarerPerime, Permissions.StockDonner, Permissions.StockConsulter);
 
@@ -177,14 +190,32 @@ internal static class CatalogueEndpoints
            .ExigerPermission(Permissions.CatalogueCreer);
 
         // exclure : lots déjà au panier du poste (le lot suivant dans l'ordre FEFO est alors proposé)
-        api.MapGet("/produits/{id:long}/lot-fefo", async (long id, long[]? exclure, ObtenirLotFefo obtenir, CancellationToken ct) =>
+        api.MapGet("/produits/{id:long}/lot-fefo", async (long id, long[]? exclure, ObtenirLotFefo obtenir, AutoriserVenteDetail detail, CancellationToken ct) =>
             {
                 var resultat = await obtenir.ExecuterAsync(id, exclure, ct);
+                // Vente au détail (script 256) : le poste propose « au détail » seulement pour un produit autorisé (contenance d'au moins 2)
+                var d = resultat.Lot is null ? null : await detail.LireAsync(id, ct);
+                var unitesDetail = d is { Autorise: true, SousRegistre: false, Contenance: >= Pharma.Domain.Ventes.RegleVenteDetail.ContenanceMinimum } ? d.Contenance : null;
                 return resultat.Lot is { } lot
-                    ? Results.Ok(lot.VersDto(resultat.Ecartes))
+                    ? Results.Ok(lot.VersDto(resultat.Ecartes) with { UnitesDetail = unitesDetail })
                     : Results.NotFound(new AucunLotDto(
                         "Aucun lot vendable : rupture, péremption ou blocage.",
                         resultat.Ecartes.Select(e => e.VersDto()).ToList()));
+            })
+           .ExigerPermission(Permissions.CaisseVendre);
+
+        // Vente au détail (script 256) : lot servi à l'unité (boîte déjà ouverte d'abord), produit autorisé par le titulaire
+        api.MapGet("/produits/{id:long}/lot-detail", async (long id, AutoriserVenteDetail autoriser, ObtenirLotFefo obtenir, CancellationToken ct) =>
+            {
+                var e = await autoriser.LireAsync(id, ct);
+                if (!e.Autorise)
+                    throw new Pharma.Domain.Commun.RegleMetierException($"{e.Nom} : vente au détail non autorisée pour ce produit (fiche produit, « Vente au détail »).",
+                        Pharma.Domain.Ventes.RegleVenteDetail.ChampDetail);
+                Pharma.Domain.Ventes.RegleVenteDetail.VerifierAutorisation(e.Nom, e.Contenance, e.SousRegistre);
+                var lot = await obtenir.DetailAsync(id, e.Contenance!.Value, ct);
+                return lot is null
+                    ? Results.NotFound(new AucunLotDto("Aucune unité vendable : rupture, péremption ou blocage.", []))
+                    : Results.Ok(new LotDetailDto(lot.LotId, lot.NumeroLot, lot.DatePeremption, lot.Boites, lot.UnitesEntamees, lot.UnitesParBoite, lot.UnitesDisponibles));
             })
            .ExigerPermission(Permissions.CaisseVendre);
 
@@ -194,7 +225,7 @@ internal static class CatalogueEndpoints
     }
 
     private static LotEnStockDto VersDto(Pharma.Application.Stock.LotEnStock l) =>
-        new(l.LotId, l.ProduitId, l.Produit, l.NumeroLot, l.DatePeremption, l.Quantite, l.Bloque, l.SousRegistre, l.BoitesIdentifiees);
+        new(l.LotId, l.ProduitId, l.Produit, l.NumeroLot, l.DatePeremption, l.Quantite, l.Bloque, l.SousRegistre, l.BoitesIdentifiees, l.UnitesEntamees);
 
     private static Pharma.Application.Caisse.RemiseAutomatiqueSaisie VersSaisie(RemiseAutomatiqueSaisieDto d) =>
         new(d.ProduitId, d.Categorie, d.Pourcentage, d.Debut, d.Fin, d.Motif);

@@ -956,6 +956,12 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
             ("credit", credit), ("droits", droits), ("sms", sms), ("page", page), ("taille", taille)), null);
     public Task<(List<VendeurComptoirDto>, string?)> ValidateursBlocageAsync() =>
         GetAsync<List<VendeurComptoirDto>>("api/produits/validateurs-blocage", []);
+    /// <summary>Lot servi au détail (script 256) ; erreur si le produit n'est pas autorisé ou n'a plus d'unité vendable.</summary>
+    public Task<(LotDetailDto?, string?)> LotDetailAsync(long produitId) => GetAsync<LotDetailDto?>($"api/produits/{produitId}/lot-detail", null);
+    /// <summary>Vente au détail d'un produit (script 256).</summary>
+    public Task<(VenteDetailProduitDto?, string?)> VenteDetailProduitAsync(long id) => GetAsync<VenteDetailProduitDto?>($"api/produits/{id}/vente-detail", null);
+    public async Task<string?> EnregistrerVenteDetailProduitAsync(long id, bool autorise) =>
+        (await EnvoyerCorpsAsync<VenteDetailProduitDto, object>(HttpMethod.Put, $"api/produits/{id}/vente-detail", new(autorise))).Item2;
     public Task<(FicheProduitModifiableDto?, string?)> FicheProduitAsync(long id) => GetAsync<FicheProduitModifiableDto?>($"api/produits/{id}/fiche", null);
 
     // ---- Indications thérapeutiques (script 104) ----
@@ -1785,6 +1791,9 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public Task<(InventaireDto?, string?)> InventaireAsync(long id) => GetAsync<InventaireDto?>($"api/inventaires/{id}", null);
     public async Task<string?> CompterLotAsync(long id, long ligneId, int compte, DateOnly? dateVerifiee) =>
         (await EnvoyerCorpsAsync<ComptageRequete, object>(HttpMethod.Put, $"api/inventaires/{id}/lignes/{ligneId}", new(compte, dateVerifiee))).Item2;
+    /// <summary>Vente au détail (script 257) : unités comptées dans les boîtes ouvertes d'un lot.</summary>
+    public async Task<string?> CompterUnitesLotAsync(long id, long ligneId, int unites) =>
+        (await EnvoyerCorpsAsync<ComptageUnitesRequete, object>(HttpMethod.Put, $"api/inventaires/{id}/lignes/{ligneId}/unites", new(unites))).Item2;
     public Task<(ScanInventaireDto?, string?)> ScannerInventaireAsync(long id, string code) => PostAsync<ScanInventaireRequete, ScanInventaireDto>($"api/inventaires/{id}/scan", new(code));
     /// <param name="confirme">Comptage récent d'un collègue (moins de 10 minutes) : terminer quand même, après la question du serveur.</param>
     /// <summary>Mouvements de stock pendant le comptage (script 234) : questions « les aviez-vous comptées ? » et réponse.</summary>
@@ -2214,6 +2223,10 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         (await PostAsync<AssocierCodeChifaRequete, object>("api/caisse/codes-chifa", new(code, produitId))).Item2;
 
     // ---- Réception à l'aveugle : comptage, facture comparée, écarts ----
+    /// <summary>Durée minimale de péremption à la réception (script 255).</summary>
+    public Task<(ReglageReceptionDto?, string?)> ReglageReceptionAsync() => GetAsync<ReglageReceptionDto?>("api/achats/receptions/reglage", null);
+    public async Task<string?> EnregistrerReglageReceptionAsync(int mois) =>
+        (await EnvoyerCorpsAsync<ReglageReceptionDto, object>(HttpMethod.Put, "api/achats/receptions/reglage", new(mois))).Item2;
     public async Task<bool> ReceptionAveugleAsync() => (await GetAsync<ModeReceptionDto?>("api/achats/receptions/mode", null)).Item1?.Aveugle ?? false;
     public Task<(IdentifiantDto?, string?)> CompterLivraisonAsync(CompterLivraisonRequete r) =>
         PostAsync<CompterLivraisonRequete, IdentifiantDto>("api/achats/receptions/comptages", r);

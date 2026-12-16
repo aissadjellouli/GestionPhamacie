@@ -28,6 +28,9 @@ public sealed record LigneReceptionSaisie(
     public decimal CoutBoiteRang(int i) => !UgCoutReparti && i >= Facturees ? 0m : CoutBoite;
 }
 
+/// <summary>Lot reçu qui périme avant la durée minimale réglée (script 255).</summary>
+public sealed record LotPeremptionCourte(string Nom, string NumeroLot, DateOnly DatePeremption, int JoursRestants);
+
 public static class RegleAchats
 {
     public const int QuantiteMax = 10_000;
@@ -75,6 +78,36 @@ public static class RegleAchats
             }
         }
     }
+
+    /// <summary>Durée minimale de péremption à la réception : 0 (contrôle désactivé) à 60 mois (script 255).</summary>
+    public const int PeremptionMinMoisMax = 60;
+    /// <summary>Champ de l'erreur qui demande le motif d'un lot à péremption trop courte (l'écran propose alors la liste des motifs).</summary>
+    public const string ChampMotifPeremption = "motif_peremption";
+
+    public static void VerifierPeremptionMinMois(int mois)
+    {
+        if (mois is < 0 or > PeremptionMinMoisMax)
+            throw new RegleMetierException($"Durée minimale de péremption à la réception : de 0 (pas de contrôle) à {PeremptionMinMoisMax} mois.", "peremption_min_mois");
+    }
+
+    /// <summary>
+    /// Lots qui périment avant aujourd'hui + moisMinimum (décision du titulaire du 2026-12-15) : acceptés seulement avec un motif.
+    /// Un lot déjà périmé n'en fait pas partie : VerifierReception le refuse. moisMinimum ≤ 0 : aucun contrôle.
+    /// </summary>
+    public static IReadOnlyList<LotPeremptionCourte> PeremptionsCourtes(IEnumerable<LigneReceptionSaisie> lignes, DateOnly aujourdhui, int moisMinimum)
+    {
+        if (moisMinimum <= 0) return [];
+        var limite = aujourdhui.AddMonths(moisMinimum);
+        return lignes.Where(l => l.DatePeremption > aujourdhui && l.DatePeremption < limite)
+            .Select(l => new LotPeremptionCourte(l.Nom, l.NumeroLot, l.DatePeremption, l.DatePeremption.DayNumber - aujourdhui.DayNumber))
+            .ToList();
+    }
+
+    /// <summary>Message qui demande le motif : chaque lot avec sa date et les jours restants.</summary>
+    public static string MessagePeremptionCourte(IReadOnlyList<LotPeremptionCourte> lots, int moisMinimum) =>
+        $"Péremption trop courte (minimum {moisMinimum} mois) : "
+        + string.Join(" ; ", lots.Select(l => $"{l.Nom}, lot {l.NumeroLot}, périme le {l.DatePeremption:dd/MM/yyyy} (dans {l.JoursRestants} jour{(l.JoursRestants > 1 ? "s" : "")})"))
+        + ". Choisissez un motif pour accepter ce lot, ou refusez-le au grossiste.";
 
     /// <summary>Montant TTC d'une ligne d'achat, arrondi au centime.</summary>
     public static decimal MontantTtc(int quantite, decimal prixHt, decimal tauxTvaPct) =>

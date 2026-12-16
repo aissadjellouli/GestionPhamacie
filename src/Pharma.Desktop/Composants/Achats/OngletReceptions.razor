@@ -511,6 +511,20 @@ else
             </div>
             <p class="detail" style="margin: 0">Saisissez chaque ligne comme sur la facture : prix HT avant remise et remise en % ; le coût du stock est le prix net de remise. UG : unités gratuites comprises dans les boîtes reçues, à 0 DA ou au coût réparti (montant facturé ÷ boîtes reçues). Un PPA facturé différent du catalogue est gardé sur le lot : la caisse vend ce lot à ce prix. Le net à payer fait la dette du grossiste (TVA du catalogue). Le SHP, proposé selon la liste du produit, et le PPA sont indiqués à part : ils ne sont pas dus au grossiste. Une ligne à 0 boîte (non livrée) est ignorée.</p>
             <ValidationProduitBloque Produits="ProduitsBloques" Operation="à l’achat" Id="rec" Accord="accordBlocage" />
+            @if (motifPeremptionDemande)
+            {
+                @* Script 255 (décision du 2026-12-15) : lot qui périme avant la durée minimale réglée, accepté seulement avec un motif, journalisé *@
+                <div class="champ"><label for="rec-motif-peremption" class="requis">Motif d’accepter un lot à péremption trop courte</label>
+                    <select id="rec-motif-peremption" data-champ="motif_peremption" @bind="motifPeremption">
+                        <option value="">— choisir —</option>
+                        @foreach (var m in motifsPeremption) { <option value="@m.Code">@m.Libelle</option> }
+                    </select></div>
+                @if (motifPeremption == "autre")
+                {
+                    <div class="champ"><label for="rec-motif-peremption-texte" class="requis">Précisez</label>
+                        <input id="rec-motif-peremption-texte" data-champ="motif_texte" type="text" maxlength="200" @bind="motifPeremptionTexte" @bind:event="oninput" /></div>
+                }
+            }
             <div style="display: flex; gap: 8px">
                 <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="ValiderAsync">@(aFacturer is null ? "Valider la réception" : "Valider la facture")</button>
                 <button type="button" class="btn" disabled="@(enCours || !SaisieEnCours)" @onclick="MettreEnAttenteAsync" title="Mettre cette livraison de côté et la reprendre plus tard, depuis n’importe quel poste">⏸ Mettre en attente</button>
@@ -1092,7 +1106,9 @@ else
                 aEnvoyer.Select(l => new LigneReceptionDto(l.ProduitId, l.Nom, l.NumeroLot, l.Peremption!.Value, l.Quantite, l.Prix,
                     l.Gtin, l.Series.Count > 0 ? l.Series : null, l.LotSepare, l.EntrerBloque, l.RemisePct, l.Ppa, l.Shp,
                     l.Ug, l.UgCoutReparti, l.EcartPpa is not null && l.RemplacerPrixCatalogue)).ToList(), timbre,
-                accordBlocage.VersDto(Session.A("produits.bloquer")), dateFacture);
+                accordBlocage.VersDto(Session.A("produits.bloquer")), dateFacture,
+                motifPeremptionDemande && motifPeremption != "" ? motifPeremption : null,
+                motifPeremptionDemande && motifPeremption == "autre" ? motifPeremptionTexte : null);
 
             // Date différente d'un lot en stock ou lot bloqué : l'utilisateur choisit sur la ligne avant d'entrer en stock
             var (conflits, ec) = await Api.ConflitsReceptionAsync(Requete());
@@ -1105,25 +1121,33 @@ else
                 return;
             }
 
-            if (aFacturer is { } comptage)
+            // Lot à péremption trop courte (script 255) : le serveur désigne le champ « motif_peremption », la liste des motifs s'affiche
+            var motifExige = false;
+            void Champ(string champ, string _) { if (champ == "motif_peremption") motifExige = true; }
+            Api.ChampEnErreur += Champ;
+            try
             {
-                // Facture comparée au comptage : sans écart la livraison entre en stock, sinon elle attend la validation
-                var (f, ef) = await Api.FacturerComptageAsync(comptage.Id, Requete());
-                if (ef is not null) { erreur = ef; return; }
-                if (f!.Reception is null)
+                if (aFacturer is { } comptage)
                 {
-                    ecartFacture = f;
-                    await ChargerComptagesAsync();
-                    return;
+                    // Facture comparée au comptage : sans écart la livraison entre en stock, sinon elle attend la validation
+                    var (f, ef) = await Api.FacturerComptageAsync(comptage.Id, Requete());
+                    if (ef is not null) { erreur = ef; await DemanderMotifPeremptionAsync(motifExige); return; }
+                    if (f!.Reception is null)
+                    {
+                        ecartFacture = f;
+                        await ChargerComptagesAsync();
+                        return;
+                    }
+                    resultat = f.Reception;
                 }
-                resultat = f.Reception;
+                else
+                {
+                    var (r, e) = await Api.ReceptionnerAsync(Requete());
+                    if (e is not null) { erreur = e; await DemanderMotifPeremptionAsync(motifExige); return; }
+                    resultat = r;
+                }
             }
-            else
-            {
-                var (r, e) = await Api.ReceptionnerAsync(Requete());
-                if (e is not null) { erreur = e; return; }
-                resultat = r;
-            }
+            finally { Api.ChampEnErreur -= Champ; }
             await ChargerReceptionsAsync(1);
             await ChargerComptagesAsync();
         }
@@ -1131,6 +1155,21 @@ else
         // Étiquettes créées avec la réception : impression tout de suite
         if (resultat is not null && resultat.Lots.Sum(l => l.Etiquettes) > 0)
             await ImprimerEtiquettesAsync(resultat.ReceptionId);
+    }
+
+    // Lot à péremption trop courte (script 255) : motif demandé par le serveur, gardé jusqu'à la nouvelle réception
+    private bool motifPeremptionDemande;
+    private string motifPeremption = "";
+    private string? motifPeremptionTexte;
+    private List<MotifReglableDto> motifsPeremption = [];
+
+    private async Task DemanderMotifPeremptionAsync(bool exige)
+    {
+        if (!exige || motifPeremptionDemande) return;
+        motifPeremptionDemande = true;
+        var (liste, e) = await Api.MotifsAsync("reception_peremption_courte");
+        motifsPeremption = liste;
+        if (e is not null) erreur = e;
     }
 
     private bool impression;
@@ -1164,6 +1203,7 @@ else
         (aFacturer, ecartFacture, aRecompter, empreinteInitiale) = (null, null, null, null);
         await ChargerComptagesAsync();
         accordBlocage.Effacer();
+        (motifPeremptionDemande, motifPeremption, motifPeremptionTexte) = (false, "", null);
         controle = false;
         await RemettreScansAsync(aRemettre);
         Nav.NavigateTo("achats?onglet=receptions");
@@ -1245,6 +1285,8 @@ else
         (aFacturer, ecartFacture, aRecompter, empreinteInitiale) = (null, null, null, null);
         accordBlocage.Effacer();
         controle = false;
+        // Motif de péremption courte (script 255) : propre à une livraison, jamais repris par la suivante ni à la reprise (relecture du 2026-12-16)
+        (motifPeremptionDemande, motifPeremption, motifPeremptionTexte) = (false, "", null);
     }
 
     /// <summary>Met la saisie en attente ; renvoie son numéro, ou null (erreur affichée).</summary>

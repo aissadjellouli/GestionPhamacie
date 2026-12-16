@@ -47,7 +47,9 @@ public sealed class TicketSql(NpgsqlDataSource db) : ITicketLecture
 
         var lignes = new List<LigneTicket>();
         await using (var cmd = db.CreateCommand("""
-            SELECT COALESCE(p.nom_commercial, l.libelle), l.quantite, l.prix_unitaire, l.prix_unitaire * l.quantite, l.montant_organisme, l.shp,
+            -- Vente au détail (script 256) : la ligne dit « au détail » et compte des unités
+            SELECT COALESCE(p.nom_commercial, l.libelle) || CASE WHEN l.unites_par_boite IS NOT NULL THEN ' (au détail, unités)' ELSE '' END,
+                   l.quantite, l.prix_unitaire, l.prix_unitaire * l.quantite, l.montant_organisme, l.shp,
                    -- Prestation (script 105) : hors médicaments
                    CASE WHEN l.produit_id IS NULL THEN false
                         ELSE COALESCE((SELECT c.medicament FROM categorie_produit c WHERE c.code = p.categorie), true) END,

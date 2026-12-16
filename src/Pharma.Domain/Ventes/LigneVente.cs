@@ -16,8 +16,15 @@ public class LigneVente
     public decimal? TauxTva { get; init; }
     /// <summary>Ligne de prestation : ni produit, ni lot, ni stock, ni part de l'organisme, ni retour.</summary>
     public bool EstPrestation => TypePrestationId is not null;
+    /// <summary>Boîtes vendues ; pour une ligne au détail (<see cref="EstDetail"/>), unités vendues.</summary>
     public int Quantite { get; init; }
-    /// <summary>Prix de vente d'une boîte : PPA du lot (ou prix du catalogue) plus le SHP.</summary>
+    /// <summary>Vente au détail (script 256) : contenance de la boîte à la vente ; null : ligne vendue à la boîte.</summary>
+    public int? UnitesParBoite { get; init; }
+    /// <summary>Ligne vendue au détail : quantité en unités, prix d'une unité (RegleVenteDetail).</summary>
+    public bool EstDetail => UnitesParBoite is not null;
+    /// <summary>Vente au détail d'un lot suivi à la boîte (script 257) : boîte identifiée scannée, ouverte (ou déjà ouverte) pour cette ligne.</summary>
+    public long? BoiteOuverte { get; init; }
+    /// <summary>Prix de vente d'une boîte : PPA du lot (ou prix du catalogue) plus le SHP ; d'une unité pour une ligne au détail.</summary>
     public decimal PrixUnitaire { get => _prix; init => _prix = value; }
     private decimal _prix;
     /// <summary>Ligne reprise d'un volet Chifa : prix unitaire lu sur le volet (base de la part de l'organisme) ; null hors volet.</summary>

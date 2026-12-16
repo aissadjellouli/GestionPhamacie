@@ -16,7 +16,7 @@ public sealed class CampagnesInventaireSql(NpgsqlDataSource db) : ICampagnesInve
         JOIN produit p ON p.id = l.produit_id
         LEFT JOIN emplacement ev ON ev.id = p.emplacement_id
         LEFT JOIN emplacement er ON er.id = p.reserve_id
-        WHERE l.quantite_disponible > 0
+        WHERE (l.quantite_disponible > 0 OR l.unites_entamees > 0)
         """;
 
     private const string SelectCampagne = """

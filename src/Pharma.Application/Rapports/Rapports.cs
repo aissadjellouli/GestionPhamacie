@@ -60,7 +60,7 @@ public sealed record RetourRapport(string Ticket, DateTime DateVente, string Ven
 /// masquée comme la valeur.
 /// </summary>
 public sealed record SortieSansVente(DateTime Date, string Motif, string Produit, string Lot, int Quantite, decimal? Valeur, string Employe,
-    string? Reference, long? EmployeId = null, decimal? TvaAchat = null);
+    string? Reference, long? EmployeId = null, decimal? TvaAchat = null, int Unites = 0);
 
 /// <summary>
 /// TVA d'achat à reverser selon le motif de la sortie (réglage du titulaire, d'après son comptable ; « non » par défaut).

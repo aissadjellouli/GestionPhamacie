@@ -95,11 +95,15 @@ public sealed class PilotageSql(NpgsqlDataSource db) : IPilotage
 
         // Pertes et dons du jour et du mois (même calcul que la section « Sorties de stock sans vente » des rapports)
         PertesEtDons jour, mois;
-        await using (var cmd = db.CreateCommand("""
+        // Unités des boîtes ouvertes périmées ou cassées (script 257) : comptées dans la valeur, pas dans les boîtes
+        await using (var cmd = db.CreateCommand($"""
             WITH s AS (
                 SELECT m.cree_le, m.type, abs(m.quantite) AS q, abs(m.quantite) * COALESCE(m.prix_achat_ht, lo.prix_achat_ht) AS valeur
                 FROM mouvement_stock m JOIN lot lo ON lo.id = m.lot_id
-                WHERE m.type IN ('perime', 'casse', 'echantillon') AND m.cree_le >= date_trunc('month', current_date))
+                WHERE m.type IN ('perime', 'casse', 'echantillon') AND m.cree_le >= date_trunc('month', current_date)
+                UNION ALL
+                SELECT d.cree_le, d.type, 0, d.valeur FROM ({Caisse.VenteDetailSql.UnitesSortiesSql}) d
+                WHERE d.type IN ('perime', 'casse') AND d.cree_le >= date_trunc('month', current_date))
             SELECT COALESCE(sum(q) FILTER (WHERE type = 'perime' AND cree_le >= current_date), 0)::int,
                    COALESCE(sum(q) FILTER (WHERE type = 'casse' AND cree_le >= current_date), 0)::int,
                    COALESCE(sum(q) FILTER (WHERE type = 'echantillon' AND cree_le >= current_date), 0)::int,

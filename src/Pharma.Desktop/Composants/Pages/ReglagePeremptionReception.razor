@@ -1,0 +1,44 @@
+@inject ApiClient Api
+
+@* Script 255 (décision du titulaire du 2026-12-15) : un lot reçu qui périme avant cette durée n'entre qu'avec un motif, inscrit au journal.
+   Réglage local, enregistré à part (jamais fixé par le serveur central). *@
+<fieldset class="panneau carte-regles" aria-labelledby="t-reception-peremption">
+    <h2 id="t-reception-peremption">Péremption minimale à la réception</h2>
+    <p class="detail">Un lot livré qui périme avant cette durée n’entre en stock qu’avec un motif, choisi à la réception et inscrit au journal. Un lot déjà périmé reste toujours refusé. 0 : pas de contrôle.</p>
+    @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+    @if (message is not null) { <div class="succes" role="status">@message</div> }
+    @if (mois is not null)
+    {
+        <div class="ligne-regle">
+            <label for="r-peremption-min"><b>Refuser sans motif un lot qui périme dans moins de</b><small>@(mois == 0 ? "Contrôle désactivé." : $"Soit avant le {DateTime.Today.AddMonths(mois.Value):dd/MM/yyyy} pour une livraison reçue aujourd’hui.")</small></label>
+            <span class="valeur-regle"><input id="r-peremption-min" data-champ="peremption_min_mois" type="number" min="0" max="60" @bind="mois" /><span>mois</span></span>
+        </div>
+        <div style="display: flex; gap: 8px">
+            <button type="button" class="btn" disabled="@(enCours || mois == charge)" @onclick="EnregistrerAsync">Enregistrer la péremption minimale</button>
+        </div>
+    }
+</fieldset>
+
+@code {
+    private int? mois, charge;
+    private string? erreur, message;
+    private bool enCours;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var (r, e) = await Api.ReglageReceptionAsync();
+        erreur = e;
+        (mois, charge) = (r?.PeremptionMinMois, r?.PeremptionMinMois);
+    }
+
+    private async Task EnregistrerAsync()
+    {
+        if (mois is not { } m) return;
+        (enCours, message) = (true, null);
+        erreur = await Api.EnregistrerReglageReceptionAsync(m);
+        enCours = false;
+        if (erreur is not null) return;
+        charge = m;
+        message = m == 0 ? "Contrôle de la péremption à la réception désactivé." : $"Péremption minimale à la réception : {m} mois.";
+    }
+}

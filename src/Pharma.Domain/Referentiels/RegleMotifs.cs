@@ -38,6 +38,8 @@ public static partial class RegleMotifs
     public const string DemandeMalgreStock = "demande_malgre_stock";
     /// <summary>Raison du refus d'une demande reçue d'une officine du groupe (lot 2c, script 225) ; « Autre » avec un texte.</summary>
     public const string RefusDemandeConfrere = "refus_demande_confrere";
+    /// <summary>Raison d'accepter un lot reçu à péremption trop courte (script 255) ; « Autre » avec un texte.</summary>
+    public const string ReceptionPeremptionCourte = "reception_peremption_courte";
     public const string Autre = "autre";
     /// <summary>Mise en attente pour un produit manquant : les produits dus au patient sont gardés avec la vente en attente.</summary>
     public const string ProduitManquant = "produit_manquant";
@@ -50,13 +52,14 @@ public static partial class RegleMotifs
         (VoletAbsent, "Vente Chifa sans n° de facture"), (ChifaExclusion, "Exclusion d’une vente Chifa"),
         (MajorationChifa, "Types de majoration Chifa"), (RetourClient, "Retour d’un produit par le patient"),
         (RejetChifa, "Rejet d’une facture Chifa"), (ReseauMalgreEquivalent, "Recherche ailleurs malgré un équivalent en stock"),
-        (DemandeMalgreStock, "Demande à un confrère malgré le stock"), (RefusDemandeConfrere, "Refus d’une demande d’un confrère")
+        (DemandeMalgreStock, "Demande à un confrère malgré le stock"), (RefusDemandeConfrere, "Refus d’une demande d’un confrère"),
+        (ReceptionPeremptionCourte, "Lot reçu à péremption trop courte")
     ];
 
     public static bool ListeConnue(string? liste) => Listes.Any(l => l.Code == liste);
 
     /// <summary>Ajout de motifs : tiroir, attente et charges ; pas les sorties ni les retours (codes fixés par la base).</summary>
-    public static bool AjoutPermis(string liste) => liste is Tiroir or Attente or Charge or VoletAbsent or ChifaExclusion or MajorationChifa or RetourClient or RejetChifa or ReseauMalgreEquivalent or DemandeMalgreStock or RefusDemandeConfrere;
+    public static bool AjoutPermis(string liste) => liste is Tiroir or Attente or Charge or VoletAbsent or ChifaExclusion or MajorationChifa or RetourClient or RejetChifa or ReseauMalgreEquivalent or DemandeMalgreStock or RefusDemandeConfrere or ReceptionPeremptionCourte;
 
     /// <summary>Préfixe des codes des motifs créés par un modèle du serveur central (D5) : jamais produit par un code local.</summary>
     public const string PrefixeCodeCentral = "c_";

@@ -66,6 +66,8 @@ public sealed class ProduitsModificationSql(NpgsqlDataSource db) : IProduitsModi
             dci.Parameters.AddWithValue(nomDci);
             dciId = (long)(await dci.ExecuteScalarAsync(ct))!;
         }
+        // Vente au détail (relecture du 2026-12-16) : contenance figée tant que le produit est vendu au détail ou a des unités entamées
+        await Catalogue.VenteDetailProduitsSql.ExigerContenanceModifiableAsync(cnx, tx, f.Id, f.Contenance, ct);
         // DCI changée : la confirmation de classe du titulaire (080) tombe, elle portait sur l'ancienne DCI
         await using var cmd = new NpgsqlCommand("""
             UPDATE produit SET nom_commercial = $2, dci_id = $3, dosage = $4, forme = $5, code_barre = $6, prix_public = $7,

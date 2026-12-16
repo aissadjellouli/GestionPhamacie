@@ -67,6 +67,25 @@
                     · Classe : @Libelles.Classe(f.Classe) (se confirme dans Administration › Nomenclature).
                 </p>
             </div>
+            @* Vente au détail (script 256, décisions du titulaire du 2026-12-15) : autorisée par qui a le droit des réglages, avec une contenance
+               saisie d'au moins 2 ; jamais un psychotrope ni un stupéfiant, jamais en tiers payant *@
+            @if (detail is { } d)
+            {
+                <div class="achats-ligne" style="align-items: center">
+                    <label class="case" title="@(Session.A("catalogue.vente_detail") ? null : "Droit « autoriser la vente au détail » nécessaire (donné par le titulaire)")">
+                        <input type="checkbox" data-champ="detail" disabled="@(!Session.A("catalogue.vente_detail") || (!d.Permis && !venteDetail))" @bind="venteDetail" />
+                        <span>Vente au détail (à l’unité)</span>
+                    </label>
+                    <p class="detail" style="margin: 0; flex: 1 1 400px">
+                        @if (!d.Permis) { <text>Psychotrope ou stupéfiant : jamais vendu au détail.</text> }
+                        else if (f.Contenance is { } c && c >= 2 && f.PrixPublic > 0)
+                        {
+                            <text>@c unités par boîte · une unité : @Libelles.Dinars(Math.Round(f.PrixPublic / c, 2, MidpointRounding.AwayFromZero), 2) (prix public hors SHP ; à la caisse, prix de la boîte du lot ÷ @c). Jamais en tiers payant.</text>
+                        }
+                        else { <text>Saisissez la contenance (au moins 2 unités par boîte) pour autoriser la vente au détail.</text> }
+                    </p>
+                </div>
+            }
             @* Indications thérapeutiques (script 104) : recherche au comptoir par indication (« toux », « fièvre ») *@
             <div class="achats-ligne" style="align-items: flex-end">
                 <ChampSuggestions TItem="IndicationDto" @ref="champIndication" Id="mp-indication" Rechercher="ChercherIndicationsAsync" TexteDe="i => i.Libelle"
@@ -118,6 +137,9 @@
     }
 
     private Fiche? fiche;
+    // Vente au détail (script 256) : état lu avec la fiche, enregistré après la fiche (la contenance saisie d'abord)
+    private VenteDetailProduitDto? detail;
+    private bool venteDetail;
     private string? erreur, message;
     private bool enCours;
     private List<IndicationDto> indications = [];
@@ -149,6 +171,9 @@
             var (liste, ei) = await Api.IndicationsDuProduitAsync(p.Id);
             indications = liste;
             erreur ??= ei;
+            var (vd, ed) = await Api.VenteDetailProduitAsync(p.Id);
+            (detail, venteDetail) = (vd, vd?.Autorise ?? false);
+            erreur ??= ed;
         }
         fiche = f is null ? null : new Fiche
         {
@@ -174,8 +199,13 @@
                 erreur = $"Produit enregistré, mais pas ses indications : {ei}";
                 return;
             }
+            if (detail is { } d && d.Autorise != venteDetail && await Api.EnregistrerVenteDetailProduitAsync(f.Id, venteDetail) is { } evd)
+            {
+                erreur = $"Produit enregistré, mais pas la vente au détail : {evd}";
+                return;
+            }
             message = $"« {f.NomCommercial.Trim()} » enregistré.{(information is null ? "" : " " + information)}";
-            fiche = null;
+            (fiche, detail) = (null, null);
         }
         finally { enCours = false; }
     }

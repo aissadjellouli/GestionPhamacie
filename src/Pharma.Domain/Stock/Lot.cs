@@ -15,6 +15,8 @@ public class Lot
     public string NumeroLot { get; init; } = "";
     public DateOnly DatePeremption { get; init; }
     public int QuantiteDisponible { get; init; }
+    /// <summary>Unités restantes des boîtes ouvertes pour la vente au détail (script 256), hors <see cref="QuantiteDisponible"/>.</summary>
+    public int UnitesEntamees { get; init; }
     public decimal PrixAchatHt { get; init; }
     /// <summary>Prix public facturé du lot (vignette) ; null : prix public du catalogue.</summary>
     public decimal? Ppa { get; init; }
@@ -43,6 +45,28 @@ public class Lot
         if (QuantiteDisponible <= 0)
             throw new RegleMetierException($"Lot {NumeroLot} épuisé.");
     }
+
+    /// <summary>
+    /// Vente au détail (script 256) : lot ni bloqué ni périmé, avec des boîtes entières ou des unités entamées (une boîte ouverte suffit).
+    /// </summary>
+    public void VerifierVendableAuDetail(DateOnly aujourdhui)
+    {
+        if (Bloque)
+            throw new RegleMetierException($"Lot {NumeroLot} bloqué : {MotifBlocage ?? "sans motif"}.");
+        if (EstPerime(aujourdhui))
+            throw new RegleMetierException($"Lot {NumeroLot} périmé depuis le {DatePeremption:dd/MM/yyyy}.");
+        if (QuantiteDisponible <= 0 && UnitesEntamees <= 0)
+            throw new RegleMetierException($"Lot {NumeroLot} épuisé.");
+    }
+
+    /// <summary>
+    /// Lot servi au détail (script 256) : d'abord un lot dont une boîte est déjà ouverte (le moins de boîtes entamées possible), le plus
+    /// proche de sa péremption ; sinon le lot FEFO. Jamais un lot bloqué, périmé ou épuisé.
+    /// </summary>
+    public static Lot? PourDetail(IEnumerable<Lot> lots, DateOnly aujourdhui) =>
+        lots.Where(l => !l.Bloque && !l.EstPerime(aujourdhui) && (l.QuantiteDisponible > 0 || l.UnitesEntamees > 0))
+            .OrderByDescending(l => l.UnitesEntamees > 0).ThenBy(l => l.DatePeremption).ThenBy(l => l.Id)
+            .FirstOrDefault();
 
     /// <summary>Lot à servir en premier : celui qui expire le plus tôt (FEFO).</summary>
     public static Lot? Fefo(IEnumerable<Lot> lots, DateOnly aujourdhui) =>

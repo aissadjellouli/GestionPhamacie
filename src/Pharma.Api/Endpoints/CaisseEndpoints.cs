@@ -18,11 +18,16 @@ internal static class CaisseEndpoints
 
         // Boîte scannée : lot exact servi, et avertissement si un lot proche de la péremption doit partir avant ; Data Matrix lu en partie
         // seulement (2026-12-14) : alerte non bloquante, rendue même sans lot désigné (204 seulement s'il n'y a ni boîte ni alerte)
-        caisse.MapPost("/boite", async (CodeRequete req, ControlerBoiteCaisse controler, ClaimsPrincipal user, CancellationToken ct) =>
+        caisse.MapPost("/boite", async (CodeRequete req, ControlerBoiteCaisse controler, Pharma.Application.Catalogue.AutoriserVenteDetail detail,
+                ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var scan = await controler.LireAsync(req.Code, user.UtilisateurId(), ct);
                 if (scan.Boite is not { } b) return scan.DonneesNonLues ? Results.Ok(new ScanBoiteCaisseDto(null, true)) : Results.NoContent();
-                LotFefoDto Lot(LotCaisse l) => new(l.LotId, l.NumeroLot, l.DatePeremption, l.Quantite, l.Fournisseur, [], b.StockProduit);
+                // Vente au détail (relecture du 2026-12-16) : comme lot-fefo, « au détail » proposé pour un produit autorisé ; une boîte
+                // identifiée scannée est celle qu'on ouvre (script 257)
+                var d = await detail.LireAsync(b.ProduitId, ct);
+                var unitesDetail = d is { Autorise: true, SousRegistre: false, Contenance: >= Pharma.Domain.Ventes.RegleVenteDetail.ContenanceMinimum } ? d.Contenance : null;
+                LotFefoDto Lot(LotCaisse l) => new(l.LotId, l.NumeroLot, l.DatePeremption, l.Quantite, l.Fournisseur, [], b.StockProduit, unitesDetail);
                 return Results.Ok(new ScanBoiteCaisseDto(new BoiteCaisseDto(b.ProduitId, b.Produit, b.PrixPublic, b.StockProduit, Lot(b.Lot),
                     b.LotConseille is null ? null : Lot(b.LotConseille), b.Avertissement, b.Emplacement, b.CouleurAvertissement, b.BoiteId),
                     scan.DonneesNonLues));
@@ -456,7 +461,7 @@ internal static class CaisseEndpoints
         catch (ArgumentException) { throw new RegleMetierException($"Mode de paiement inconnu : {d.Mode}."); }
 
         var commande = new CommandeVente(
-            d.Lignes.Requise().Select(l => new LigneCommande(l.ProduitId, l.LotId, l.Quantite, l.Boites, l.RaisonLot, l.TypePrestationId, l.InstanceLigneId, l.HorsTiersPayant, l.AutreProduitQuePrescrit)).ToList(),
+            d.Lignes.Requise().Select(l => new LigneCommande(l.ProduitId, l.LotId, l.Quantite, l.Boites, l.RaisonLot, l.TypePrestationId, l.InstanceLigneId, l.HorsTiersPayant, l.AutreProduitQuePrescrit, l.Detail)).ToList(),
             d.TiersPayant, d.OrganismeId, d.TauxTiersPayant, d.PatientId,
             d.Ordonnance is { } o ? new OrdonnanceSaisie(o.MedecinId, o.DatePrescription, o.Numero, o.JetonScan, o.TexteReconnu,
                 o.PorteurNom is null && o.PorteurAdresse is null && o.PorteurPiece is null ? null : new PorteurOrdonnance(o.PorteurNom, o.PorteurAdresse, o.PorteurPiece),

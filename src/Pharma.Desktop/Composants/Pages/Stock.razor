@@ -142,7 +142,8 @@
                             <td class="principal" title="@($"{l.NomCommercial} · {Detail(l)} · grossistes : {grossistes}")">
                                 <span class="nom">@l.NomCommercial</span><span class="detail">@Detail(l) · @Rangement(l)</span>
                             </td>
-                            <td class="nombre">@l.Stock</td>
+                            @* Vente au détail (script 256) : unités des boîtes ouvertes à côté des boîtes entières *@
+                            <td class="nombre" title="@(l.UnitesEntamees > 0 ? $"{l.Stock} boîte(s) entière(s) et {l.UnitesEntamees} unité(s) de boîtes ouvertes (vente au détail)" : null)">@l.Stock@(l.UnitesEntamees > 0 ? $" + {l.UnitesEntamees} u." : "")</td>
                             <td>@Couverture(l)</td>
                             <td>@(l.PremierePeremption is { } d ? Libelles.MoisAnnee(d) : "—")</td>
                             <td><span class="pastille @ClasseStatut(l)">@LibelleStatut(l)</span></td>

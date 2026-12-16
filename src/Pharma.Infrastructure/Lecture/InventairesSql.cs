@@ -26,7 +26,7 @@ public sealed class InventairesSql(NpgsqlDataSource db, Pharma.Application.Secur
         JOIN produit p ON p.id = l.produit_id
         LEFT JOIN emplacement ev ON ev.id = p.emplacement_id
         LEFT JOIN emplacement er ON er.id = p.reserve_id
-        WHERE l.quantite_disponible > 0
+        WHERE (l.quantite_disponible > 0 OR l.unites_entamees > 0)
         """;
 
     public async Task<ParametresInventaire> ParametresAsync(CancellationToken ct = default)
@@ -142,7 +142,7 @@ public sealed class InventairesSql(NpgsqlDataSource db, Pharma.Application.Secur
         int lignes;
         await using (var cmd = new NpgsqlCommand($"""
             INSERT INTO ligne_inventaire (inventaire_id, lot_id)
-            SELECT $1, l.id FROM lot l WHERE l.produit_id = $2 AND l.quantite_disponible > 0 AND NOT EXISTS ({DejaEnCours("l.id")})
+            SELECT $1, l.id FROM lot l WHERE l.produit_id = $2 AND (l.quantite_disponible > 0 OR l.unites_entamees > 0) AND NOT EXISTS ({DejaEnCours("l.id")})
             """, cnx, tx))
         {
             cmd.Parameters.AddWithValue(id);
@@ -192,7 +192,8 @@ public sealed class InventairesSql(NpgsqlDataSource db, Pharma.Application.Secur
         await using var lignes = db.CreateCommand("""
             SELECT li.id, l.id, p.nom_commercial, l.numero_lot, l.date_peremption, l.date_a_verifier,
                    concat_ws(' + réserve ', ev.code, er.code), COALESCE(vl.prix_unitaire, l.prix_achat_ht), li.compte, li.date_verifiee, li.statut,
-                   li.theorique, li.ecart, li.valeur_ecart, p.id, rs.utilisateur_id, ur.nom_complet
+                   li.theorique, li.ecart, li.valeur_ecart, p.id, rs.utilisateur_id, ur.nom_complet,
+                   li.compte_unites, li.theorique_unites, l.unites_entamees, p.contenance
             FROM ligne_inventaire li
             JOIN lot l ON l.id = li.lot_id
             LEFT JOIN v_valeur_lot vl ON vl.lot_id = l.id
@@ -212,7 +213,8 @@ public sealed class InventairesSql(NpgsqlDataSource db, Pharma.Application.Secur
                 rl.GetBoolean(5), rl.IsDBNull(6) || rl.GetString(6) == "" ? null : rl.GetString(6), rl.GetDecimal(7),
                 rl.IsDBNull(8) ? null : rl.GetInt32(8), rl.IsDBNull(9) ? null : rl.GetFieldValue<DateOnly>(9), rl.GetString(10),
                 rl.IsDBNull(11) ? null : rl.GetInt32(11), rl.IsDBNull(12) ? null : rl.GetInt32(12), rl.IsDBNull(13) ? null : rl.GetDecimal(13),
-                rl.GetInt64(14), comptes.GetValueOrDefault(rl.GetInt64(0)) ?? [], rl.IsDBNull(15) ? null : rl.GetInt64(15), rl.IsDBNull(16) ? null : rl.GetString(16)));
+                rl.GetInt64(14), comptes.GetValueOrDefault(rl.GetInt64(0)) ?? [], rl.IsDBNull(15) ? null : rl.GetInt64(15), rl.IsDBNull(16) ? null : rl.GetString(16),
+                rl.IsDBNull(17) ? null : rl.GetInt32(17), rl.IsDBNull(18) ? null : rl.GetInt32(18), rl.GetInt32(19), rl.IsDBNull(20) ? null : rl.GetInt32(20)));
         return entete with { Lignes = liste };
     }
 
@@ -277,6 +279,27 @@ public sealed class InventairesSql(NpgsqlDataSource db, Pharma.Application.Secur
         cmd.Parameters.AddWithValue((int)total);
         cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)dateVerifiee ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Date });
         cmd.Parameters.AddWithValue(utilisateurId);
+        if (await cmd.ExecuteNonQueryAsync(ct) == 0)
+            throw new RegleMetierException("Cet inventaire n’est plus en cours : le comptage n’est pas enregistré.");
+        await tx.CommitAsync(ct);
+    }
+
+    /// <summary>
+    /// Vente au détail (script 257) : unités comptées dans les boîtes ouvertes du lot ; les unités entamées du lot sont relues au même
+    /// instant, sous le même verrou que le comptage des boîtes.
+    /// </summary>
+    public async Task EnregistrerUnitesAsync(long ligneId, int unites, long utilisateurId, CancellationToken ct = default)
+    {
+        await using var cnx = await db.OpenConnectionAsync(ct);
+        await using var tx = await cnx.BeginTransactionAsync(ct);
+        await ExigerEnCoursAsync(cnx, tx, ligneId, ct);
+        await VerrouLotAsync(cnx, tx, ligneId, ct);
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE ligne_inventaire li SET compte_unites = $2, theorique_unites = l.unites_entamees
+            FROM lot l WHERE li.id = $1 AND l.id = li.lot_id
+            """, cnx, tx);
+        cmd.Parameters.AddWithValue(ligneId);
+        cmd.Parameters.AddWithValue(unites);
         if (await cmd.ExecuteNonQueryAsync(ct) == 0)
             throw new RegleMetierException("Cet inventaire n’est plus en cours : le comptage n’est pas enregistré.");
         await tx.CommitAsync(ct);
@@ -408,7 +431,7 @@ public sealed class InventairesSql(NpgsqlDataSource db, Pharma.Application.Secur
         }
         await using (var cmd = new NpgsqlCommand($"""
             INSERT INTO ligne_inventaire (inventaire_id, lot_id)
-            SELECT $1, l.id FROM lot l JOIN produit p ON p.id = l.produit_id WHERE p.sensible AND p.actif AND l.quantite_disponible > 0
+            SELECT $1, l.id FROM lot l JOIN produit p ON p.id = l.produit_id WHERE p.sensible AND p.actif AND (l.quantite_disponible > 0 OR l.unites_entamees > 0)
               AND NOT EXISTS ({DejaEnCours("l.id")})
             """, cnx, tx))
         {
@@ -472,15 +495,20 @@ public sealed class InventairesSql(NpgsqlDataSource db, Pharma.Application.Secur
         }
 
         // Comptes relus sous le verrou : les écarts ont été calculés sur une lecture antérieure ; si un comptage a changé entre-temps, rien n'est ajusté
-        var relus = new Dictionary<long, (int? Compte, int? Theorique)>();
-        await using (var cmd = new NpgsqlCommand("SELECT id, compte, theorique FROM ligne_inventaire WHERE inventaire_id = $1 FOR UPDATE", cnx, tx))
+        var relus = new Dictionary<long, (int? Compte, int? Theorique, int? CompteUnites, int? TheoriqueUnites)>();
+        await using (var cmd = new NpgsqlCommand(
+            "SELECT id, compte, theorique, compte_unites, theorique_unites FROM ligne_inventaire WHERE inventaire_id = $1 FOR UPDATE", cnx, tx))
         {
             cmd.Parameters.AddWithValue(id);
             await using var r = await cmd.ExecuteReaderAsync(ct);
-            while (await r.ReadAsync(ct)) relus[r.GetInt64(0)] = (r.IsDBNull(1) ? null : r.GetInt32(1), r.IsDBNull(2) ? null : r.GetInt32(2));
+            while (await r.ReadAsync(ct))
+                relus[r.GetInt64(0)] = (r.IsDBNull(1) ? null : r.GetInt32(1), r.IsDBNull(2) ? null : r.GetInt32(2),
+                    r.IsDBNull(3) ? null : r.GetInt32(3), r.IsDBNull(4) ? null : r.GetInt32(4));
         }
+        // Unités des boîtes ouvertes (script 257) : un comptage d'unités changé pendant la clôture refuse aussi
         if (relus.Count != decisions.Count || decisions.Any(d => !relus.TryGetValue(d.LigneId, out var lu)
-                || lu.Compte is null || (d.Compte is not null && (d.Compte != lu.Compte || d.Theorique != lu.Theorique))))
+                || lu.Compte is null || (d.Compte is not null && (d.Compte != lu.Compte || d.Theorique != lu.Theorique))
+                || d.CompteUnites != lu.CompteUnites || (d.CompteUnites is not null && d.TheoriqueUnites != lu.TheoriqueUnites)))
             throw new RegleMetierException("Un comptage a changé pendant la clôture : rouvrez l’inventaire et terminez-le à nouveau.");
         // Lots de l'inventaire verrouillés d'emblée, produits puis lots (id croissant), même ordre que la vente : pas d'interblocage avec un poste
         // qui vend pendant la clôture (revue du 2026-12-05)
@@ -508,16 +536,21 @@ public sealed class InventairesSql(NpgsqlDataSource db, Pharma.Application.Secur
         {
             var statut = d.Decision switch { DecisionEcart.Conforme => "conforme", DecisionEcart.Ajuste => "ajuste", _ => "a_valider" };
             await using (var cmd = new NpgsqlCommand(
-                "UPDATE ligne_inventaire SET ecart = $2, valeur_ecart = $3, statut = $4 WHERE id = $1", cnx, tx))
+                "UPDATE ligne_inventaire SET ecart = $2, valeur_ecart = $3, statut = $4, ecart_unites = $5, valeur_ecart_unites = $6 WHERE id = $1", cnx, tx))
             {
                 cmd.Parameters.AddWithValue(d.LigneId);
                 cmd.Parameters.AddWithValue(d.Ecart);
                 cmd.Parameters.AddWithValue(d.ValeurEcart);
                 cmd.Parameters.AddWithValue(statut);
+                cmd.Parameters.Add(new NpgsqlParameter { Value = d.CompteUnites is null ? DBNull.Value : d.EcartUnites, NpgsqlDbType = NpgsqlDbType.Integer });
+                cmd.Parameters.Add(new NpgsqlParameter { Value = d.CompteUnites is null ? DBNull.Value : d.ValeurEcartUnites, NpgsqlDbType = NpgsqlDbType.Numeric });
                 await cmd.ExecuteNonQueryAsync(ct);
             }
             if (d.Decision == DecisionEcart.Ajuste)
+            {
                 await Ajuster(cnx, tx, d.LigneId, d.Ecart, $"Inventaire n° {id} (rayon {rayon})", utilisateurId, ct);
+                await AjusterUnites(cnx, tx, d.LigneId, d.EcartUnites, $"Inventaire n° {id} (rayon {rayon})", utilisateurId, ct);
+            }
         }
 
         // Dates confirmées pendant le comptage : le lot n'est plus « date à vérifier » (un lot dont la date a été corrigée entre-temps n'est pas touché)
@@ -578,6 +611,28 @@ public sealed class InventairesSql(NpgsqlDataSource db, Pharma.Application.Secur
         await mvt.ExecuteNonQueryAsync(ct);
     }
 
+    /// <summary>
+    /// Écart en unités des boîtes ouvertes (script 257), appliqué aux unités entamées ACTUELLES du lot : en moins, retirées des boîtes
+    /// sans identité puis des boîtes identifiées ouvertes (une boîte vidée passe « manquante ») ; en plus, ajoutées aux boîtes ouvertes
+    /// sans identité. Mouvement d'unités « inventaire ».
+    /// </summary>
+    private static async Task AjusterUnites(NpgsqlConnection cnx, NpgsqlTransaction tx, long ligneId, int ecart, string reference, long utilisateurId,
+        CancellationToken ct)
+    {
+        if (ecart == 0) return;
+        long lotId;
+        await using (var cmd = new NpgsqlCommand("SELECT lot_id FROM ligne_inventaire WHERE id = $1", cnx, tx))
+        {
+            cmd.Parameters.AddWithValue(ligneId);
+            lotId = (long)(await cmd.ExecuteScalarAsync(ct))!;
+        }
+        if (ecart < 0)
+            await Caisse.VenteDetailSql.RetirerAsync(cnx, tx, lotId, -ecart, "inventaire", "manquante", "inventaire", reference, utilisateurId, ct,
+                auPlusLeStock: true);
+        else
+            await Caisse.VenteDetailSql.AjouterAsync(cnx, tx, lotId, ecart, "inventaire", reference, utilisateurId, ct);
+    }
+
     public async Task AnnulerAsync(long id, CancellationToken ct = default)
     {
         await using var cmd = db.CreateCommand("UPDATE inventaire SET statut = 'annule', termine_le = now() WHERE id = $1 AND statut = 'en_cours'");
@@ -589,20 +644,21 @@ public sealed class InventairesSql(NpgsqlDataSource db, Pharma.Application.Secur
     {
         await using var cmd = db.CreateCommand("""
             SELECT li.id, i.id, i.rayon, p.nom_commercial, l.numero_lot, li.theorique, li.compte, li.ecart, li.valeur_ecart,
-                   u.nom_complet, li.compte_le, i.campagne_id
+                   u.nom_complet, li.compte_le, i.campagne_id, li.ecart_unites, li.valeur_ecart_unites
             FROM ligne_inventaire li
             JOIN inventaire i ON i.id = li.inventaire_id
             JOIN lot l ON l.id = li.lot_id
             JOIN produit p ON p.id = l.produit_id
             JOIN utilisateur u ON u.id = li.compte_par
             WHERE li.statut = 'a_valider'
-            ORDER BY abs(li.valeur_ecart) DESC
+            ORDER BY abs(li.valeur_ecart + COALESCE(li.valeur_ecart_unites, 0)) DESC
             """);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         var liste = new List<EcartAValider>();
         while (await r.ReadAsync(ct))
             liste.Add(new EcartAValider(r.GetInt64(0), r.GetInt64(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetInt32(5),
-                r.GetInt32(6), r.GetInt32(7), r.GetDecimal(8), r.GetString(9), r.GetDateTime(10), r.IsDBNull(11) ? null : r.GetInt64(11)));
+                r.GetInt32(6), r.GetInt32(7), r.GetDecimal(8), r.GetString(9), r.GetDateTime(10), r.IsDBNull(11) ? null : r.GetInt64(11),
+                r.IsDBNull(12) ? null : r.GetInt32(12), r.IsDBNull(13) ? null : r.GetDecimal(13)));
         return liste;
     }
 
@@ -610,11 +666,11 @@ public sealed class InventairesSql(NpgsqlDataSource db, Pharma.Application.Secur
     {
         await using var cnx = await db.OpenConnectionAsync(ct);
         await using var tx = await cnx.BeginTransactionAsync(ct);
-        int ecart;
+        int ecart, ecartUnites;
         long inventaireId;
         await using (var cmd = new NpgsqlCommand("""
             UPDATE ligne_inventaire SET statut = $2, decide_par = $3, decide_le = now()
-            WHERE id = $1 AND statut = 'a_valider' RETURNING ecart, inventaire_id
+            WHERE id = $1 AND statut = 'a_valider' RETURNING ecart, inventaire_id, COALESCE(ecart_unites, 0)
             """, cnx, tx))
         {
             cmd.Parameters.AddWithValue(ligneId);
@@ -622,10 +678,13 @@ public sealed class InventairesSql(NpgsqlDataSource db, Pharma.Application.Secur
             cmd.Parameters.AddWithValue(utilisateurId);
             await using var r = await cmd.ExecuteReaderAsync(ct);
             if (!await r.ReadAsync(ct)) throw new RegleMetierException("Cet écart a déjà été traité.");
-            (ecart, inventaireId) = (r.GetInt32(0), r.GetInt64(1));
+            (ecart, inventaireId, ecartUnites) = (r.GetInt32(0), r.GetInt64(1), r.GetInt32(2));
         }
         if (valider)
+        {
             await Ajuster(cnx, tx, ligneId, ecart, $"Inventaire n° {inventaireId}, écart validé par le titulaire", utilisateurId, ct);
+            await AjusterUnites(cnx, tx, ligneId, ecartUnites, $"Inventaire n° {inventaireId}, écart validé par le titulaire", utilisateurId, ct);
+        }
         await tx.CommitAsync(ct);
     }
 

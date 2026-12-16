@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/officine/001 à 254 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/officine/001 à 257 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration/officine depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -14,7 +14,8 @@
 -- Puis : database/init/officine/03_seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
 -- par les scripts 001 à 233 (233 à 253 ajoutés à la main, en fin de fichier ; 254 reporté à la main à sa place dans le dump : colonnes,
--- contraintes, commentaires et index de patient et demande_patient, fonction patients_inactifs_anonymiser) ; à régénérer à chaque nouveau script.
+-- contraintes, commentaires et index de patient et demande_patient, fonction patients_inactifs_anonymiser ; 256 et 257 reportés de même :
+-- vente au détail) ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -1296,6 +1297,22 @@ $$;
 
 
 --
+-- Name: boites_vendues(integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.boites_vendues(p_quantite integer, p_unites_par_boite integer) RETURNS numeric
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    AS $$ SELECT p_quantite::numeric / COALESCE(NULLIF(p_unites_par_boite, 0), 1) $$;
+
+
+--
+-- Name: FUNCTION boites_vendues(p_quantite integer, p_unites_par_boite integer); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.boites_vendues(p_quantite integer, p_unites_par_boite integer) IS 'Script 257 : boîtes équivalentes d''une ligne de vente (vente au détail : unités ÷ contenance)';
+
+
+--
 -- Name: clore_demande_confrere_panier(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2472,7 +2489,8 @@ CREATE FUNCTION public.lots_delaisses(p_produit_id bigint DEFAULT NULL::bigint) 
           AND b.date_peremption >= a.date_peremption
     ),
     ventes AS (
-        SELECT pa.a_id, v.utilisateur_id, sum(lv.quantite)::int AS boites, bool_or(lv.raison_lot = 'introuvable') AS introuvable
+        SELECT pa.a_id, v.utilisateur_id, sum(ceil(lv.quantite::numeric / COALESCE(lv.unites_par_boite, 1)))::int AS boites,  -- détail (257) : boîte ouverte = 1
+               bool_or(lv.raison_lot = 'introuvable') AS introuvable
         FROM paires pa
         JOIN ligne_vente lv ON lv.lot_id = pa.b_id
         JOIN vente v ON v.id = lv.vente_id AND v.statut = 'validee' AND v.date_vente >= pa.depuis
@@ -2565,9 +2583,9 @@ BEGIN
     END IF;
     IF TG_OP = 'INSERT' THEN
         v_operation := 'verifier';
-    ELSIF OLD.statut = 'en_stock' AND NEW.statut = 'vendue' THEN
-        v_operation := 'decommissionner';
-    ELSIF OLD.statut = 'vendue' AND NEW.statut = 'en_stock' THEN
+    ELSIF OLD.statut IN ('en_stock', 'entamee') AND NEW.statut = 'vendue' THEN
+        v_operation := 'decommissionner';   -- script 257 : boîte vendue au détail, épuisée
+    ELSIF OLD.statut = 'vendue' AND NEW.statut IN ('en_stock', 'entamee') THEN
         v_operation := 'reactiver';
     ELSE
         RETURN NULL;
@@ -6348,10 +6366,11 @@ $$;
 CREATE FUNCTION public.ventes_lot(p_produit_id bigint, p_numero_lot text) RETURNS TABLE(o_patient text, o_telephone text, o_date_vente timestamp with time zone, o_ticket text, o_boites bigint)
     LANGUAGE sql STABLE
     AS $$
-    -- Aussi les ventes d'avant l'étiquetage par boîte ; une vente dont toutes les boîtes du lot ont été rendues est masquée
+    -- Aussi les ventes d'avant l'étiquetage par boîte ; une vente dont toutes les boîtes du lot ont été rendues est masquée ;
+    -- vente au détail (script 257) : unités ramenées en boîtes entamées (7 comprimés d'une boîte de 30 : 1 boîte)
     SELECT COALESCE(NULLIF(btrim(COALESCE(pt.nom, '') || ' ' || COALESCE(pt.prenom, '')), ''),
                     'Vente anonyme'),
-           pt.telephone, v.date_vente, v.numero, SUM(greatest(lv.quantite - COALESCE(rd.rendues, 0), 0))::bigint
+           pt.telephone, v.date_vente, v.numero, SUM(ceil(greatest(lv.quantite - COALESCE(rd.rendues, 0), 0)::numeric / COALESCE(lv.unites_par_boite, 1)))::bigint
     FROM ligne_vente lv
     JOIN vente v     ON v.id = lv.vente_id
     JOIN lot l       ON l.id = lv.lot_id
@@ -6361,7 +6380,7 @@ CREATE FUNCTION public.ventes_lot(p_produit_id bigint, p_numero_lot text) RETURN
     WHERE l.produit_id = p_produit_id AND l.numero_lot = p_numero_lot
       AND v.statut = 'validee'
     GROUP BY pt.nom, pt.prenom, pt.telephone, v.date_vente, v.numero
-    HAVING SUM(greatest(lv.quantite - COALESCE(rd.rendues, 0), 0)) > 0
+    HAVING SUM(ceil(greatest(lv.quantite - COALESCE(rd.rendues, 0), 0)::numeric / COALESCE(lv.unites_par_boite, 1))) > 0
     ORDER BY v.date_vente DESC;
 $$;
 
@@ -6643,16 +6662,15 @@ BEGIN
         RETURN NULL;
     END IF;
     SELECT * INTO prm FROM parametre_tracabilite WHERE id = 1;
-
-    -- Boîtes scannées : lignes produit seulement (une prestation n'a pas de boîte, script 105)
+    -- Boîtes scannées : lignes produit seulement (une prestation n'a pas de boîte, script 105) ; une ligne vendue au détail
+    -- (script 257) compte des unités, sa boîte ouverte est suivie par boite.unites_restantes
     IF prm.boite_obligatoire AND EXISTS (
         SELECT 1 FROM ligne_vente lv
-        WHERE lv.vente_id = NEW.id AND lv.lot_id IS NOT NULL
+        WHERE lv.vente_id = NEW.id AND lv.lot_id IS NOT NULL AND lv.unites_par_boite IS NULL
           AND lv.quantite <> (SELECT count(*) FROM boite b WHERE b.ligne_vente_id = lv.id)
     ) THEN
         RAISE EXCEPTION 'Chaque boîte vendue doit être scannée';
     END IF;
-
     IF NEW.patient_id IS NULL AND (
            prm.patient_obligatoire = 'toujours'
         OR (prm.patient_obligatoire = 'ordonnance' AND NEW.ordonnance_id IS NOT NULL)
@@ -7655,10 +7673,27 @@ CREATE TABLE public.boite (
     reception_id bigint NOT NULL,
     prix_achat_ht numeric(12,2) NOT NULL,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
+    unites_par_boite integer,
+    unites_restantes integer,
     CONSTRAINT boite_prix_achat_ht_check CHECK ((prix_achat_ht >= (0)::numeric)),
     CONSTRAINT boite_statut_check CHECK ((statut = ANY (ARRAY['en_stock'::text, 'vendue'::text, 'retournee_fournisseur'::text, 'detruite'::text, 'retour_client'::text, 'donnee'::text, 'manquante'::text, 'cedee'::text]))),
-    CONSTRAINT ck_boite_identifiant CHECK ((((gtin IS NOT NULL) AND (numero_serie IS NOT NULL)) OR (code_etiquette IS NOT NULL)))
+    CONSTRAINT ck_boite_identifiant CHECK ((((gtin IS NOT NULL) AND (numero_serie IS NOT NULL)) OR (code_etiquette IS NOT NULL))),
+    CONSTRAINT ck_boite_unites_detail CHECK ((((unites_restantes IS NULL) OR (((unites_par_boite >= 2) AND (unites_par_boite <= 10000)) AND ((unites_restantes >= 0) AND (unites_restantes <= unites_par_boite)))) AND ((statut <> 'entamee'::text) OR (unites_restantes > 0))))
 );
+
+
+--
+-- Name: COLUMN boite.unites_par_boite; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.boite.unites_par_boite IS 'Script 257 : boîte ouverte pour la vente au détail, contenance à l''ouverture ; null : jamais ouverte';
+
+
+--
+-- Name: COLUMN boite.unites_restantes; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.boite.unites_restantes IS 'Script 257 : unités restantes d''une boîte ouverte pour la vente au détail (vendues = unites_par_boite - unites_restantes)';
 
 
 --
@@ -10529,9 +10564,42 @@ CREATE TABLE public.ligne_inventaire (
     decide_par bigint,
     decide_le timestamp with time zone,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
+    compte_unites integer,
+    theorique_unites integer,
+    ecart_unites integer,
+    valeur_ecart_unites numeric(12,2),
+    CONSTRAINT ck_ligne_inventaire_compte_unites CHECK (((compte_unites IS NULL) OR (compte_unites >= 0))),
     CONSTRAINT ligne_inventaire_compte_check CHECK ((compte >= 0)),
     CONSTRAINT ligne_inventaire_statut_check CHECK ((statut = ANY (ARRAY['a_compter'::text, 'compte'::text, 'conforme'::text, 'ajuste'::text, 'a_valider'::text, 'valide'::text, 'refuse'::text])))
 );
+
+
+--
+-- Name: COLUMN ligne_inventaire.compte_unites; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.ligne_inventaire.compte_unites IS 'Script 257 : unités comptées dans les boîtes ouvertes du lot (vente au détail) ; null : non comptées';
+
+
+--
+-- Name: COLUMN ligne_inventaire.theorique_unites; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.ligne_inventaire.theorique_unites IS 'Script 257 : unités entamées du lot (lot.unites_entamees) relues au comptage des unités';
+
+
+--
+-- Name: COLUMN ligne_inventaire.ecart_unites; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.ligne_inventaire.ecart_unites IS 'Script 257 : écart en unités à la clôture (compte_unites - theorique_unites)';
+
+
+--
+-- Name: COLUMN ligne_inventaire.valeur_ecart_unites; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.ligne_inventaire.valeur_ecart_unites IS 'Script 257 : valeur de l''écart en unités (prix d''achat de la boîte ÷ contenance)';
 
 
 --
@@ -10624,6 +10692,7 @@ CREATE TABLE public.ligne_vente (
     taux_tva numeric(5,2),
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
     chifa_dans_majoration boolean DEFAULT false NOT NULL,
+    unites_par_boite integer,
     CONSTRAINT ck_ligne_vente_choix_prix_chifa CHECK (((choix_prix_chifa IS NULL) OR ((prix_chifa IS NOT NULL) AND (choix_prix_chifa = ANY (ARRAY['aligne_auto'::text, 'aligne'::text, 'garde'::text, 'plus_eleve'::text]))))),
     CONSTRAINT ck_ligne_vente_prix_chifa CHECK (((prix_chifa IS NULL) OR (prix_chifa >= (0)::numeric))),
     CONSTRAINT ck_ligne_vente_produit_ou_prestation CHECK ((((produit_id IS NOT NULL) AND (lot_id IS NOT NULL) AND (type_prestation_id IS NULL) AND (libelle IS NULL) AND (taux_tva IS NULL)) OR ((type_prestation_id IS NOT NULL) AND (produit_id IS NULL) AND (lot_id IS NULL) AND (libelle IS NOT NULL) AND (taux_tva IS NOT NULL) AND (taux_tva >= (0)::numeric) AND (taux_tva <= (100)::numeric) AND (shp = (0)::numeric) AND (prix_chifa IS NULL) AND (raison_lot IS NULL)))),
@@ -10632,6 +10701,7 @@ CREATE TABLE public.ligne_vente (
     CONSTRAINT ck_ligne_vente_reduction_manuelle CHECK ((reduction_manuelle >= (0)::numeric)),
     CONSTRAINT ck_ligne_vente_remise_auto CHECK (((remise_auto_pct >= (0)::numeric) AND (remise_auto_pct <= (100)::numeric))),
     CONSTRAINT ck_ligne_vente_shp CHECK ((shp >= (0)::numeric)),
+    CONSTRAINT ck_ligne_vente_unites_par_boite CHECK (((unites_par_boite IS NULL) OR (((unites_par_boite >= 2) AND (unites_par_boite <= 10000)) AND (produit_id IS NOT NULL)))),
     CONSTRAINT ligne_vente_quantite_check CHECK ((quantite > 0)),
     CONSTRAINT ligne_vente_taux_remboursement_check CHECK (((taux_remboursement >= (0)::numeric) AND (taux_remboursement <= (100)::numeric)))
 );
@@ -10722,6 +10792,13 @@ COMMENT ON COLUMN public.ligne_vente.chifa_dans_majoration IS 'Ligne comptée da
 
 
 --
+-- Name: COLUMN ligne_vente.unites_par_boite; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.ligne_vente.unites_par_boite IS 'Script 256 : ligne vendue au détail (quantite en unités, prix_unitaire d''une unité), contenance de la boîte à la vente ; null : vendue à la boîte';
+
+
+--
 -- Name: ligne_vente_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
@@ -10756,8 +10833,10 @@ CREATE TABLE public.lot (
     ppa numeric(12,2),
     shp numeric(10,2) DEFAULT 0 NOT NULL,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
+    unites_entamees integer DEFAULT 0 NOT NULL,
     CONSTRAINT ck_lot_ppa CHECK (((ppa IS NULL) OR (ppa >= (0)::numeric))),
     CONSTRAINT ck_lot_shp CHECK ((shp >= (0)::numeric)),
+    CONSTRAINT ck_lot_unites_entamees CHECK ((unites_entamees >= 0)),
     CONSTRAINT lot_quantite_disponible_check CHECK ((quantite_disponible >= 0))
 );
 
@@ -10788,6 +10867,13 @@ COMMENT ON COLUMN public.lot.ppa IS 'Prix public facturé du lot (vignette) ; nu
 --
 
 COMMENT ON COLUMN public.lot.shp IS 'SHP par boîte du lot (script 103) : repris des lignes de réception, 0 sans ligne ; mis à jour à chaque réception du lot';
+
+
+--
+-- Name: COLUMN lot.unites_entamees; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.lot.unites_entamees IS 'Script 256 : unités restantes des boîtes ouvertes pour la vente au détail (hors quantite_disponible, qui compte les boîtes entières)';
 
 
 --
@@ -10904,7 +10990,7 @@ CREATE TABLE public.motif_reglable (
     modele_code_central boolean DEFAULT false NOT NULL,
     CONSTRAINT ck_motif_reglable_effet CHECK ((((effet = 'aucun'::text) AND (detail = 'aucun'::text)) OR ((effet = 'sortie'::text) AND (detail = ANY (ARRAY['depense'::text, 'fournisseur'::text, 'patient'::text, 'coffre'::text]))) OR ((effet = 'entree'::text) AND (detail = 'fond'::text)))),
     CONSTRAINT ck_motif_reglable_effet_tiroir CHECK (((effet = 'aucun'::text) OR (liste = 'tiroir'::text))),
-    CONSTRAINT ck_motif_reglable_liste CHECK ((liste = ANY ('{attente,charge,chifa_exclusion,demande_malgre_stock,majoration_chifa,refus_demande_confrere,rejet_chifa,reseau_malgre_equivalent,retour_client,retour_fournisseur,sortie_stock,tiroir,volet_absent}'::text[]))),
+    CONSTRAINT ck_motif_reglable_liste CHECK ((liste = ANY ('{attente,charge,chifa_exclusion,demande_malgre_stock,majoration_chifa,reception_peremption_courte,refus_demande_confrere,rejet_chifa,reseau_malgre_equivalent,retour_client,retour_fournisseur,sortie_stock,tiroir,volet_absent}'::text[]))),
     CONSTRAINT ck_motif_reglable_systeme_actif CHECK ((actif OR (NOT systeme))),
     CONSTRAINT motif_reglable_code_check CHECK ((code ~ '^[a-z0-9_]{1,40}$'::text)),
     CONSTRAINT motif_reglable_libelle_check CHECK (((length(btrim(libelle)) >= 1) AND (length(btrim(libelle)) <= 80)))
@@ -10954,6 +11040,54 @@ ALTER TABLE public.motif_reglable ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTI
 
 
 --
+-- Name: mouvement_detail; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.mouvement_detail (
+    id bigint NOT NULL,
+    lot_id bigint NOT NULL,
+    type text NOT NULL,
+    unites integer NOT NULL,
+    ligne_vente_id bigint,
+    reference text,
+    utilisateur_id bigint,
+    cree_le timestamp with time zone DEFAULT now() NOT NULL,
+    officine_id uuid DEFAULT public.officine_courante() NOT NULL,
+    boite_id bigint,
+    CONSTRAINT mouvement_detail_type_check CHECK ((type = ANY (ARRAY['ouverture'::text, 'vente'::text, 'annulation_vente'::text, 'retour_client'::text, 'inventaire'::text, 'perime'::text, 'casse'::text]))),
+    CONSTRAINT mouvement_detail_unites_check CHECK ((unites <> 0))
+);
+
+
+--
+-- Name: TABLE mouvement_detail; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.mouvement_detail IS 'Vente au détail (script 256) : mouvements d''unités des boîtes ouvertes (ouverture +, vente -, annulation et retour +) ; lot.unites_entamees en est la somme';
+
+
+--
+-- Name: COLUMN mouvement_detail.boite_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.mouvement_detail.boite_id IS 'Script 257 : boîte identifiée d''où viennent (ou où retournent) les unités ; null : boîte sans identité';
+
+
+--
+-- Name: mouvement_detail_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.mouvement_detail ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.mouvement_detail_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: mouvement_stock; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -10968,7 +11102,7 @@ CREATE TABLE public.mouvement_stock (
     reception_id bigint,
     prix_achat_ht numeric(12,2),
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
-    CONSTRAINT mouvement_stock_type_check CHECK ((type = ANY (ARRAY['entree'::text, 'vente'::text, 'retour_client'::text, 'retour_fournisseur'::text, 'perime'::text, 'casse'::text, 'ajustement_inventaire'::text, 'destruction'::text, 'echantillon'::text, 'manquant_reception'::text, 'echange_donne'::text, 'echange_recu'::text, 'instance_sortie'::text, 'instance_retour'::text])))
+    CONSTRAINT mouvement_stock_type_check CHECK ((type = ANY (ARRAY['entree'::text, 'vente'::text, 'retour_client'::text, 'retour_fournisseur'::text, 'perime'::text, 'casse'::text, 'ajustement_inventaire'::text, 'destruction'::text, 'echantillon'::text, 'manquant_reception'::text, 'echange_donne'::text, 'echange_recu'::text, 'instance_sortie'::text, 'instance_retour'::text, 'ouverture_detail'::text])))
 );
 
 
@@ -12135,6 +12269,27 @@ COMMENT ON COLUMN public.parametre_rapport.tva_reversee_casse IS 'TVA d''achat r
 --
 
 COMMENT ON COLUMN public.parametre_rapport.tva_reversee_don IS 'TVA d''achat reversée sur les boîtes données ou remises en échantillon';
+
+
+--
+-- Name: parametre_reception; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.parametre_reception (
+    id integer DEFAULT 1 NOT NULL,
+    peremption_min_mois integer DEFAULT 6 NOT NULL,
+    modifie_le timestamp with time zone,
+    modifie_par bigint,
+    CONSTRAINT parametre_reception_id_check CHECK ((id = 1)),
+    CONSTRAINT parametre_reception_peremption_min_mois_check CHECK (((peremption_min_mois >= 0) AND (peremption_min_mois <= 60)))
+);
+
+
+--
+-- Name: TABLE parametre_reception; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.parametre_reception IS 'Réception des livraisons (script 255) : durée minimale de péremption en mois (6 par défaut, 0 = contrôle désactivé) ; un lot plus court n''entre qu''avec un motif inscrit au journal';
 
 
 --
@@ -13413,6 +13568,24 @@ CREATE TABLE public.profil_catalogue_grossiste (
     modifie_par bigint,
     valeurs_disponible text
 );
+
+
+--
+-- Name: produit_vente_detail; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.produit_vente_detail (
+    produit_id bigint NOT NULL,
+    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
+    modifie_par bigint
+);
+
+
+--
+-- Name: TABLE produit_vente_detail; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.produit_vente_detail IS 'Vente au détail (script 256) : produits autorisés par le titulaire à la vente à l''unité (comprimé, flacon) ; contenance d''au moins 2, jamais un psychotrope, jamais en tiers payant';
 
 
 --
@@ -16087,7 +16260,7 @@ CREATE VIEW public.v_consommation AS
           WHERE (parametre_alerte.id = 1)
         ), ventes AS (
          SELECT lv.produit_id,
-            sum(lv.quantite) AS qte
+            sum(public.boites_vendues(lv.quantite, lv.unites_par_boite)) AS qte
            FROM ((public.ligne_vente lv
              JOIN public.vente v ON ((v.id = lv.vente_id)))
              CROSS JOIN prm prm_1)
@@ -16095,7 +16268,7 @@ CREATE VIEW public.v_consommation AS
           GROUP BY lv.produit_id
         )
  SELECT p.id AS produit_id,
-    ((COALESCE(ventes.qte, (0)::bigint))::numeric / (prm.f)::numeric) AS conso_jour
+    (COALESCE(ventes.qte, (0)::numeric) / (prm.f)::numeric) AS conso_jour
    FROM ((public.produit p
      CROSS JOIN prm)
      LEFT JOIN ventes ON ((ventes.produit_id = p.id)));
@@ -18889,6 +19062,22 @@ ALTER TABLE ONLY public.evenement_caisse
 
 
 --
+-- Name: mouvement_detail mouvement_detail_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.mouvement_detail
+    ADD CONSTRAINT mouvement_detail_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: produit_vente_detail produit_vente_detail_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.produit_vente_detail
+    ADD CONSTRAINT produit_vente_detail_pkey PRIMARY KEY (produit_id);
+
+
+--
 -- Name: vitrine_exception ex_vitrine_exception_recouvrement; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19398,6 +19587,14 @@ ALTER TABLE ONLY public.parametre_postes
 
 ALTER TABLE ONLY public.parametre_rapport
     ADD CONSTRAINT parametre_rapport_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: parametre_reception parametre_reception_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.parametre_reception
+    ADD CONSTRAINT parametre_reception_pkey PRIMARY KEY (id);
 
 
 --
@@ -21321,6 +21518,13 @@ CREATE INDEX ix_bascule_saut_promotion ON public.bascule_saut USING btree (promo
 
 
 --
+-- Name: ix_boite_entamee; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_boite_entamee ON public.boite USING btree (lot_id) WHERE (statut = 'entamee'::text);
+
+
+--
 -- Name: ix_chifa_officine_facture_date; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -21675,6 +21879,27 @@ CREATE INDEX ix_medecin_nom_sans_accent ON public.medecin USING gin (public.sans
 --
 
 COMMENT ON INDEX public.ix_medecin_nom_sans_accent IS 'Recherche d''un médecin sans accents ni majuscules (script 150).';
+
+
+--
+-- Name: ix_mouvement_detail_boite; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_mouvement_detail_boite ON public.mouvement_detail USING btree (boite_id) WHERE (boite_id IS NOT NULL);
+
+
+--
+-- Name: ix_mouvement_detail_ligne_vente; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_mouvement_detail_ligne_vente ON public.mouvement_detail USING btree (ligne_vente_id) WHERE (ligne_vente_id IS NOT NULL);
+
+
+--
+-- Name: ix_mouvement_detail_lot; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_mouvement_detail_lot ON public.mouvement_detail USING btree (lot_id);
 
 
 --
@@ -25088,6 +25313,38 @@ ALTER TABLE ONLY public.medecin
 
 
 --
+-- Name: mouvement_detail mouvement_detail_boite_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.mouvement_detail
+    ADD CONSTRAINT mouvement_detail_boite_id_fkey FOREIGN KEY (boite_id) REFERENCES public.boite(id);
+
+
+--
+-- Name: mouvement_detail mouvement_detail_ligne_vente_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.mouvement_detail
+    ADD CONSTRAINT mouvement_detail_ligne_vente_id_fkey FOREIGN KEY (ligne_vente_id) REFERENCES public.ligne_vente(id);
+
+
+--
+-- Name: mouvement_detail mouvement_detail_lot_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.mouvement_detail
+    ADD CONSTRAINT mouvement_detail_lot_id_fkey FOREIGN KEY (lot_id) REFERENCES public.lot(id);
+
+
+--
+-- Name: mouvement_detail mouvement_detail_utilisateur_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.mouvement_detail
+    ADD CONSTRAINT mouvement_detail_utilisateur_id_fkey FOREIGN KEY (utilisateur_id) REFERENCES public.utilisateur(id);
+
+
+--
 -- Name: nomenclature_cnas fk_nomenclature_cnas_valide_par; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -25237,6 +25494,22 @@ ALTER TABLE ONLY public.presence_poste
 
 ALTER TABLE ONLY public.produit
     ADD CONSTRAINT fk_produit_categorie FOREIGN KEY (categorie) REFERENCES public.categorie_produit(code);
+
+
+--
+-- Name: produit_vente_detail produit_vente_detail_modifie_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.produit_vente_detail
+    ADD CONSTRAINT produit_vente_detail_modifie_par_fkey FOREIGN KEY (modifie_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: produit_vente_detail produit_vente_detail_produit_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.produit_vente_detail
+    ADD CONSTRAINT produit_vente_detail_produit_id_fkey FOREIGN KEY (produit_id) REFERENCES public.produit(id);
 
 
 --
@@ -26045,6 +26318,14 @@ ALTER TABLE ONLY public.parametre_instance
 
 ALTER TABLE ONLY public.parametre_inventaire_equipe
     ADD CONSTRAINT parametre_inventaire_equipe_modifie_par_fkey FOREIGN KEY (modifie_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: parametre_reception parametre_reception_modifie_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.parametre_reception
+    ADD CONSTRAINT parametre_reception_modifie_par_fkey FOREIGN KEY (modifie_par) REFERENCES public.utilisateur(id);
 
 
 --
@@ -27350,10 +27631,11 @@ CREATE TRIGGER trg_delivrance_ancienne_ordonnance_ligne_protege BEFORE DELETE OR
 
 ALTER TABLE public.boite DROP CONSTRAINT boite_statut_check;
 ALTER TABLE public.boite ADD CONSTRAINT boite_statut_check CHECK (statut = ANY (ARRAY['en_stock', 'vendue', 'retournee_fournisseur', 'detruite',
-    'retour_client', 'donnee', 'manquante', 'cedee', 'en_instance', 'perdue']));
+    'retour_client', 'donnee', 'manquante', 'cedee', 'en_instance', 'perdue', 'entamee']));   -- 'entamee' : script 257
 ALTER TABLE public.boite_evenement DROP CONSTRAINT boite_evenement_type_check;
 ALTER TABLE public.boite_evenement ADD CONSTRAINT boite_evenement_type_check CHECK (type = ANY (ARRAY['reception', 'vente', 'retour_client',
-    'retour_fournisseur', 'destruction', 'blocage', 'correction', 'inventaire', 'echantillon', 'manquant_reception', 'echange', 'instance']));
+    'retour_fournisseur', 'destruction', 'blocage', 'correction', 'inventaire', 'echantillon', 'manquant_reception', 'echange', 'instance',
+    'ouverture_detail', 'vente_detail']));   -- 'ouverture_detail', 'vente_detail' : script 257
 
 CREATE TABLE public.vente_instance_boite (
     ligne_id    bigint NOT NULL REFERENCES public.vente_instance_ligne (id),

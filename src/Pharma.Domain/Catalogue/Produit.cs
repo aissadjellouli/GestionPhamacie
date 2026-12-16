@@ -31,6 +31,10 @@ public class Produit
     /// <summary>Bloqué à la vente par le titulaire ou l'assistant (046) ; MotifBlocage : la raison.</summary>
     public bool BloqueVente { get; init; }
     public string? MotifBlocage { get; init; }
+    /// <summary>
+    /// Vente au détail autorisée par le titulaire (script 256) : unités par boîte (contenance, au moins 2) ; null : vendu à la boîte seulement.
+    /// </summary>
+    public int? UnitesDetail { get; init; }
 
     /// <summary>Supplément d'honoraire du pharmacien, par boîte, selon la liste du produit.</summary>
     public decimal ShpParBoite => Achats.RegleShp.ParBoite(Classe, ListePsychotrope);

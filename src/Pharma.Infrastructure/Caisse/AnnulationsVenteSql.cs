@@ -255,6 +255,7 @@ public sealed class AnnulationsVenteSql(NpgsqlDataSource db) : IAnnulationsVente
     private const string RestantParLot = """
         SELECT l.lot_id, SUM(l.quantite - COALESCE((SELECT SUM(r.quantite) FROM retour_client_ligne r WHERE r.ligne_vente_id = l.id), 0))::int AS q
         FROM ligne_vente l WHERE l.vente_id = $1 AND l.lot_id IS NOT NULL   -- prestation (script 105) : aucun stock à remettre
+          AND l.unites_par_boite IS NULL                                     -- vente au détail (script 256) : unités remises à part
         GROUP BY l.lot_id
         HAVING SUM(l.quantite - COALESCE((SELECT SUM(r.quantite) FROM retour_client_ligne r WHERE r.ligne_vente_id = l.id), 0)) > 0
         """;
@@ -336,6 +337,20 @@ public sealed class AnnulationsVenteSql(NpgsqlDataSource db) : IAnnulationsVente
             cmd.Parameters.AddWithValue(a.UtilisateurId);
             await cmd.ExecuteNonQueryAsync(ct);
         }
+
+        // 2 bis. Vente au détail (script 256) : unités non rendues par un retour, remises dans les boîtes ouvertes du lot
+        var detail = new List<(long Ligne, long Lot, int Unites)>();
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT l.id, l.lot_id, (l.quantite - COALESCE((SELECT SUM(r.quantite) FROM retour_client_ligne r WHERE r.ligne_vente_id = l.id), 0))::int
+            FROM ligne_vente l WHERE l.vente_id = $1 AND l.unites_par_boite IS NOT NULL ORDER BY l.lot_id, l.id
+            """, cx, tx))
+        {
+            cmd.Parameters.AddWithValue(a.VenteId);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) detail.Add((r.GetInt64(0), r.GetInt64(1), r.GetInt32(2)));
+        }
+        foreach (var (ligne, lot, unites) in detail)
+            await VenteDetailSql.RemettreAsync(cx, tx, lot, ligne, unites, "annulation_vente", reference, a.UtilisateurId, ct);
 
         // 3. Boîtes identifiées : retour inscrit à leur historique, puis remises en stock
         await using (var cmd = new NpgsqlCommand("""

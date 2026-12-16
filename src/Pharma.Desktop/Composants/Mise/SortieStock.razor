@@ -30,14 +30,23 @@
                     <select id="so-lot" data-champ="lot_sortie" @bind="lotId">
                         @foreach (var l in lots)
                         {
-                            <option value="@l.LotId">@l.NumeroLot · exp. @Libelles.Date(l.DatePeremption) · @l.Quantite boîte(s)@(l.Bloque ? " · bloqué" : "")@(l.DatePeremption <= DateOnly.FromDateTime(DateTime.Today) ? " · périmé" : "")</option>
+                            <option value="@l.LotId">@l.NumeroLot · exp. @Libelles.Date(l.DatePeremption) · @l.Quantite boîte(s)@(l.UnitesEntamees > 0 ? $" + {l.UnitesEntamees} u. entamée(s)" : "")@(l.Bloque ? " · bloqué" : "")@(l.DatePeremption <= DateOnly.FromDateTime(DateTime.Today) ? " · périmé" : "")</option>
                         }
                     </select>
                 </div>
                 <div class="champ" style="flex: 0 1 120px">
                     <label for="so-qte" class="requis">Boîtes</label>
-                    <input id="so-qte" data-champ="quantite_sortie" type="number" min="1" @bind="quantite" />
+                    <input id="so-qte" data-champ="quantite_sortie" type="number" min="0" @bind="quantite" />
                 </div>
+                @if (UnitesDuLot > 0 && motif != "echantillon")
+                {
+                    @* Vente au détail (script 257) : unités des boîtes ouvertes du lot, sorties pour périmé ou cassé *@
+                    <div class="champ" style="flex: 0 1 150px">
+                        <label for="so-unites">Unités entamées</label>
+                        <input id="so-unites" data-champ="unites_sortie" type="number" min="0" max="@UnitesDuLot" @bind="unites" />
+                        <span class="detail">@UnitesDuLot dans les boîtes ouvertes</span>
+                    </div>
+                }
                 <div class="champ" style="flex: 0 1 160px">
                     <label for="so-motif" class="requis">Motif</label>
                     <select id="so-motif" data-champ="motif_sortie" @bind="motif">
@@ -86,6 +95,9 @@
     private LotEnStockDto? lot;
     private long lotId;
     private int quantite = 1;
+    // Vente au détail (script 257) : unités des boîtes ouvertes à sortir
+    private int unites;
+    private int UnitesDuLot => lots.FirstOrDefault(l => l.LotId == lotId)?.UnitesEntamees ?? 0;
     // Revue n° 33 : boîtes identifiées scannées pour une sortie partielle
     private readonly List<string> codes = [];
     private string? scan;
@@ -127,7 +139,7 @@
         var (l, e) = await Api.LotEnStockAsync(id);
         if (l is null) { erreur = e; return; }
         await ChargerLotsAsync(l.ProduitId);
-        (lotId, quantite) = (l.LotId, l.Quantite);
+        (lotId, quantite, unites) = (l.LotId, l.Quantite, l.UnitesEntamees);
     }
 
     private Task ChoisirAsync(ProduitDto p) => ChargerLotsAsync(p.Id);
@@ -137,7 +149,8 @@
         (erreur, message) = (null, null);
         (lots, erreur) = await Api.LotsEnStockAsync(produitId);
         lotId = lots.FirstOrDefault()?.LotId ?? 0;
-        quantite = 1;
+        quantite = lots.FirstOrDefault() is { Quantite: 0 } ? 0 : 1;
+        unites = 0;
         codes.Clear();
     }
 
@@ -149,9 +162,12 @@
             var choisi = lots.FirstOrDefault(l => l.LotId == lotId);
             // Scans d'un autre lot que celui choisi : jamais envoyés (le serveur les refuserait)
             if (lotScanne != lotId) codes.Clear();
-            var (n, e) = await Api.SortirDuStockAsync(new SortieStockRequete(lotId, quantite, motif, commentaire, codes.ToList()));
+            var sortiesUnites = motif == "echantillon" ? 0 : unites;
+            var (n, e) = await Api.SortirDuStockAsync(new SortieStockRequete(lotId, quantite, motif, commentaire, codes.ToList(), sortiesUnites));
             if (e is not null) { erreur = e; return; }
-            var texte = $"{quantite} boîte(s) du lot {choisi?.NumeroLot} sorties du stock ({motif switch { "perime" => "périmé", "casse" => "cassé", _ => "don" }}).";
+            var quoi = sortiesUnites > 0 ? quantite > 0 ? $"{quantite} boîte(s) et {sortiesUnites} unité(s) entamée(s)" : $"{sortiesUnites} unité(s) entamée(s)"
+                : $"{quantite} boîte(s)";
+            var texte = $"{quoi} du lot {choisi?.NumeroLot} sorties du stock ({motif switch { "perime" => "périmé", "casse" => "cassé", _ => "don" }}).";
             commentaire = null;
             if (choisi is not null) await ChargerLotsAsync(choisi.ProduitId);
             message = texte;

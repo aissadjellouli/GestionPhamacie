@@ -277,6 +277,8 @@ public static class DependencyInjection
         services.AddSingleton<CodesInternesLot>();
         services.AddScoped<Application.Achats.IAchats, Achats.AchatsSql>();
         services.AddScoped<Application.Achats.IComptagesReception, Achats.ComptagesReceptionSql>();
+        services.AddScoped<Application.Achats.IReglageReception, Achats.ReglageReceptionSql>();
+        services.AddScoped<Application.Catalogue.IVenteDetailProduits, Catalogue.VenteDetailProduitsSql>();
         services.AddSingleton<Application.Achats.IDocumentsAchats, DocumentsAchats>();
         services.AddScoped<Application.Notifications.INotificationsDepot, Notifications.NotificationsSql>();
         services.AddScoped<Application.Notifications.ICodesVerificationDestinataire, Notifications.CodesVerificationDestinataireSql>();

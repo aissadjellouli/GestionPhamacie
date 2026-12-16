@@ -61,7 +61,9 @@ internal static class InventaireEndpoints
                         (l.Comptes ?? []).Select(c => new CompteInventaireEmployeDto(c.UtilisateurId, c.Nom, c.Compte, c.UtilisateurId == moi)).ToList(),
                         l.Comptes?.FirstOrDefault(c => c.UtilisateurId == moi)?.Compte,
                         d.Statut == "en_cours" ? l.TenuParNom : null, d.Statut == "en_cours" && l.TenuPar is { } t && t != moi,
-                        d.Statut == "en_cours" ? RegleInventaireEquipe.DejaCompte((l.Comptes ?? []).Select(c => (c.UtilisateurId, c.Nom, c.Compte)), moi) : null))
+                        d.Statut == "en_cours" ? RegleInventaireEquipe.DejaCompte((l.Comptes ?? []).Select(c => (c.UtilisateurId, c.Nom, c.Compte)), moi) : null,
+                        // Vente au détail (script 257) : unités des boîtes ouvertes, théorique caché pendant le comptage (à l'aveugle)
+                        l.UnitesACompter, l.CompteUnites, d.Statut == "en_cours" ? null : l.TheoriqueUnites))
                     .ToList()));
             })
            .ExigerPermission(Permissions.StockAjuster);
@@ -113,6 +115,15 @@ internal static class InventaireEndpoints
             })
            .ExigerPermission(Permissions.StockAjuster);
 
+        // Vente au détail (script 257) : unités comptées dans les boîtes ouvertes du lot
+        inv.MapPut("/{id:long}/lignes/{ligneId:long}/unites", async (long id, long ligneId, ComptageUnitesRequete req, CompterUnitesLot compter,
+                ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                await compter.ExecuterAsync(id, ligneId, req.Unites, user.UtilisateurId(), ct);
+                return Results.NoContent();
+            })
+           .ExigerPermission(Permissions.StockAjuster);
+
         inv.MapPost("/{id:long}/scan", async (long id, ScanInventaireRequete req, ScannerBoiteInventaire scanner, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var r = await scanner.ExecuterAsync(id, req.Code, user.UtilisateurId(), ct);
@@ -142,7 +153,7 @@ internal static class InventaireEndpoints
         inv.MapPost("/{id:long}/terminer", async (long id, bool? confirme, TerminerInventaire terminer, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var b = await terminer.ExecuterAsync(id, user.UtilisateurId(), ct, confirme == true);
-                return Results.Ok(new BilanInventaireDto(b.Lignes, b.Conformes, b.Ajustes, b.AValider, b.BoitesEcart, b.ValeurEcart));
+                return Results.Ok(new BilanInventaireDto(b.Lignes, b.Conformes, b.Ajustes, b.AValider, b.BoitesEcart, b.ValeurEcart, b.UnitesEcart));
             })
            .ExigerPermission(Permissions.StockAjuster);
 
@@ -173,5 +184,6 @@ internal static class InventaireEndpoints
             m.AttenduDeNoms, pourMoi, peutRepondre, m.AttenduDe?.Select(e => new EmployeInventaireDto(e.Id, e.Nom)).ToList());
 
     private static EcartAValiderDto VersDto(EcartAValider e) =>
-        new(e.LigneId, e.InventaireId, e.Rayon, e.Produit, e.NumeroLot, e.Theorique, e.Compte, e.Ecart, e.ValeurEcart, e.ComptePar, e.CompteLe);
+        new(e.LigneId, e.InventaireId, e.Rayon, e.Produit, e.NumeroLot, e.Theorique, e.Compte, e.Ecart, e.ValeurEcart, e.ComptePar, e.CompteLe,
+            e.EcartUnites, e.ValeurEcartUnites);
 }

@@ -150,6 +150,8 @@ public static class DependencyInjection
         services.AddScoped<Catalogue.GererFabricationLocale>();
         services.AddScoped<Achats.AnnulerCommande>();
         services.AddScoped<Achats.Receptionner>();
+        services.AddScoped<Achats.ReglerPeremptionReception>();
+        services.AddScoped<Catalogue.AutoriserVenteDetail>();
         services.AddScoped<Achats.ModeReception>();
         services.AddScoped<Achats.CompterLivraison>();
         services.AddScoped<Achats.ListerComptagesReception>();
@@ -547,6 +549,7 @@ public static class DependencyInjection
         services.AddScoped<Fiscal.ExporterJournalFiscal>();
         services.AddScoped<ObtenirInventaire>();
         services.AddScoped<CompterLot>();
+        services.AddScoped<CompterUnitesLot>();
         services.AddScoped<ScannerBoiteInventaire>();
         services.AddScoped<TerminerInventaire>();
         services.AddScoped<ListerMouvementsComptage>();

@@ -18,8 +18,10 @@ namespace Pharma.Application.Caisse;
 /// <param name="InstanceLigneId">Reprise d'une instance d'ordonnance (script 229) : ligne de l'instance, déjà sortie du stock à la prise.</param>
 /// <param name="HorsTiersPayant">Boîte payée par le patient dans une vente en tiers payant (réglage Q2 ou décision Q4) : aucune part de l'organisme.</param>
 /// <param name="AutreProduitQuePrescrit">Boîte d'une autre marque ou d'un générique que le produit prescrit : couverture décidée par un ayant droit (Q4).</param>
+/// <param name="Detail">Vente au détail (script 256) : Quantite en unités (comprimés, flacons), produit autorisé par le titulaire.</param>
 public sealed record LigneCommande(long? ProduitId, long? LotId, int Quantite, IReadOnlyList<long>? Boites = null, string? RaisonLot = null,
-    long? TypePrestationId = null, long? InstanceLigneId = null, bool HorsTiersPayant = false, bool AutreProduitQuePrescrit = false)
+    long? TypePrestationId = null, long? InstanceLigneId = null, bool HorsTiersPayant = false, bool AutreProduitQuePrescrit = false,
+    bool Detail = false)
 {
     public bool EstPrestation => TypePrestationId is not null;
 }
@@ -34,6 +36,11 @@ public static class LigneCommandeValide
                          && l.Boites is not { Count: > 0 } && string.IsNullOrWhiteSpace(l.RaisonLot);
         if (!produit && !prestation)
             throw new RegleMetierException("Ligne du panier invalide : un produit et son lot, ou une prestation.", "lignes");
+        // Vente au détail (script 256) : boîte ouverte au comptoir, ni boîte d'une instance d'ordonnance ; une seule boîte identifiée
+        // scannée, celle qu'on ouvre (script 257)
+        if (l.Detail && (prestation || l.Boites is { Count: > 1 } || l.InstanceLigneId is not null || l.HorsTiersPayant || l.AutreProduitQuePrescrit))
+            throw new RegleMetierException("Vente au détail : unités d’un produit seulement (une seule boîte scannée, celle qu’on ouvre ; ni instance d’ordonnance, ni tiers payant).",
+                Pharma.Domain.Ventes.RegleVenteDetail.ChampDetail);
     }
 }
 
@@ -442,12 +449,12 @@ public sealed partial class Encaisser(
     /// <summary>Boîtes identifiées par lot : jamais deux fois la même, au plus autant que de boîtes vendues du lot.</summary>
     private static Dictionary<long, IReadOnlyList<long>>? BoitesParLot(CommandeVente commande)
     {
-        var parLot = commande.Lignes.Where(l => l.Boites is { Count: > 0 } && l.LotId is not null).GroupBy(l => l.LotId!.Value).ToDictionary(
+        var parLot = commande.Lignes.Where(l => !l.Detail && l.Boites is { Count: > 0 } && l.LotId is not null).GroupBy(l => l.LotId!.Value).ToDictionary(
             g => g.Key, g => (IReadOnlyList<long>)g.SelectMany(l => l.Boites!).ToList());
         foreach (var (lot, boites) in parLot)
         {
             if (boites.Distinct().Count() != boites.Count) throw new RegleMetierException("Une même boîte a été scannée deux fois.");
-            if (boites.Count > commande.Lignes.Where(l => l.LotId == lot).Sum(l => l.Quantite))
+            if (boites.Count > commande.Lignes.Where(l => l.LotId == lot && !l.Detail).Sum(l => l.Quantite))
                 throw new RegleMetierException("Plus de boîtes scannées que de boîtes vendues sur une ligne : corrigez la quantité.");
         }
         return parLot.Count == 0 ? null : parLot;
@@ -866,6 +873,12 @@ public sealed partial class Encaisser(
             throw new RegleMetierException("Le panier est vide.");
 
         foreach (var l in c.Lignes) LigneCommandeValide.Verifier(l);
+        // Vente au détail (script 256) : les restes d'ordonnance et les anciennes ordonnances se comptent à la boîte
+        var produitsDetail = c.Lignes.Where(l => l.Detail).Select(l => l.ProduitId).ToHashSet();
+        if (produitsDetail.Count > 0 && (c.AncienneOrdonnanceId is not null || c.RestesDelivres is { Count: > 0 } || c.RepriseInstanceId is not null
+                                         || c.Prescrits?.Any(p => produitsDetail.Contains(p.ProduitId)) == true))
+            throw new RegleMetierException("Vente au détail impossible avec un reste d’ordonnance, une ancienne ordonnance ou une instance : vendez ce produit à la boîte.",
+                RegleVenteDetail.ChampDetail);
         var produits = await preparation.ProduitsAsync(c.Lignes.Where(l => l.ProduitId is not null).Select(l => l.ProduitId!.Value).Distinct(), ct);
         var lots = await preparation.LotsAsync(c.Lignes.Where(l => l.LotId is not null).Select(l => l.LotId!.Value).Distinct(), ct);
         // Prestations (script 105) : sans produit ni lot
@@ -906,6 +919,12 @@ public sealed partial class Encaisser(
                     $"{produit.NomCommercial} : prix de vente non fixé, à faire fixer par un ayant droit (fiche produit) avant la vente.");
             if (!lots.TryGetValue(ligne.LotId!.Value, out var lot))
                 throw new RegleMetierException($"{produit.NomCommercial} : lot introuvable, rescannez la boîte.");
+            if (ligne.Detail)
+            {
+                vente.AjouterUnites(produit, lot, ligne.Quantite, aujourdhui, autoriserBloque: true, controlerLot: controlerLots,
+                    boiteOuverte: ligne.Boites is [var ouverte] ? ouverte : null);   // blocage contrôlé à l'encaissement
+                continue;
+            }
             // Boîte d'une instance d'ordonnance : déjà sortie du stock à la prise (remise puis ressortie dans la transaction), lot non recontrôlé
             vente.AjouterProduit(produit, lot, ligne.Quantite, aujourdhui, autoriserBloque: true,
                 controlerLot: controlerLots, horsTiersPayant: ligne.HorsTiersPayant,

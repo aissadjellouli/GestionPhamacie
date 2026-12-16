@@ -285,6 +285,19 @@ public sealed class RetoursClientSql(NpgsqlDataSource db) : IRetoursClient
                 """, ct, retourId, l.LigneVenteId, l.Quantite, l.Destination.Code(), l.Montant, l.MontantOrganisme, l.MontantRegularisation,
                 l.MontantAvoirRetenu);
 
+            // Vente au détail (script 256) : les unités rendues reviennent dans les boîtes ouvertes du lot, ou ne reviennent pas
+            // (destruction) ; aucune boîte entière, aucun registre (jamais un psychotrope)
+            await using (var detail = new NpgsqlCommand("SELECT unites_par_boite IS NOT NULL FROM ligne_vente WHERE id = $1", cx, tx))
+            {
+                detail.Parameters.AddWithValue(l.LigneVenteId);
+                if ((bool)(await detail.ExecuteScalarAsync(ct))!)
+                {
+                    if (l.Destination != DestinationRetour.Destruction)
+                        await VenteDetailSql.RemettreAsync(cx, tx, l.LotId, l.LigneVenteId, l.Quantite, "retour_client", reference, a.UtilisateurId, ct);
+                    continue;
+                }
+            }
+
             // La boîte revient à l'officine (lot et registre), puis repart à la destruction si le pharmacien l'a décidé
             await Executer(cx, tx, "UPDATE lot SET quantite_disponible = quantite_disponible + $2 WHERE id = $1", ct, l.LotId, l.Quantite);
             await Executer(cx, tx, "INSERT INTO mouvement_stock (lot_id, type, quantite, reference, utilisateur_id) VALUES ($1, 'retour_client', $2, $3, $4)",

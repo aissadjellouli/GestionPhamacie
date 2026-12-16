@@ -347,6 +347,7 @@ Calendrier type :
   ```
   - **Attendu** : seulement `127.0.0.1` et `::1`. Aucune règle de pare-feu n'ouvre 5432 aux postes : l'application passe par l'API, pas par PostgreSQL.
   - **Si échec** : une adresse du réseau apparaît. Vérifier `listen_addresses` dans le fichier `postgresql.conf` de PostgreSQL et le remettre sur `localhost`.
+  - **Contrôle de l'API** : à chaque démarrage, hors développement, l'API relit `listen_addresses` et, si elle en a le droit, les règles de `pg_hba.conf` (vue `pg_hba_file_rules`). Si PostgreSQL écoute sur le réseau et qu'une règle `host` accepte `all`, `samenet`, un suffixe de domaine (`.pharmacie.local`) ou une plage d'adresses (autre chose qu'une adresse `/32` ou la boucle locale ; `127.0.0.1/0` ou `::1/0` comptent comme le réseau entier), l'API écrit un avertissement « Base de données ouverte au réseau » dans son journal et envoie une alerte de sécurité au titulaire. Elle démarre quand même. Si les règles ne sont pas lisibles, l'alerte n'est envoyée que lorsque PostgreSQL écoute sur toutes les adresses (`*`).
 
 ### 3. Base de données : structure, référentiel, droits
 

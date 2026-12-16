@@ -1,6 +1,6 @@
 # Reste à faire : synthèse
 
-## Style du poste repris au central et dans Qarib (go du titulaire du 2026-12-15) : codé, non commité
+## Style du poste repris au central et dans Qarib (go du titulaire du 2026-12-15) : fait, commité (3f2ea5e5 poste, 7892336f central et Qarib)
 
 Fait : jetons communs (mêmes noms et valeurs dans les trois feuilles, clair et sombre, test `JetonsCommunsTroisFeuillesTests`),
 coins de 8 px, relief vert et sélection en bronze, 44 px, focus en jeton `--focus` (2 px sur les champs) ; central : menu du haut, menu latéral,
@@ -9,11 +9,14 @@ cartes, cache `qarib-v14`. Détail et mesures : `docs/charte-graphique.md` « M�
 **Reste** :
 - Validé (titulaire, 2026-12-15) : domaines du menu du haut du central en majuscules (règle du poste) au lieu de la casse normale du 2026-12-02.
 - Validé (titulaire, 2026-12-15) : menu latéral « Officines » de l'éditeur (15 entrées) gardé tel quel ; il défile dans sa colonne à 1 366 × 768 (déjà le cas avant).
-- Poignée ronde « réduire / ouvrir le menu » (choix B du titulaire, 2026-12-15) : faite au poste, mesurée sur m108 ; détail dans la charte.
+- Poignée ronde « réduire / ouvrir le menu » (choix B du titulaire sur maquette, 2026-12-15) : faite au poste (domaines, Réglages, caisse), mesurée sur m108, commitée (3f2ea5e5) ; le central n'a pas de menu réductible.
 - Qarib en arabe et en anglais mesuré le 2026-12-15 (390 × 844 et 1 366 × 768, clair et sombre, 7 pages) : 0 px en largeur, commandes à 44 px, coins de 8 px, sens de droite à gauche en arabe ; reste : Qarib sur un vrai téléphone non essayé.
 - Homogénéisation (« homogénéise le style partout dans les 3 logiciels », 2026-12-15) : faite (relevé des écarts et corrections dans la charte) ; règle permanente : toute règle validée sur le poste est reportée au central et dans Qarib.
-- Effet d'appui sur tous les boutons (2026-12-15, « ça le fait reculer puis avancer en bronze ») : fait dans les trois logiciels, vérifié en vrai (alignement 0 px, contraste au moins 5,27 pendant l'appui) ; non commité.
-## Prévenir le patient par SMS, e-mail ou appel ; coordonnées vérifiées (lots A à D du 2026-12-15) : codés, non commités
+- Effet d'appui sur tous les boutons (2026-12-15, « ça le fait reculer puis avancer en bronze ») : fait dans les trois logiciels, vérifié en vrai (alignement 0 px, contraste au moins 5,27 pendant l'appui ; texte vert pendant l'appui validé), commité.
+- Central (2026-12-15) : pages d'accès (connexion, code, mot de passe) en carte de 420 px (les champs prenaient toute la page) ; nom du compte de l'en-tête au contraste 4,87 au repos et 6,86 au survol (4,33 et 3,57 avant) ; commité (7892336f).
+- Compteur d'alertes du menu « Stock » gardé sur l'écran des alertes, comme celui des Finances (2026-12-15) : fait, vérifié sur m108 (68 partout), commité (3f2ea5e5).
+- Contour des champs actifs à 1,5 px dans les trois logiciels (2026-12-15) : fait, commité.
+## Prévenir le patient par SMS, e-mail ou appel ; coordonnées vérifiées (lots A à D du 2026-12-15) : faits, commités (37362866, ea533c09, 3f2ea5e5)
 
 Décisions du titulaire du 2026-12-15 ; règles : `docs/regles-metier.md` « Coordonnée exigée pour choisir un canal », « Prévenir le
 patient : SMS, e-mail, appel et relais », notifications (lot C) et grossistes (lot D).
@@ -32,19 +35,17 @@ avant le lot (commit 8bf52edf : 308 px sans patient, 528 px avec patient à 1 53
 quand un patient est choisi (formulaire ouvert, toléré) ; l'écran lui-même ne défile pas.
 **Reste** :
 - SMS avec le vrai modem non essayé ; réception de l'e-mail de relais dans la boîte de test à confirmer par le titulaire.
-- Quatre points validés par le titulaire (2026-12-15, « go ») : fait, tests Application et Architecture verts ; essai réel sur m108 à faire avec l'effet de relief : (1) contour de focus `--focus` ambre foncé #B86408 en clair (contraste ≥ 3) ; (2) fiche et canaux en une seule écriture ; (3) numéro ou adresse vidé alors qu'un canal en a besoin : refusé ; (4) espace avant « F8 » dans « Ouvrir le tiroir ».
-- Fiche patient (2026-12-15, « GO » du titulaire) : fait et essayé en réel (titre corrigé, coordonnée requise affichée tout de suite,
-  canaux contrôlés avant tout enregistrement, corps seul qui défile, test Razor). Reste : deux écritures successives (pas une seule
-  transaction) [À CONFIRMER] ; vider le numéro sans toucher aux cases n'est pas contrôlé (choix gardé, signalé en orange), à trancher.
+- Quatre points validés par le titulaire (2026-12-15, « go ») : faits, 8 suites vertes, commités (3f2ea5e5) : (1) contour de focus `--focus` ambre foncé #B86408 en clair (contraste 3,93) ; (2) fiche et canaux en une seule écriture ; (3) numéro ou adresse vidé alors qu'un canal en a besoin : refusé ; (4) espace avant « F8 » dans « Ouvrir le tiroir ».
+- Fiche patient (2026-12-15, « GO » du titulaire) : fait et essayé en réel, commité (ea533c09) ; les deux points restés ouverts (deux écritures, numéro vidé sans contrôle) sont réglés par les quatre points ci-dessus.
 - Bronze plus clair de la sélection en thème clair (2026-12-15) : fait (jetons --bronze-selection*, charte à jour), mesuré sur la caisse,
   /admin, Patients en attente et la fiche patient (0 défilement, 0 rangée de hauteurs mélangées).
 - Contour de focus des champs plus fin (2026-12-15) : fait (2 px décalé de 1 px, boutons 3 px), mesuré sur caisse, patients et attente,
-  clair et sombre, hauteurs inchangées. [À CONFIRMER] l'ambre clair #E08A1E ne fait que 2,45 sur --surface (seuil 3), déjà le cas avant.
+  clair et sombre, hauteurs inchangées ; passé ensuite à 1,5 px, ambre foncé --focus en clair (contraste 3,93) : réglé.
 - Formulaires « Nouveau patient » (2026-12-15, caisse et Patients › Fichier) : étiquette visible au-dessus de chaque champ, sans texte
   grisé à la place ; fait, mesuré clair et sombre à 1 536 × 890 et 1 366 × 768 (0 px de défilement, champs de 44 px, Créer et Annuler visibles).
 - Relief + ombre de la sélection (2026-12-15, poste) : fait sans aucun déplacement (ombre --ombre-choisi sur le sélectionné, voisins
   aplatis et texte à 85 %, 4,58 / 6,12) ; mesuré sur 9 écrans, clair et sombre, deux tailles : 0 px d'écart d'alignement, 0 ombre
-  coupée, 0 défilement. Report au central et dans Qarib : autre agent.
+  coupée, 0 défilement. Reporté au central et dans Qarib ; commité.
 - Texte du formulaire d'accord « par message » à valider par le titulaire / ANPDP [À VÉRIFIER].
 - Format des numéros fixes à vérifier (ARPCE) [À VÉRIFIER].
 - Points [À CONFIRMER] de `regles-metier.md` (revérification du choix, fixe sur la fiche, réglage « bons par e-mail » par grossiste,

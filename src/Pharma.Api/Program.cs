@@ -476,6 +476,23 @@ if (!veille && !demo.Actif && demarrage.BaseEnRecovery == false
 // Fuseau horaire : l'officine est en UTC+1 toute l'année (Africa/Algiers) ; la base est réglée par la migration 083
 if (ReseauSecurise.AvertissementFuseau(TimeZoneInfo.Local, DateTime.UtcNow) is { } fuseau)
     app.Logger.LogWarning("{Avertissement}", fuseau);
+// Base ouverte au réseau (listen_addresses, pg_hba.conf) : avertissement au journal et alerte de sécurité au titulaire, sans bloquer
+// le démarrage (décision du 2026-12-15 : une base ouverte à 0.0.0.0/0 doit être signalée). Hors développement, démonstration et veille.
+if (!app.Environment.IsDevelopment() && !demo.Actif && !veille
+    && Pharma.Application.SecuriteBase.ExpositionBase.Avertissement(await Pharma.Infrastructure.SecuriteBase.ExpositionBaseSql.LireAsync(
+        builder.Configuration.GetConnectionString("Pharmacie") ?? "")) is { } exposition)
+{
+    app.Logger.LogWarning("{Avertissement}", exposition);
+    try
+    {
+        using var porteeExposition = app.Services.CreateScope();
+        await porteeExposition.ServiceProvider.GetRequiredService<Pharma.Application.Notifications.IAlertesTitulaire>().SecuriteAsync(exposition, false);
+    }
+    catch (Exception e) when (e is not OperationCanceledException)
+    {
+        app.Logger.LogError(e, "Alerte « base ouverte au réseau » non envoyée au titulaire");
+    }
+}
 app.Logger.LogInformation("Secrets locaux protégés par {Protection}",
     app.Services.GetRequiredService<Pharma.Infrastructure.Securite.IProtectionDonnees>().Description);
 
