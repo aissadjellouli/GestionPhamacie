@@ -17,7 +17,7 @@
 | Moyenne | Facture proforma | À décider : numérotation, durée de validité, mentions |
 | Moyenne | Paie et avances du personnel | À décider : périmètre (bulletins, cotisations) et règles |
 | Moyenne | CVM / MDN complet | À décider : règles de la caisse militaire à confirmer |
-| Moyenne | Montant reçu et rendu gardés avec la vente ; comptage de la caisse par coupure à l'ouverture | **Fait en partie** : montant reçu et rendu gardés (2026-12-16, script 259). **Reste, à décider** : comptage par coupure à l'ouverture (quelles coupures, obligatoire ou non, écart toléré) |
+| Moyenne | Montant reçu et rendu gardés avec la vente ; comptage de la caisse par coupure à l'ouverture | Montant reçu et rendu gardés (2026-12-16, script 259). **Fait** (2026-12-16, script 260) : fond réglé par poste, confirmé ou corrigé par le vendeur, comptage par coupure facultatif, correction signalée au titulaire |
 | Basse | Plusieurs prix par client, désignation en arabe, plusieurs dépôts, stock à une date passée | À décider : choix fonctionnels pour chacun |
 
 ## Chèque client : décisions du titulaire (2026-12-16)

@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/officine/001 à 259 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/officine/001 à 260 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration/officine depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -8487,6 +8487,51 @@ CREATE TABLE public.comptage_caisse (
 
 
 --
+-- Name: comptage_ouverture_caisse; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.comptage_ouverture_caisse (
+    session_id bigint NOT NULL,
+    coupure text NOT NULL,
+    nombre integer NOT NULL,
+    montant numeric(12,2) NOT NULL,
+    CONSTRAINT comptage_ouverture_caisse_coupure_check CHECK ((coupure = ANY (ARRAY['b2000'::text, 'b1000'::text, 'b500'::text, 'b200'::text, 'p100'::text, 'autres'::text]))),
+    CONSTRAINT comptage_ouverture_caisse_montant_check CHECK ((montant >= (0)::numeric)),
+    CONSTRAINT comptage_ouverture_caisse_nombre_check CHECK ((nombre >= 0)),
+    CONSTRAINT comptage_ouverture_caisse_pkey PRIMARY KEY (session_id, coupure)
+);
+
+
+--
+-- Name: TABLE comptage_ouverture_caisse; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.comptage_ouverture_caisse IS 'Script 260 : fond compté par coupure par le vendeur à l''ouverture de la caisse (facultatif) ; la clôture reste dans comptage_caisse';
+
+
+--
+-- Name: fond_caisse_poste; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fond_caisse_poste (
+    poste text NOT NULL,
+    fond numeric(12,2) NOT NULL,
+    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
+    modifie_par bigint,
+    CONSTRAINT fond_caisse_poste_poste_check CHECK (((length(btrim(poste)) >= 1) AND (length(btrim(poste)) <= 100))),
+    CONSTRAINT fond_caisse_poste_fond_check CHECK (((fond >= (0)::numeric) AND (fond <= (10000000)::numeric))),
+    CONSTRAINT fond_caisse_poste_pkey PRIMARY KEY (poste)
+);
+
+
+--
+-- Name: TABLE fond_caisse_poste; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.fond_caisse_poste IS 'Script 260 : fond de caisse réglé par le titulaire pour un poste ; l''emporte sur parametre_caisse.fond_caisse_defaut';
+
+
+--
 -- Name: comptage_intermediaire; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -16509,9 +16554,11 @@ CREATE VIEW public.v_caisse_a_verser AS
     s.fermee_le,
     u.nom_complet AS ouverte_par,
     COALESCE(s.montant_compte, s.montant_attendu) AS compte,
-    GREATEST((COALESCE(s.montant_compte, s.montant_attendu) - ( SELECT parametre_caisse.fond_caisse_defaut
+    GREATEST((COALESCE(s.montant_compte, s.montant_attendu) - COALESCE(( SELECT f.fond
+           FROM public.fond_caisse_poste f
+          WHERE (f.poste = s.poste)), ( SELECT parametre_caisse.fond_caisse_defaut
            FROM public.parametre_caisse
-          WHERE (parametre_caisse.id = 1))), (0)::numeric) AS propose
+          WHERE (parametre_caisse.id = 1)))), (0)::numeric) AS propose
    FROM (public.session_caisse s
      JOIN public.utilisateur u ON ((u.id = s.utilisateur_id)))
   WHERE ((s.fermee_le IS NOT NULL) AND ((s.fermee_le)::date >= ( SELECT compte_tresorerie.date_initiale
@@ -24643,6 +24690,22 @@ ALTER TABLE ONLY public.commune
 
 ALTER TABLE ONLY public.comptage_caisse
     ADD CONSTRAINT comptage_caisse_session_id_fkey FOREIGN KEY (session_id) REFERENCES public.session_caisse(id);
+
+
+--
+-- Name: comptage_ouverture_caisse comptage_ouverture_caisse_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.comptage_ouverture_caisse
+    ADD CONSTRAINT comptage_ouverture_caisse_session_id_fkey FOREIGN KEY (session_id) REFERENCES public.session_caisse(id);
+
+
+--
+-- Name: fond_caisse_poste fond_caisse_poste_modifie_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fond_caisse_poste
+    ADD CONSTRAINT fond_caisse_poste_modifie_par_fkey FOREIGN KEY (modifie_par) REFERENCES public.utilisateur(id);
 
 
 --

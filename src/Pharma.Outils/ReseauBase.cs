@@ -12,8 +12,11 @@ public static class ReseauBase
 {
     private static readonly string[] Locales = ["localhost", "127.0.0.1", "::1"];
 
-    /// <summary>Règle de pg_hba.conf lue dans pg_hba_file_rules : n° de ligne du fichier, type, adresse, masque, méthode.</summary>
-    public sealed record RegleHba(int Ligne, string Type, string? Adresse, string? Masque, string? Methode);
+    /// <summary>
+    /// Règle de pg_hba.conf lue dans pg_hba_file_rules : n° de ligne, type, adresse, masque, méthode, et fichier qui la contient
+    /// (file_name : le fichier principal ou un fichier inclus par include / include_dir ; null si non lu).
+    /// </summary>
+    public sealed record RegleHba(int Ligne, string Type, string? Adresse, string? Masque, string? Methode, string? Fichier = null);
 
     /// <summary>listen_addresses voulu sur un serveur : ce PC et son adresse (le 2e serveur s'y connecte).</summary>
     public static string EcouteVoulue(string adresseServeur) => $"localhost,{adresseServeur}";
@@ -25,13 +28,26 @@ public static class ReseauBase
         return adresses.Length > 0 && adresses.All(a => Locales.Contains(a, StringComparer.OrdinalIgnoreCase) || a == adresseServeur);
     }
 
-    /// <summary>Ligne « n°|type|adresse|masque|méthode » de la requête de PreparerPrincipal ; null si illisible.</summary>
+    /// <summary>
+    /// Ligne « n°|type|adresse|masque|méthode[|fichier] » de la requête de PreparerPrincipal ; null si illisible. Le fichier vient en
+    /// dernier : tout ce qui suit le 5e séparateur lui appartient.
+    /// </summary>
     public static RegleHba? LireRegle(string ligne)
     {
-        var m = ligne.Split('|');
+        var m = ligne.Split('|', 6);
         if (m.Length < 5 || !int.TryParse(m[0].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)) return null;
         static string? Vide(string s) => s.Trim() is { Length: > 0 } v ? v : null;
-        return new RegleHba(n, m[1].Trim(), Vide(m[2]), Vide(m[3]), Vide(m[4]));
+        return new RegleHba(n, m[1].Trim(), Vide(m[2]), Vide(m[3]), Vide(m[4]), m.Length > 5 ? Vide(m[5]) : null);
+    }
+
+    /// <summary>
+    /// Vrai si la règle vient du fichier principal (chemin comparé sans casse ni sens des barres, Windows). Une règle d'un fichier inclus
+    /// a son n° de ligne dans ce fichier-là : jamais modifiée dans le fichier principal (revue du 2026-12-16).
+    /// </summary>
+    public static bool DansFichier(RegleHba r, string fichierPrincipal)
+    {
+        static string Normal(string chemin) => chemin.Trim().Replace('\\', '/').TrimEnd('/');
+        return r.Fichier is { Length: > 0 } f && string.Equals(Normal(f), Normal(fichierPrincipal), StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

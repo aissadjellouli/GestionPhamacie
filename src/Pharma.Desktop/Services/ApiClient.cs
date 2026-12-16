@@ -826,8 +826,9 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public Task<(ClotureDto?, string?)> ComptageIntermediaireAsync(Dictionary<string, decimal> saisies) =>
         PostAsync<ClotureRequete, ClotureDto>("api/caisse/comptage-intermediaire", new ClotureRequete(saisies));
 
-    public Task<(IdentifiantDto?, string?)> OuvrirCaisseAsync(string poste, decimal? fond) =>
-        PostAsync<OuvrirCaisseRequete, IdentifiantDto>("api/caisse/ouvrir", new(poste, fond));
+    /// <param name="coupures">Fond compté par coupure (facultatif, script 260).</param>
+    public Task<(IdentifiantDto?, string?)> OuvrirCaisseAsync(string poste, decimal? fond, Dictionary<string, decimal>? coupures = null) =>
+        PostAsync<OuvrirCaisseRequete, IdentifiantDto>("api/caisse/ouvrir", new(poste, fond, coupures));
 
     public Task<(ApercuVenteDto?, string?)> CalculerVenteAsync(CommandeVenteDto commande) =>
         PostAsync<CommandeVenteDto, ApercuVenteDto>("api/caisse/calculer", commande);
@@ -1084,6 +1085,14 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     /// <summary>Don et remise d'un employé (titulaire seul).</summary>
     public async Task<string?> ReglerDonRemiseAsync(long id, DonRemiseEmployeDto reglage) =>
         (await EnvoyerCorpsAsync<DonRemiseEmployeDto, object>(HttpMethod.Put, $"api/admin/utilisateurs/{id}/don-remise", reglage)).Item2;
+
+    /// <summary>Fond général et fond réglé par poste (script 260).</summary>
+    public Task<(FondsCaisseDto?, string?)> FondsCaisseAsync() =>
+        GetAsync<FondsCaisseDto?>("api/admin/caisse/fonds", null);
+
+    /// <param name="fond">null : le poste reprend le fond général.</param>
+    public async Task<string?> ReglerFondPosteAsync(string poste, decimal? fond) =>
+        (await EnvoyerCorpsAsync<ReglerFondPosteRequete, object>(HttpMethod.Put, "api/admin/caisse/fonds", new(poste, fond))).Item2;
 
     public Task<(ParametresCaisseDto?, string?)> ParametresCaisseAsync() =>
         GetAsync<ParametresCaisseDto?>("api/admin/caisse", null);

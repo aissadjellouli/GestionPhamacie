@@ -39,6 +39,9 @@ public sealed class AlertesTitulaireSelonOffre(IAlertesTitulaire alertes, IPacks
     public Task SurveillanceAsync(string message, bool urgent, CancellationToken ct = default) =>
         SiAsync(PacksOffre.ControleFraude, () => alertes.SurveillanceAsync(message, urgent, ct), ct);
 
+    public Task FondCaisseCorrigeAsync(string message, CancellationToken ct = default) =>
+        SiAsync(PacksOffre.ControleFraude, () => alertes.FondCaisseCorrigeAsync(message, ct), ct);
+
     // Sécurité : toujours
     public Task SecuriteAsync(string message, bool urgent, CancellationToken ct = default) => alertes.SecuriteAsync(message, urgent, ct);
     public Task SauvegardeEnEchecAsync(bool disqueAbsent, string detail, CancellationToken ct = default) => alertes.SauvegardeEnEchecAsync(disqueAbsent, detail, ct);

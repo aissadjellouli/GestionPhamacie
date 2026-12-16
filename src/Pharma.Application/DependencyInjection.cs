@@ -62,6 +62,7 @@ public static class DependencyInjection
         services.AddScoped<CreerPatientVoletChifa>();
         services.AddScoped<ObtenirEtatCaisse>();
         services.AddScoped<OuvrirSessionCaisse>();
+        services.AddScoped<ReglerFondsCaisse>();
         services.AddScoped<CloturerSessionCaisse>();
         services.AddScoped<ConsulterEcartsCaisseRecents>();
         services.AddScoped<MarquerEcartsCaisseVus>();

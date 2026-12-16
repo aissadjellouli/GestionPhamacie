@@ -137,6 +137,33 @@ public class TresorerieTests
         Assert.Equal((4L, 18500m, false, true), t.Versements.Single());
     }
 
+    private sealed class FondsPostes(Dictionary<string, decimal> parPoste) : IFondsCaisse
+    {
+        public Task<decimal?> FondPosteAsync(string poste, CancellationToken ct = default) =>
+            Task.FromResult(parPoste.TryGetValue(poste, out var f) ? f : (decimal?)null);
+        public Task<IReadOnlyList<FondPoste>> ListerAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<FondPoste>>([]);
+        public Task ReglerAsync(string poste, decimal? fond, long utilisateurId, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<long> OuvrirAsync(long utilisateurId, string poste, decimal fond, Pharma.Domain.Caisse.Comptage? comptage,
+            Func<long, JournalDansTransaction> journal, CancellationToken ct = default) => Task.FromResult(0L);
+        public Task<IReadOnlyList<Pharma.Domain.Caisse.LigneComptage>> ComptageOuvertureAsync(long sessionId, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<Pharma.Domain.Caisse.LigneComptage>>([]);
+    }
+
+    [Theory]
+    [InlineData("Caisse 2", 20000, 17000)]   // fond du poste (3 000) laissé dans le tiroir
+    [InlineData("Caisse 1", 20000, 15000)]   // poste sans fond réglé : fond général (5 000)
+    [InlineData("Caisse 2", 2000, 0)]        // jamais négatif
+    public async Task Cloture_automatique_laisse_le_fond_du_poste(string poste, decimal compte, decimal attendu)
+    {
+        // Script 260, décision du titulaire du 2026-12-16 : le tiroir garde le fond réglé pour le poste, sinon le fond général
+        var t = new TresorerieEnMemoire();
+        t.Caisses.Add(new CaisseAVerser(4, poste, DateTime.UtcNow, "Vendeur A", compte, 0));
+        var sessions = new SessionsEnMemoire { Parametres = new(true, 5000, 500, 0, "automatique") };
+        var verse = await new VerserCaisseAuCoffre(t, sessions, new DroitsFactices(), Horloge, new JournalEspion(),
+            fonds: new FondsPostes(new() { ["Caisse 2"] = 3000 })).ApresClotureAutomatiqueAsync(4, 5);
+        Assert.Equal(attendu, verse);
+    }
+
     [Fact]
     public async Task Cloture_manuelle_ne_verse_rien()
     {

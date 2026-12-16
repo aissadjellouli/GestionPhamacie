@@ -120,7 +120,7 @@
                     · payé par le patient @Libelles.Dinars(v.PartPatient, 2) (@(v.PayeParAvoir > 0 ? $"dont avoir {Libelles.Dinars(v.PayeParAvoir, 2)}, {Libelles.ModePaiement(v.Mode).ToLowerInvariant()} {Libelles.Dinars(Math.Max(v.PartPatient - v.PayeParAvoir, 0), 2)}" : Libelles.ModePaiement(v.Mode)))
                     @if (v.ChequeImpaye)
                     {
-                        <span data-zone="cheque-impaye"> · <strong>chèque revenu impayé</strong> : annulée comme une vente à crédit (dette diminuée, seul ce que le patient a payé depuis lui revient)</span>
+                        <span data-zone="cheque-impaye"> · <strong>chèque revenu impayé</strong> : annulée ou rendue comme une vente à crédit (dette diminuée, seul ce que le patient a payé depuis lui revient)</span>
                     }
                     @* Script 259 : somme remise en espèces et rendu, pour revérifier une contestation *@
                     @if (v.MontantRecu is { } recu && v.PayeEspeces is { } paye)
@@ -299,7 +299,7 @@
                         @* Vente payée en partie par avoir (D2, script 109) : l'avoir est recrédité d'abord, le reste suit le mode de la vente *@
                         <div class="info-bandeau" role="note" data-champ="repartition_retour">
                             Vente payée en partie par l’avoir du patient (@Libelles.Dinars(retour.Vente.PayeParAvoir, 2)) : sur les @Libelles.Dinars(totalRetour, 2) du retour,
-                            <strong>recrédité en avoir @Libelles.Dinars(AvoirRecrediteRetour - RetenueSurAvoir, 2)</strong>@if (totalRetour - AvoirRecrediteRetour - RetenueSurArgent > 0) { <text>, <strong>rendu en @(Libelles.ModePaiement(retour.Vente.Mode == "credit" ? "especes" : retour.Vente.Mode).ToLowerInvariant()) @Libelles.Dinars(totalRetour - AvoirRecrediteRetour - RetenueSurArgent, 2)</strong></text> }.
+                            <strong>recrédité en avoir @Libelles.Dinars(AvoirRecrediteRetour - RetenueSurAvoir, 2)</strong>@if (totalRetour - AvoirRecrediteRetour - RetenueSurArgent > 0) { <text>, <strong>rendu en @(Libelles.ModePaiement(ModeVente is null or "credit" ? "especes" : ModeVente).ToLowerInvariant()) @Libelles.Dinars(totalRetour - AvoirRecrediteRetour - RetenueSurArgent, 2)</strong></text> }.
                         </div>
                     }
                     </div>
@@ -435,7 +435,7 @@
     // Vente traitée : annulation (vente choisie) ou retour (vente du retour)
     private bool EnAnnulation => mode == "annulation" && choisie is not null;
     // Annulation d'une vente au chèque revenu impayé : circuit d'une vente à crédit (décision du titulaire du 2026-12-16)
-    private string? ModeVente => EnAnnulation ? (choisie!.ChequeImpaye ? "credit" : choisie.Mode) : retour?.Vente.Mode;
+    private string? ModeVente => EnAnnulation ? (choisie!.ChequeImpaye ? "credit" : choisie.Mode) : retour is null ? null : retour.Vente.ChequeImpaye ? "credit" : retour.Vente.Mode;
     private bool VenteSansPatient => EnAnnulation ? choisie is { Mode: not "credit", Patient: null } : retour is { Vente: { Mode: not "credit", Patient: null } };
     /// <summary>
     /// Patient nommé dont la réponse ne donne pas la dette (SoldeCredit nul : droit manquant) : la dette est inconnue, jamais prise
@@ -494,8 +494,11 @@
         return toutRendu ? restante : Math.Min(calcule, restante);
     }
 
-    /// <summary>Vente à crédit : part du patient des boîtes rendues retirée de sa dette (il ne l'avait pas payée).</summary>
-    private decimal EffaceCreditRetour => retour is { Vente.Mode: "credit" } && ARendre is { } a
+    /// <summary>
+    /// Vente à crédit, ou payée par un chèque revenu impayé (traitée comme à crédit par le serveur, décision du 2026-12-16) : part du patient
+    /// des boîtes rendues retirée de sa dette (il ne l'avait pas payée).
+    /// </summary>
+    private decimal EffaceCreditRetour => retour is not null && (retour.Vente.Mode == "credit" || retour.Vente.ChequeImpaye) && ARendre is { } a
         ? Math.Min(Math.Max(retour.Vente.SoldeCreditPatient, 0), a - AvoirRecrediteRetour) : 0;
     /// <summary>Part impayée de la régularisation des boîtes rendues : retirée de sa dette, jamais rendue.</summary>
     private decimal RegulDiminueeRetour => retour is null ? 0

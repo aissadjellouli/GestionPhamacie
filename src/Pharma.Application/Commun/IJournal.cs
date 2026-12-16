@@ -47,14 +47,16 @@ public static class CategoriesJournal
             "utilisateur_modifie", "droits_modifies", "code_comptoir", "pharmacie_modifiee", "parametres_caisse", "seuils_alerte", "seuil_stock",
             "seuils_inventaire", "tva_sorties", "delai_alerte_dettes", "reglages_surveillance", "reglages_notification", "reglages_sauvegarde", "dossier_sauvegarde_change",
             "destinataire_notification", "produit_bloque", "produit_debloque", "produit_sensible", "produit_non_sensible", "emplacement", "produit_range",
-            "taches_laissees_poste",
+            "taches_laissees_poste", "fond_caisse_poste",
             // Revue : réglages qui portent un avant/après et n'apparaissaient que sous « Toutes les actions »
             "reseau_regle", "reseau_exception_regle", "saison_parametres", "saison_reglage", "saison_correction", "saison_correction_retiree",
             "saison_coefficients", "taux_tva_ajoute", "taux_tva_modifie", "taux_tva_categorie", "parametre_fiscal", "motif_reglable",
             // Tracodex Qarib (script 207)
             "vitrine_horaires_modifies", "vitrine_fiche_modifiee", "vitrine_exception_ajoutee", "vitrine_exception_retiree", "vitrine_accord", "vitrine_retrait"
         ],
-        ["autorisations"] = ["autorisation_code", "code_comptoir_bloque", "connexion_bloquee"]
+        ["autorisations"] = ["autorisation_code", "code_comptoir_bloque", "connexion_bloquee"],
+        // Script 260 : fond de caisse corrigé par le vendeur à l'ouverture (décision du titulaire du 2026-12-16)
+        ["caisse"] = ["fond_caisse_corrige", "ecart_caisse"]
     };
 }
 

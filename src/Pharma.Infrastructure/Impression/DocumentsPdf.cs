@@ -44,6 +44,17 @@ public sealed partial class DocumentsPdf : IDocumentsPdf, Pharma.Application.Rap
         if (s.AvoirsUtilises > 0) infos.AddText($"\nPayé par avoir des patients : {Da(s.AvoirsUtilises)} (hors tiroir, non compté dans les espèces attendues)");
         if (s.Releve) infos.AddText("\nRelève : la caisse reste ouverte ; le montant compté devient le fond de la session suivante.");
 
+        // Fond compté par coupure à l'ouverture (script 260), facultatif
+        if (s.ComptageOuverture is { Count: > 0 } ouverture)
+        {
+            SousTitre(section, "Fond compté à l’ouverture");
+            var fond = Tableau(section, 9.5, 3, 4);
+            Entete(fond, "Coupure", "Nombre", "Montant");
+            foreach (var l in ouverture)
+                Ligne(fond, Coupures.Toutes.FirstOrDefault(c => c.Code == l.Coupure).Libelle ?? l.Coupure, l.Coupure == "autres" ? "—" : l.Nombre.ToString(Fr), Da(l.Montant));
+            Ligne(fond, "Fond de caisse", "", Da(s.FondCaisse), gras: true);
+        }
+
         SousTitre(section, "Espèces comptées");
         var comptage = Tableau(section, 9.5, 3, 4);
         Entete(comptage, "Coupure", "Nombre", "Montant");

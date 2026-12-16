@@ -26,6 +26,21 @@ public class ReseauBaseTests
             ReseauBase.LireRegle("92|host|0.0.0.0|0.0.0.0|scram-sha-256"));
         Assert.Equal(new ReseauBase.RegleHba(3, "local", null, null, "trust"), ReseauBase.LireRegle("3|local|||trust"));
         Assert.Null(ReseauBase.LireRegle("illisible"));
+        Assert.Equal(@"C:\Program Files\PostgreSQL\18\data\pg_hba.conf",
+            ReseauBase.LireRegle(@"92|host|0.0.0.0|0.0.0.0|scram-sha-256|C:\Program Files\PostgreSQL\18\data\pg_hba.conf")!.Fichier);
+        Assert.Null(ReseauBase.LireRegle("92|host|0.0.0.0|0.0.0.0|scram-sha-256|")!.Fichier);
+    }
+
+    [Theory]
+    [InlineData(@"C:\Program Files\PostgreSQL\18\data\pg_hba.conf", true)]
+    [InlineData("c:/program files/postgresql/18/data/PG_HBA.CONF", true)]
+    [InlineData(@"C:\Program Files\PostgreSQL\18\data\conf.d\reseau.conf", false)]   // fichier inclus : jamais modifié
+    [InlineData("", false)]
+    public void Seules_les_regles_du_fichier_principal_sont_modifiees(string fichier, bool attendu)
+    {
+        // Revue du 2026-12-16 : le n° de ligne d'une règle incluse n'est pas celui du fichier principal
+        var r = ReseauBase.LireRegle($"95|host|0.0.0.0|0.0.0.0|scram-sha-256|{fichier}")!;
+        Assert.Equal(attendu, ReseauBase.DansFichier(r, @"C:\Program Files\PostgreSQL\18\data\pg_hba.conf"));
     }
 
     [Theory]

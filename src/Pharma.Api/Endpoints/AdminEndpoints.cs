@@ -26,6 +26,21 @@ internal static class AdminEndpoints
             })
            .ExigerPermission(Permissions.AdminParametres);
 
+        // Fond de caisse par poste (script 260) : il l'emporte sur le fond général ; fond vide : le poste reprend le fond général
+        admin.MapGet("/caisse/fonds", async (ReglerFondsCaisse fonds, CancellationToken ct) =>
+            {
+                var (general, postes) = await fonds.ListerAsync(ct);
+                return Results.Ok(new FondsCaisseDto(general, postes.Select(p => new FondPosteDto(p.Poste, p.Fond, p.ModifieLe)).ToList()));
+            })
+           .ExigerPermission(Permissions.AdminParametres);
+
+        admin.MapPut("/caisse/fonds", async (ReglerFondPosteRequete req, ReglerFondsCaisse fonds, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                await fonds.ExecuterAsync(req.Poste, req.Fond, user.UtilisateurId(), ct);
+                return Results.NoContent();
+            })
+           .ExigerPermission(Permissions.AdminParametres);
+
         admin.MapPut("/caisse", async (ParametresCaisseDto req, ModifierParametresCaisse modifier, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 await modifier.ExecuterAsync(new ParametresCaisse(req.ComptageAveugle, req.FondCaisseDefaut, req.SeuilEcart, req.DeconnexionMinutes, req.VersementCloture ?? "manuel", req.PlafondCreditDefaut,

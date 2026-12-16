@@ -64,6 +64,14 @@ public class RetourDettesEcranTests
     }
 
     [Fact]
+    public void Cheque_revenu_impaye_retire_de_la_dette_a_l_ecran_comme_au_serveur()
+    {
+        // Revue du 2026-12-16 : le serveur traite le retour d'une vente au chèque impayé comme une vente à crédit ; l'écran aussi
+        var panneau = Lire("Pharma.Desktop", "Composants", "Caisse", "PanneauAnnulation.razor");
+        Assert.Contains("private decimal EffaceCreditRetour => retour is not null && (retour.Vente.Mode == \"credit\" || retour.Vente.ChequeImpaye)", panneau);
+    }
+
+    [Fact]
     public void Deduire_est_choisi_par_defaut_et_le_choix_est_envoye_au_serveur()
     {
         var panneau = Lire("Pharma.Desktop", "Composants", "Caisse", "PanneauAnnulation.razor");

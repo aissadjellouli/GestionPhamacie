@@ -239,14 +239,14 @@ public sealed class EnregistrerRetourClient(IRetoursClient retours, ISessionsCai
         // Vente sans patient : s'il s'est nommé au retour (patientDetteId) et l'accepte, c'est sa dette, relue ici, qui est diminuée.
         var dette = v.SoldeCreditPatient;
         long? patientDette = null;
-        if (solderDette && v.Mode != "credit" && patientDetteId is { } pid)
+        if (solderDette && v.ModeAnnulation != "credit" && patientDetteId is { } pid)
         {
             if (v.Patient is not null) throw new RegleMetierException("Cette vente a déjà un patient : c’est sa dette qui peut être soldée.");
             var patient = (patients is null ? null : await patients.TrouverAsync(pid, ct)) ?? throw new RegleMetierException("Patient introuvable.");
             (dette, patientDette) = (patient.SoldeCredit, pid);
         }
-        // Vente à crédit : la dette baisse au plus de ce qui reste impayé sur la vente ; seul ce qui a vraiment été payé est rendu
-        var (reductionDette, renduPartPatient) = v.Mode == "credit"
+        // Vente à crédit, ou payée par un chèque revenu impayé (décision du titulaire du 2026-12-16) : la dette baisse au plus de ce qui reste impayé sur la vente ; seul ce qui a vraiment été payé est rendu
+        var (reductionDette, renduPartPatient) = v.ModeAnnulation == "credit"
             ? RegleAnnulation.RemboursementCredit(resteAutreMode, Math.Max(partPatientProduits - v.PayeParAvoir - (v.DejaRendu - v.AvoirRecrediteParRetours), 0), v.PayeSurVente, dette)
             : patientDette is not null ? (Math.Min(Math.Max(dette, 0), resteAutreMode), resteAutreMode - Math.Min(Math.Max(dette, 0), resteAutreMode)) : (0m, resteAutreMode);
         var deduitAuChoix = patientDette is not null && reductionDette > 0;
@@ -255,7 +255,7 @@ public sealed class EnregistrerRetourClient(IRetoursClient retours, ISessionsCai
         // puis sur l'avoir recrédité ; le reste non couvert devient une dette du patient (alerte au vendeur, confirmation exigée)
         // Vente à crédit (revue n° 2, validé le 2026-11-30) : d'abord sur la part de dette que le retour diminuerait, qui baisse d'autant
         var retenue = RegleRetour.Retenir(avoirRetenu, renduPartPatient, avoirRecredite, v.PatientId is not null, detteRetenue,
-            v.Mode == "credit" ? reductionDette : 0);
+            v.ModeAnnulation == "credit" ? reductionDette : 0);
         (reductionDette, renduPartPatient, avoirRecredite) =
             (reductionDette - retenue.SurDette, renduPartPatient - retenue.SurArgent, avoirRecredite - retenue.SurAvoir);
         // Tout ce que le retour rend au patient : sa part des boîtes rendues et la part de la régularisation à sa charge (script 158), moins la
@@ -292,7 +292,7 @@ public sealed class EnregistrerRetourClient(IRetoursClient retours, ISessionsCai
         else if (autorisation?.AutoriseParId is { } par) (validePar, nomValidateur) = (par, autorisation.AutoriseParNom);
 
         // Argent rendu : mode de la vente ; vente à crédit, ou sans paiement (part du patient nulle) : en espèces
-        var modeRendu = v.Mode is null or "credit" ? "especes" : v.Mode;
+        var modeRendu = v.ModeAnnulation is null or "credit" ? "especes" : v.ModeAnnulation;
         var session = await sessions.SessionDuPosteAsync(nomPoste, ct);
         if (modeRendu == "especes" && aRendre > 0 && session is null)
             throw new RegleMetierException("Ouvrez la caisse du poste : l’argent rendu au patient doit en sortir.");
@@ -305,7 +305,7 @@ public sealed class EnregistrerRetourClient(IRetoursClient retours, ISessionsCai
             JournalAEcrire.Fixe(utilisateurId, "retour_client", "vente", v.Id,
                 new Dictionary<string, object?>
                 {
-                    ["ticket"] = v.Numero, ["motif"] = texte, ["motif_code"] = code, ["montant"] = montant, ["mode"] = v.Mode,
+                    ["ticket"] = v.Numero, ["motif"] = texte, ["motif_code"] = code, ["montant"] = montant, ["mode"] = v.Mode, ["cheque_impaye"] = v.ChequeImpaye ? true : null,
                     ["dette_diminuee"] = detteDiminuee, ["rendu"] = aRendre, ["dette_soldee_au_choix"] = deduitAuChoix || rem.ImputeSurDettes > 0,
                     ["patient_dette"] = rem.DetteVenteDiminuee > 0 ? patientDette : null, ["accord_client"] = deduitAuChoix || rem.ImputeSurDettes > 0 ? true : null,
                     ["avoir_recredite"] = avoirRecredite > 0 ? avoirRecredite : null,
@@ -343,13 +343,13 @@ public sealed class EnregistrerRetourClient(IRetoursClient retours, ISessionsCai
         // Dette et part payée relues sous verrou du patient à l'écriture : refus si elles ont changé depuis l'affichage. Seule la dette
         // réellement utilisée par le retour est surveillée
         var patientLu = patientDette ?? v.PatientId;
-        var detteUtilisee = v.Mode == "credit" || patientDette is not null || rem.ChoixExige || detteDiminuee > 0 || retenue.Dette > 0;
-        var lecture = patientLu is { } pl && detteUtilisee ? new LectureDette(pl, dette, v.Mode == "credit" ? v.PayeSurVente : null) : null;
+        var detteUtilisee = v.ModeAnnulation == "credit" || patientDette is not null || rem.ChoixExige || detteDiminuee > 0 || retenue.Dette > 0;
+        var lecture = patientLu is { } pl && detteUtilisee ? new LectureDette(pl, dette, v.ModeAnnulation == "credit" ? v.PayeSurVente : null) : null;
 
-        await retours.EnregistrerAsync(new RetourAEcrire(v.Id, v.Numero, texte, utilisateurId, validePar, v.Mode, montant, session?.Id, nomPoste, lignes,
+        await retours.EnregistrerAsync(new RetourAEcrire(v.Id, v.Numero, texte, utilisateurId, validePar, v.ModeAnnulation, montant, session?.Id, nomPoste, lignes,
             rem.DetteVenteDiminuee, rem.DetteVenteDiminuee > 0 ? patientDette : null, deduitAuChoix || rem.ImputeSurDettes > 0, code, precision, avoirRecredite,
             avoirRecredite > 0 ? v.PatientId : null, rem.RegularisationDiminuee, rem.ImputeSurDettes, retenue.Dette, lecture, journaux, aRendre, remises), ct);
-        return new ResultatRetour(v.Numero, aRendre, aRendre > 0 ? modeRendu : v.Mode,
+        return new ResultatRetour(v.Numero, aRendre, aRendre > 0 ? modeRendu : v.ModeAnnulation,
             lignes.Where(l => l.Destination == DestinationRetour.Stock).Sum(l => l.Quantite),
             lignes.Where(l => l.Destination == DestinationRetour.Destruction).Sum(l => l.Quantite), nomValidateur, detteDiminuee, avoirRecredite,
             partOrganismeRetiree, organisme.Canal, organisme.FactureOrganisme, organisme.FactureChifa, rem.ImputeSurDettes, partRegularisation,

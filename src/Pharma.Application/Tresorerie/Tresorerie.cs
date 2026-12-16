@@ -283,7 +283,7 @@ public sealed class RemettreCheques(ITresorerie tresorerie, IPermissionService d
 /// du poste (l'attendu de cette caisse diminue d'autant).
 /// </summary>
 public sealed class VerserCaisseAuCoffre(ITresorerie tresorerie, ISessionsCaisse sessions, IPermissionService droits, IHorloge horloge, IJournal journal,
-    Offre.IPacksOffre? packs = null)
+    Offre.IPacksOffre? packs = null, IFondsCaisse? fonds = null)
 {
     public async Task<long> ApresClotureAsync(long sessionId, decimal montant, long utilisateurId, CancellationToken ct = default)
     {
@@ -316,7 +316,8 @@ public sealed class VerserCaisseAuCoffre(ITresorerie tresorerie, ISessionsCaisse
     }
 
     /// <summary>
-    /// Après une clôture (pas une relève) : si le titulaire a choisi « automatique », le compté moins le fond par défaut part au coffre.
+    /// Après une clôture (pas une relève) : si le titulaire a choisi « automatique », le compté moins le fond part au coffre. Le fond laissé
+    /// dans le tiroir est celui réglé pour le poste (script 260, décision du titulaire du 2026-12-16), sinon le fond général.
     /// Rien à faire en « manuel ». Retourne le montant versé.
     /// </summary>
     public async Task<decimal> ApresClotureAutomatiqueAsync(long sessionId, long utilisateurId, CancellationToken ct = default)
@@ -327,7 +328,8 @@ public sealed class VerserCaisseAuCoffre(ITresorerie tresorerie, ISessionsCaisse
         if (packs is not null && !await packs.InclusAsync(Offre.PacksOffre.Finances, ct)) return 0;
         var caisse = (await tresorerie.AVerserAsync(ct)).Caisses.FirstOrDefault(c => c.SessionId == sessionId);
         if (caisse is null) return 0;
-        var montant = RegleTresorerie.VersementAutomatique(caisse.Compte, parametres.FondCaisseDefaut);
+        var fond = FondCaisse.Propose(fonds is null ? null : await fonds.FondPosteAsync(caisse.Poste, ct), parametres.FondCaisseDefaut);
+        var montant = RegleTresorerie.VersementAutomatique(caisse.Compte, fond);
         if (montant <= 0) return 0;
         await VerserAsync(sessionId, montant, pendant: false, automatique: true, utilisateurId, caisse.Poste, ct);
         return montant;

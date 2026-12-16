@@ -37,6 +37,28 @@
                         <label for="fond"><b>Argent laissé dans le tiroir</b><small>Le fond de caisse, pour rendre la monnaie le matin.</small></label>
                         <span class="valeur-regle"><input id="fond" data-champ="fond_caisse" type="number" min="0" @bind="parametres.FondCaisseDefaut" /><span>DA</span></span>
                     </div>
+                    @* Script 260 : fond propre à un poste, qui l'emporte sur le fond général ; vide : le poste reprend le fond général.
+                       Enregistré poste par poste (journalisé), indépendamment du bouton « Enregistrer » de la page. *@
+                    @if (fondsPostes is { Count: > 0 })
+                    {
+                        <div data-zone="fonds-postes">
+                            <p class="detail">Fond propre à un poste : il remplace le fond général à l’ouverture de cette caisse (vide : fond général). Le vendeur le confirme ou le corrige ; une correction prévient le titulaire.</p>
+                            @for (var i = 0; i < fondsPostes.Count; i++)
+                            {
+                                var f = fondsPostes[i];
+                                var id = $"fond-poste-{i}";
+                                <div class="ligne-regle">
+                                    <label for="@id"><b>@f.Poste</b><small>@(f.Fond is { } fp ? $"Fond du poste : {Libelles.Dinars(fp)}" : "Fond général")</small></label>
+                                    <span class="valeur-regle">
+                                        @* Champ texte (revue du 2026-12-16) : une virgule tapée devient un point, la valeur s'affiche toujours *@
+                                        <input id="@id" type="text" inputmode="decimal" value="@f.Texte" @oninput="e => f.Texte = SaisieMontant.Normaliser(e.Value)" /><span>DA</span>
+                                        <button type="button" class="btn btn-secondaire" disabled="@(!f.Valide || f.Saisie == f.Fond)" @onclick="() => ReglerFondPosteAsync(f)">Enregistrer</button>
+                                    </span>
+                                </div>
+                            }
+                            @if (messageFonds is not null) { <p class="detail" role="status">@messageFonds</p> }
+                        </div>
+                    }
                     <div class="ligne-regle">
                         <label for="aveugle"><b>L’employé compte sans voir le montant attendu</b><small>À la fermeture, il saisit ce qu’il compte ; l’écart apparaît après.</small></label>
                         <span class="valeur-regle"><input id="aveugle" type="checkbox" class="interrupteur" role="switch" @bind="parametres.ComptageAveugle" /></span>
@@ -230,6 +252,7 @@
                         <option value="">Toutes les actions</option>
                         <option value="modifications">Modifications (prix, fiches, réglages, droits)</option>
                         <option value="autorisations">Autorisations par code et blocages</option>
+                        <option value="caisse">Caisse : fonds corrigés et écarts</option>
                     </select></div>
                 @if (journalDu is not null || journalAu is not null || !string.IsNullOrWhiteSpace(journalEmploye) || journalCategorie != "")
                 {
@@ -360,6 +383,35 @@
         await ChargerJournalAsync(1);
     }
 
+    /// <summary>Fond d'un poste en cours de saisie (script 260).</summary>
+    private sealed class FondPosteSaisie(string poste, decimal? fond)
+    {
+        public string Poste { get; } = poste;
+        public decimal? Fond { get; set; } = fond;
+        /// <summary>Texte du champ (point décimal) ; vide : le poste reprend le fond général.</summary>
+        public string Texte { get; set; } = SaisieMontant.Texte(fond);
+        public decimal? Saisie => SaisieMontant.Lire(Texte);
+        public bool Valide => Texte.Length == 0 || Saisie is >= 0;
+    }
+
+    private List<FondPosteSaisie>? fondsPostes;
+    private string? messageFonds;
+
+    private async Task ChargerFondsPostesAsync()
+    {
+        var (fonds, err) = await Api.FondsCaisseAsync();
+        erreur ??= err;
+        fondsPostes = fonds?.Postes.Select(p => new FondPosteSaisie(p.Poste, p.Fond)).ToList();
+    }
+
+    private async Task ReglerFondPosteAsync(FondPosteSaisie f)
+    {
+        var err = await Api.ReglerFondPosteAsync(f.Poste, f.Saisie);
+        if (err is not null) { messageFonds = err; return; }
+        (f.Fond, f.Texte) = (f.Saisie, SaisieMontant.Texte(f.Saisie));
+        messageFonds = f.Fond is { } fond ? $"Fond du poste {f.Poste} : {Libelles.Dinars(fond)}." : $"Le poste {f.Poste} reprend le fond général.";
+    }
+
     protected override async Task OnInitializedAsync()
     {
         (journalEmploye, employeApplique) = (Employe, Employe);
@@ -387,6 +439,7 @@
                 SeuilRefusQaribJour = p.SeuilRefusQaribJour, SeuilRefusQaribSemaine = p.SeuilRefusQaribSemaine,
                 AttenteMaxParPoste = p.AttenteMaxParPoste
             };
+        await ChargerFondsPostesAsync();
         var (ri, errInstances) = await Api.ReglagesInstanceAsync();
         erreur ??= errInstances;
         if (ri is not null)

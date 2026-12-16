@@ -123,6 +123,28 @@ public class RetourDettesTests
     }
 
     [Fact]
+    public async Task Cheque_revenu_impaye_retour_comme_un_achat_a_credit()
+    {
+        // Décision du titulaire du 2026-12-16 : le chèque n'a jamais été encaissé ; le retour diminue la dette, rien n'est rendu
+        var v = Vente(dette: 140, mode: "cheque");
+        var (cas, stock, journal) = Monter(v with { Vente = v.Vente with { ChequeImpaye = true } }, new SessionsEnMemoire { Ouverte = null });
+        var r = await cas.ExecuterAsync(40, "Erreur", DeuxBoites, 8, "Caisse 1", null, null);
+        Assert.Equal((0m, 56m, 84m, "credit"), (r.ARendre, r.DetteDiminuee, r.DetteRestante, r.Mode));
+        Assert.Equal((40m, 16m, 0m, "credit"), (stock.Ecrit!.ReductionDette, stock.Ecrit.ReductionRegularisation, stock.Ecrit.Rendu, stock.Ecrit.Mode));
+        var details = journal.Details[journal.Actions.IndexOf("retour_client")];
+        Assert.Equal(("cheque", (object?)true), (details["mode"], details["cheque_impaye"]));
+    }
+
+    [Fact]
+    public async Task Cheque_encaisse_retour_rendu_par_cheque_comme_avant()
+    {
+        var (cas, _, _) = Monter(Vente(dette: 0, mode: "cheque"));
+        var r = await cas.ExecuterAsync(40, "Erreur", DeuxBoites, 8, "Caisse 1", null, null);
+        Assert.Equal((0m, "cheque"), (r.DetteDiminuee, r.Mode));
+        Assert.True(r.ARendre > 0);
+    }
+
+    [Fact]
     public async Task Achat_a_credit_dette_plus_basse_que_l_impaye_aucun_argent_ecrit_comme_rendu()
     {
         // Revue : dette 20 seulement (le reste réglé ailleurs) ; « Rien à rendre » à l'écran, donc aucune sortie d'espèces écrite

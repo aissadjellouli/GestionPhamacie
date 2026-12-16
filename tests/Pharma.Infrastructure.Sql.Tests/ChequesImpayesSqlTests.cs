@@ -1,6 +1,8 @@
+using Pharma.Application.Caisse;
 using Pharma.Application.Commun;
 using Pharma.Application.Tresorerie;
 using Pharma.Domain.Commun;
+using Pharma.Domain.Ventes;
 using Pharma.Infrastructure.Caisse;
 using Pharma.Infrastructure.Tresorerie;
 
@@ -58,5 +60,36 @@ public sealed class ChequesImpayesSqlTests(CopieSql copie) : IClassFixture<Copie
 
         // Une seule fois par chèque
         await Assert.ThrowsAsync<RegleMetierException>(() => sql.DeclarerAsync(new ImpayeAEcrire(paiement, aujourdhui, 0m, "Deux fois", employe)));
+    }
+
+    [FactSql]
+    public async Task Retour_partiel_d_une_vente_payee_par_un_cheque_impaye_diminue_la_dette_sans_rien_rendre()
+    {
+        // Décision du titulaire du 2026-12-16 : comme une vente à crédit ; 1 boîte sur 3 rendue, dette de 1500 ramenée à 1000
+        var employe = await D.UtilisateurAsync();
+        var patient = await D.PatientAsync();
+        var produit = await D.ProduitAsync();
+        var lot = await D.LotAsync(produit, quantite: 5);
+        var vente = await D.VenteValideeAsync(employe, patient, 1500m);
+        var ligne = await D.LigneProduitAsync(vente, produit, lot, 3, 1500m);
+        var paiement = await D.LireAsync<long>("""
+            INSERT INTO paiement (vente_id, patient_id, mode, montant, utilisateur_id, cheque_numero, cheque_banque, cheque_date, cheque_tireur)
+            VALUES (@v, @p, 'cheque', 1500, @u, '1234567', 'BNA', current_date, 'Tireur essai') RETURNING id
+            """, ("v", vente), ("p", patient), ("u", employe));
+        var compte = await D.LireAsync<long>("INSERT INTO compte_tresorerie (nom, type) VALUES ('Banque retour ' || @n, 'banque') RETURNING id",
+            ("n", Donnees.Suivant().ToString()));
+        var remise = await D.LireAsync<long>("INSERT INTO remise_cheques (compte_id, date_remise, utilisateur_id) VALUES (@c, current_date, @u) RETURNING id",
+            ("c", compte), ("u", employe));
+        await D.ExecuterAsync("INSERT INTO remise_cheque_paiement (remise_id, paiement_id) VALUES (@r, @p)", ("r", remise), ("p", paiement));
+        await new ChequesImpayesSql(copie.Source).DeclarerAsync(new ImpayeAEcrire(paiement, DateOnly.FromDateTime(DateTime.Now), 0m, "Sans provision", employe));
+
+        var retournable = (await new RetoursClientSql(copie.Source).LireAsync(vente))!;
+        Assert.Equal((true, "credit"), (retournable.Vente.ChequeImpaye, retournable.Vente.ModeAnnulation));
+        await new RetoursClientSql(copie.Source).EnregistrerAsync(new RetourAEcrire(vente, $"V-ESSAI-{Donnees.Suivant()}", "Erreur", employe, employe,
+            retournable.Vente.ModeAnnulation, 500m, null, "POSTE-ESSAI", [new LigneRetourAEcrire(ligne, lot, 1, DestinationRetour.Stock, 500m, [])],
+            ReductionDette: 500m, ARendre: 0m));
+
+        Assert.Equal(1000m, await D.LireAsync<decimal>("SELECT solde_credit FROM patient WHERE id = @p", ("p", patient)));
+        Assert.Equal(1000m, await D.LireAsync<decimal>("SELECT reste FROM v_vente_credit WHERE vente_id = @v", ("v", vente)));
     }
 }

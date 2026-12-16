@@ -6,7 +6,7 @@ using Pharma.Domain.Securite;
 
 namespace Pharma.Application.Caisse;
 
-/// <summary>VersementCloture : « manuel » (saisi en Trésorerie) ou « automatique » (compté moins le fond par défaut porté au coffre à la clôture).</summary>
+/// <summary>VersementCloture : « manuel » (saisi en Trésorerie) ou « automatique » (compté moins le fond du poste, sinon le fond par défaut, porté au coffre à la clôture).</summary>
 public sealed record ParametresCaisse(bool ComptageAveugle, decimal FondCaisseDefaut, decimal SeuilEcart, int DeconnexionMinutes, string VersementCloture = "manuel",
     decimal PlafondCreditDefaut = 0, int SeuilAnnulations = 0, bool AutorisationParCode = true,
     decimal SeuilEcartChifa = Pharma.Domain.Ventes.EcartPrixChifa.SeuilParDefaut, decimal SeuilSortieTiroir = 2000,
@@ -22,7 +22,8 @@ public sealed record DetailSession(
     long Id, long UtilisateurId, string Employe, string Poste, DateTime OuverteLe, decimal FondCaisse,
     DateTime? FermeeLe, decimal? VentesEspeces, decimal? Attendu, decimal? Compte, decimal? Ecart,
     int NombreVentes, decimal TotalVentes, IReadOnlyList<LigneComptage> Comptage, IReadOnlyList<string>? Vendeurs = null, bool Releve = false,
-    IReadOnlyList<LigneTiroir>? LignesTiroir = null, decimal AvoirsUtilises = 0, string? SceauFiscal = null)
+    IReadOnlyList<LigneTiroir>? LignesTiroir = null, decimal AvoirsUtilises = 0, string? SceauFiscal = null,
+    IReadOnlyList<LigneComptage>? ComptageOuverture = null)
 {
     /// <summary>Titre du rapport PDF : une relève laisse la caisse ouverte (une nouvelle session la suit), ce n'est pas une clôture.</summary>
     public string TitreRapport => Releve ? "Rapport de relève de caisse" : "Rapport de clôture de caisse";
@@ -57,7 +58,11 @@ public interface ISessionsCaisse
 /// <summary>État de la caisse pour le poste. Les montants attendus ne sont donnés qu'avec le droit de voir les écarts.</summary>
 public sealed record EtatCaisse(
     long? SessionId, DateTime? OuverteLe, decimal? FondCaisse, string? Poste,
-    ParametresCaisse Parametres, bool PeutVoirEcart, decimal? VentesEspecesVisibles, string? OuvertePar = null);
+    ParametresCaisse Parametres, bool PeutVoirEcart, decimal? VentesEspecesVisibles, string? OuvertePar = null, decimal? FondDuPoste = null)
+{
+    /// <summary>Fond proposé à l'ouverture : celui réglé pour le poste (script 260), sinon le fond général.</summary>
+    public decimal FondPropose => Pharma.Application.Caisse.FondCaisse.Propose(FondDuPoste, Parametres.FondCaisseDefaut);
+}
 
 public static class PosteCaisse
 {
@@ -67,15 +72,16 @@ public static class PosteCaisse
         : poste.Trim();
 }
 
-public sealed class ObtenirEtatCaisse(ISessionsCaisse sessions, IPermissionService droits)
+public sealed class ObtenirEtatCaisse(ISessionsCaisse sessions, IPermissionService droits, IFondsCaisse? fonds = null)
 {
     public async Task<EtatCaisse> ExecuterAsync(long utilisateurId, string? poste, CancellationToken ct = default)
     {
         var parametres = await sessions.ParametresAsync(ct);
         var voirEcart = await droits.APermissionAsync(utilisateurId, Permissions.CaisseVoirEcart, ct);
-        var session = await sessions.SessionDuPosteAsync(PosteCaisse.Exiger(poste), ct);
+        var nomPoste = PosteCaisse.Exiger(poste);
+        var session = await sessions.SessionDuPosteAsync(nomPoste, ct);
         if (session is null)
-            return new EtatCaisse(null, null, null, null, parametres, voirEcart, null);
+            return new EtatCaisse(null, null, null, null, parametres, voirEcart, null, FondDuPoste: fonds is null ? null : await fonds.FondPosteAsync(nomPoste, ct));
 
         // Comptage aveugle : l'attendu reste caché tant que la caisse n'est pas comptée
         decimal? especes = !parametres.ComptageAveugle && voirEcart
@@ -85,17 +91,59 @@ public sealed class ObtenirEtatCaisse(ISessionsCaisse sessions, IPermissionServi
     }
 }
 
-public sealed class OuvrirSessionCaisse(ISessionsCaisse sessions)
+/// <summary>
+/// Ouverture de la caisse du poste (script 260, décisions du titulaire du 2026-12-16) : le fond proposé est celui réglé pour le poste,
+/// sinon le fond général ; le vendeur le confirme ou le corrige, en un montant ou compté par coupure. Chaque ouverture est inscrite au
+/// journal (« fond_caisse_corrige » si le fond proposé a été corrigé, visible du titulaire dans le journal des actions sensibles) ; une
+/// correction au-delà du seuil d'écart toléré à la clôture le prévient aussi par e-mail.
+/// </summary>
+public sealed class OuvrirSessionCaisse(ISessionsCaisse sessions, IFondsCaisse? fonds = null, IJournal? journal = null,
+    Notifications.IAlertesTitulaire? alertes = null, ITraceErreurs? trace = null)
 {
-    public async Task<long> ExecuterAsync(long utilisateurId, string? poste, decimal? fondCaisse, CancellationToken ct = default)
+    public async Task<long> ExecuterAsync(long utilisateurId, string? poste, decimal? fondCaisse, CancellationToken ct = default) =>
+        (await OuvrirAsync(utilisateurId, poste, fondCaisse, null, ct)).SessionId;
+
+    /// <param name="fondCaisse">Fond confirmé ou corrigé par le vendeur ; null : le fond proposé.</param>
+    /// <param name="coupures">Comptage par coupure (facultatif) : son total devient le fond ; un fond saisi doit lui être égal.</param>
+    public async Task<OuvertureCaisse> OuvrirAsync(long utilisateurId, string? poste, decimal? fondCaisse, IReadOnlyDictionary<string, decimal>? coupures,
+        CancellationToken ct = default)
     {
         var nomPoste = PosteCaisse.Exiger(poste);
         if (await sessions.SessionDuPosteAsync(nomPoste, ct) is { } ouverte)
             throw new RegleMetierException(
                 $"La caisse de ce poste est déjà ouverte (par {ouverte.OuvertePar ?? "un collègue"}) : vendez dessus, ou faites une relève.");
-        var fond = fondCaisse ?? (await sessions.ParametresAsync(ct)).FondCaisseDefaut;
+        var parametres = await sessions.ParametresAsync(ct);
+        var propose = FondCaisse.Propose(fonds is null ? null : await fonds.FondPosteAsync(nomPoste, ct), parametres.FondCaisseDefaut);
+        var comptage = coupures is null ? null : Comptage.Depuis(coupures);
+        if (comptage is not null && fonds is null) throw new InvalidOperationException("Comptage d'ouverture sans dépôt des fonds de caisse.");
+        // Fond saisi en plus du comptage : comparé au centime, comme le total compté (« autres » arrondi ; revue du 2026-12-16)
+        if (comptage is not null && fondCaisse is { } saisi && Arrondi.Centime(saisi) != comptage.Total)
+            throw new RegleMetierException($"Le fond saisi ({saisi:N2} DA) ne correspond pas au total compté ({comptage.Total:N2} DA) : recomptez.", "fond");
+        var fond = comptage?.Total ?? fondCaisse ?? propose;
         SessionCaisse.VerifierFond(fond);
-        return await sessions.OuvrirAsync(utilisateurId, nomPoste, fond, null, ct);
+        var corrige = fond != propose;
+        var action = corrige ? "fond_caisse_corrige" : "ouverture_caisse";
+        var details = new Dictionary<string, object?>
+        {
+            ["poste"] = nomPoste, ["fond"] = fond, ["fond_propose"] = propose, ["corrige"] = corrige, ["ecart"] = corrige ? fond - propose : null,
+            ["compte_par_coupure"] = comptage is not null ? true : null
+        };
+        long id;
+        // Journal dans la transaction de l'ouverture (revue du 2026-12-16) : pas de caisse ouverte sans sa trace, ni de trace sans caisse
+        if (fonds is not null)
+            id = await fonds.OuvrirAsync(utilisateurId, nomPoste, fond, comptage, i => new JournalDansTransaction(action, "session_caisse", i, details, null), ct);
+        else
+        {
+            id = await sessions.OuvrirAsync(utilisateurId, nomPoste, fond, null, ct);
+            if (journal is not null) await journal.EcrireAsync(utilisateurId, action, "session_caisse", id, details, null, ct);
+        }
+        var o = new OuvertureCaisse(id, fond, propose, comptage is not null);
+        // La caisse reste ouverte même si l'alerte ne part pas (journal du serveur, bandeau de l'accueil du titulaire)
+        if (alertes is not null && o.Corrige && FondCaisse.EmailRequis(o, parametres.SeuilEcart))
+            await Notifications.AlerteNonEnvoyeeSignalee.SansBlocageAsync(async () =>
+                    await alertes.FondCaisseCorrigeAsync(FondCaisse.MessageCorrection(await sessions.NomEmployeAsync(utilisateurId, ct) ?? "employé", nomPoste, o), ct),
+                $"fond de caisse corrigé ({nomPoste})", trace);
+        return o;
     }
 }
 
@@ -197,7 +245,7 @@ public interface IDocumentsPdf
 
 /// <summary>Rapport PDF d'une session : la sienne, ou n'importe laquelle avec le droit de voir les écarts.</summary>
 public sealed class ObtenirRapportCloture(ISessionsCaisse sessions, IPermissionService droits, IDocumentsPdf pdf, Administration.IPharmacie pharmacie,
-    Fiscal.IJournalFiscalDepot? fiscal = null, Integrite.IIntegriteDepot? integrite = null)
+    Fiscal.IJournalFiscalDepot? fiscal = null, Integrite.IIntegriteDepot? integrite = null, IFondsCaisse? fonds = null)
 {
     public async Task<(byte[] Contenu, string NomFichier)?> ExecuterAsync(long sessionId, long utilisateurId, CancellationToken ct = default)
     {
@@ -208,7 +256,8 @@ public sealed class ObtenirRapportCloture(ISessionsCaisse sessions, IPermissionS
         var vendeurs = await sessions.VendeursAsync(sessionId, ct);
         if (detail.UtilisateurId != utilisateurId && vendeurs.All(v => v.Id != utilisateurId) && !voirEcart)
             throw new DroitRefuseException(Permissions.CaisseVoirEcart, "consulter la clôture d’une caisse où vous n’avez pas vendu");
-        detail = detail with { Vendeurs = vendeurs.Select(v => v.Nom).ToList(), LignesTiroir = await sessions.LignesTiroirAsync(sessionId, ct) };
+        detail = detail with { Vendeurs = vendeurs.Select(v => v.Nom).ToList(), LignesTiroir = await sessions.LignesTiroirAsync(sessionId, ct),
+            ComptageOuverture = fonds is null ? null : await fonds.ComptageOuvertureAsync(sessionId, ct) };
         if (detail.FermeeLe is null)
             throw new RegleMetierException("La session n’est pas encore clôturée.");
         // Sceau de la clôture journalière (lot 3), imprimé sur le rapport

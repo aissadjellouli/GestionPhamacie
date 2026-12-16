@@ -203,6 +203,7 @@ public static class DependencyInjection
         services.AddScoped<IRemisesAutomatiques>(sp => sp.GetRequiredService<RemisesAutomatiquesSql>());
         services.AddScoped<IRemisesAutomatiquesAdmin>(sp => sp.GetRequiredService<RemisesAutomatiquesSql>());
         services.AddScoped<ISessionsCaisse, SessionsCaisseSql>();
+        services.AddScoped<IFondsCaisse, FondsCaisseSql>();   // script 260 : fond par poste, comptage à l'ouverture
         services.AddScoped<IReglageTachesLaissees, ReglageTachesLaisseesSql>();
         // Liste des postes autorisés (script 167) : sans état, en singleton (lu par les caches et la vérification des preuves)
         services.AddSingleton<Application.Postes.IPostesAutorisesDepot, Postes.PostesAutorisesSql>();

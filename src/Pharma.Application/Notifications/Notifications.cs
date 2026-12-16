@@ -494,6 +494,8 @@ public interface IAlertesTitulaire
     Task LotDelaisseAsync(string message, bool urgent, CancellationToken ct = default);
     /// <summary>Point du contrôle interne (caisse, stock, réception, retours) : texte court, employé et chiffres, aucune donnée de patient.</summary>
     Task SurveillanceAsync(string message, bool urgent, CancellationToken ct = default);
+    /// <summary>Fond de caisse corrigé à l'ouverture au-delà du seuil (script 260) : e-mail seul, jamais de SMS (décision du 2026-12-16).</summary>
+    Task FondCaisseCorrigeAsync(string message, CancellationToken ct = default) => SurveillanceAsync(message, false, ct);
     /// <summary>
     /// Alerte de sécurité (journal rompu, numérotation des tickets, poste révoqué qui se présente, clé d'un poste, codes faux répétés) :
     /// même envoi qu'un point du contrôle interne, mais toujours faite, quels que soient les packs de l'offre (constat de revue du
@@ -631,6 +633,14 @@ public sealed class AlertesTitulaire(INotificationsDepot depot, INotificationSer
             return await notifications.MettreEnFileAsync(new ContenuNotification(TypeNotification.Surveillance, objet,
                 $"{message}\n\nDétail dans le logiciel : Contrôle interne (titulaire).", null, r.SmsLotBloque ? $"{objet}. {message}" : null), ct);
         });
+    }
+
+    public Task FondCaisseCorrigeAsync(string message, CancellationToken ct = default)
+    {
+        const string objet = "Contrôle interne : fond de caisse corrigé à l’ouverture";
+        return ProtegerAsync(TypeNotification.Surveillance, objet, () =>
+            notifications.MettreEnFileAsync(new ContenuNotification(TypeNotification.Surveillance, objet,
+                $"{message}\n\nDétail dans le logiciel : Administration › Caisse, journal des actions sensibles.", null, null), ct));
     }
 
     public Task LotDelaisseAsync(string message, bool urgent, CancellationToken ct = default)

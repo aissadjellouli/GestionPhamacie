@@ -120,11 +120,16 @@ public sealed class PreparerPrincipal : CommandeOutil
         var copieHba = $"{hba}.avant-second-serveur-{maintenantHba.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}";
 
         // 3 bis (2026-12-16). Règles qui ouvrent la base à plus d'une machine distante (all, samenet, domaine, plage d'adresses) : montrées, puis
-        // mises en commentaire (jamais supprimées) avec l'accord de l'installateur. Lues dans pg_hba_file_rules (superutilisateur)
+        // mises en commentaire (jamais supprimées) avec l'accord de l'installateur. Lues dans pg_hba_file_rules (superutilisateur).
+        // Seules celles du fichier principal sont modifiées : le n° de ligne d'une règle d'un fichier inclus (include, include_dir) est
+        // celui de ce fichier-là ; elle est seulement signalée (revue du 2026-12-16)
         var regles = await psql.LignesAsync(
-            "SELECT line_number || '|' || type || '|' || coalesce(address, '') || '|' || coalesce(netmask, '') || '|' || coalesce(auth_method, '') FROM pg_hba_file_rules WHERE error IS NULL ORDER BY line_number",
+            "SELECT line_number || '|' || type || '|' || coalesce(address, '') || '|' || coalesce(netmask, '') || '|' || coalesce(auth_method, '') || '|' || coalesce(file_name, '') FROM pg_hba_file_rules WHERE error IS NULL ORDER BY file_name, line_number",
             null, ct);
-        var larges = regles.Select(ReseauBase.LireRegle).Where(r => r is not null && ReseauBase.EstLarge(r)).Select(r => r!)
+        var toutesLarges = regles.Select(ReseauBase.LireRegle).Where(r => r is not null && ReseauBase.EstLarge(r)).Select(r => r!).ToList();
+        foreach (var r in toutesLarges.Where(r => !ReseauBase.DansFichier(r, hba)))
+            c.Avertissement($"Règle trop large dans {r.Fichier ?? "un fichier inconnu"}, ligne {r.Ligne} ({r.Type} {r.Adresse} {r.Masque}) : non modifiée, à corriger par l'administrateur.");
+        var larges = toutesLarges.Where(r => ReseauBase.DansFichier(r, hba))
             .Where(r => r.Ligne >= 1 && r.Ligne <= contenu.Length && contenu[r.Ligne - 1].TrimStart().StartsWith("host", StringComparison.OrdinalIgnoreCase)).ToList();
         if (larges.Count > 0)
         {

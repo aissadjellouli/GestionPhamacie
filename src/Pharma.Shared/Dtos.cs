@@ -124,9 +124,14 @@ public sealed record EtatCaisseDto(
     long? SessionId, DateTime? OuverteLe, decimal? FondCaisse, string? Poste,
     bool ComptageAveugle, decimal FondCaisseDefaut, decimal SeuilEcart, int DeconnexionMinutes,
     bool PeutVoirEcart, decimal? VentesEspeces, string? OuvertePar = null, bool ConnexionParCode = false, decimal PlafondCreditDefaut = 0,
-    decimal SeuilEcartChifa = 5, int JoursAlerteFinDroit = EtatDroitsChifa.JoursAlerteParDefaut);
+    decimal SeuilEcartChifa = 5, int JoursAlerteFinDroit = EtatDroitsChifa.JoursAlerteParDefaut, bool FondDuPoste = false);
 
-public sealed record OuvrirCaisseRequete(string? Poste, decimal? FondCaisse);
+/// <param name="Coupures">Fond compté par coupure (facultatif, script 260) : code de coupure → nombre ; « autres » : montant.</param>
+public sealed record OuvrirCaisseRequete(string? Poste, decimal? FondCaisse, Dictionary<string, decimal>? Coupures = null);
+/// <summary>Fond de caisse réglé pour un poste (script 260) ; Fond null : fond général.</summary>
+public sealed record FondPosteDto(string Poste, decimal? Fond, DateTime? ModifieLe = null);
+public sealed record FondsCaisseDto(decimal FondGeneral, List<FondPosteDto> Postes);
+public sealed record ReglerFondPosteRequete(string Poste, decimal? Fond);
 
 /// <summary>Boites : boîtes identifiées scannées (étiquette interne ou n° de série), rattachées à la vente.</summary>
 /// <summary>

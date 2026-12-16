@@ -43,11 +43,32 @@
             <p class="sous-titre">Comptez le fond de caisse avant la première vente. La caisse reste à votre nom jusqu’à la clôture.</p>
             <div class="champ">
                 <label for="fond">Fond de caisse (DA) <span class="touche-caisse" title="Entrée : ouvrir la caisse">Entrée</span></label>
-                <input id="fond" type="number" min="0" step="1" autofocus @ref="champFond" @bind="fondCaisse" @bind:event="oninput" @onkeydown="ToucheFondAsync"
+                <input id="fond" data-champ="fond" type="number" min="0" step="1" autofocus @ref="champFond" @bind="fondCaisse" @bind:event="oninput" @onkeydown="ToucheFondAsync" readonly="@(coupuresOuverture is not null)"
                        aria-describedby="fond-rappel" />
-                <span id="fond-rappel" class="detail">@(fondCaisse is { } f ? $"Fond compté : {Libelles.Dinars(f, 2)}" : $"Champ vide : le fond réglé ({Libelles.Dinars(etat.FondCaisseDefaut, 2)}) sera pris")
-                    · fond réglé par le titulaire : @Libelles.Dinars(etat.FondCaisseDefaut, 2)</span>
+                <span id="fond-rappel" class="detail">@(fondCaisse is { } f ? $"Fond compté : {Libelles.Dinars(f, 2)}" : $"Champ vide : le fond proposé ({Libelles.Dinars(etat.FondCaisseDefaut, 2)}) sera pris")
+                    · fond proposé@(etat.FondDuPoste ? " pour ce poste" : "") par le titulaire : @Libelles.Dinars(etat.FondCaisseDefaut, 2)
+                    @if (fondCaisse is { } fc && fc != etat.FondCaisseDefaut) { <text> · <strong data-zone="fond-corrige">fond corrigé : le titulaire sera prévenu</strong></text> }</span>
             </div>
+            @* Script 260 : comptage facultatif du fond par coupure ; son total remplit le fond *@
+            @if (coupuresOuverture is null)
+            {
+                <button type="button" class="btn btn-secondaire" data-zone="compter-coupures" @onclick="CompterParCoupure">Compter par coupure</button>
+            }
+            else
+            {
+                <div class="grille-comptage" data-zone="coupures-ouverture">
+                    @foreach (var (coupure, _, libelle) in CoupuresOuverture)
+                    {
+                        <div class="champ">
+                            <label for="@($"ouv-{coupure}")">@libelle</label>
+                            @* Champ texte (revue du 2026-12-16) : une virgule tapée devient un point ; le texte reste tel que tapé *@
+                            <input id="@($"ouv-{coupure}")" type="text" inputmode="@(coupure == "autres" ? "decimal" : "numeric")" value="@coupuresOuverture[coupure]"
+                                   @oninput="e => SaisirCoupure(coupure, e.Value)" />
+                        </div>
+                    }
+                </div>
+                <button type="button" class="btn btn-secondaire" @onclick="() => { coupuresOuverture = null; fondCaisse = etat.FondCaisseDefaut; }">Saisir un seul montant</button>
+            }
             @if (erreurOuverture is not null) { <div class="erreur" role="alert">@erreurOuverture</div> }
             <button type="button" class="btn btn-principal btn-large" disabled="@enCours" @onclick="OuvrirAsync">Ouvrir la caisse</button>
         </section>
@@ -3292,10 +3313,49 @@
     {
         if (enCours) return;   // Entrée répétée ou clic pendant l'envoi : une seule ouverture
         enCours = true;
-        (_, erreurOuverture) = await Api.OuvrirCaisseAsync(Poste.Poste, fondCaisse);
+        // Compté par coupure : le serveur prend son propre total, le fond affiché n'est pas envoyé (revue du 2026-12-16)
+        (_, erreurOuverture) = coupuresOuverture is null
+            ? await Api.OuvrirCaisseAsync(Poste.Poste, fondCaisse)
+            : await Api.OuvrirCaisseAsync(Poste.Poste, null, CoupuresAEnvoyer());
         enCours = false;
-        if (erreurOuverture is null) { await ChargerEtatAsync(); Session.SignalerCaisse(); }
+        if (erreurOuverture is null) { coupuresOuverture = null; await ChargerEtatAsync(); Session.SignalerCaisse(); }
     }
+
+    // Mêmes coupures que Pharma.Domain.Caisse.Coupures et l'écran de clôture (le poste ne référence pas le domaine)
+    private static readonly (string Code, decimal Valeur, string Libelle)[] CoupuresOuverture =
+    [
+        ("b2000", 2000m, "Billets de 2 000 DA"),
+        ("b1000", 1000m, "Billets de 1 000 DA"),
+        ("b500", 500m, "Billets de 500 DA"),
+        ("b200", 200m, "Billets de 200 DA"),
+        ("p100", 100m, "Pièces de 100 DA"),
+        ("autres", 1m, "Autres pièces (total DA)")
+    ];
+
+    /// <summary>Comptage du fond par coupure à l'ouverture (facultatif), texte de chaque champ ; null : fond saisi en un seul montant.</summary>
+    private Dictionary<string, string>? coupuresOuverture;
+
+    private void CompterParCoupure()
+    {
+        coupuresOuverture = CoupuresOuverture.ToDictionary(c => c.Code, _ => "");
+        fondCaisse = 0;
+    }
+
+    /// <summary>Nombre (ou montant pour « autres ») lu dans le texte d'une coupure ; 0 si vide, négatif ou illisible.</summary>
+    private decimal ValeurCoupure(string code) =>
+        coupuresOuverture is not null && SaisieMontant.Lire(coupuresOuverture[code]) is { } v and >= 0 ? v : 0;
+
+    private void SaisirCoupure(string code, object? valeur)
+    {
+        if (coupuresOuverture is null) return;
+        coupuresOuverture[code] = SaisieMontant.Normaliser(valeur);   // virgule tapée : point, tout de suite
+        // « Autres pièces » au centime, comme le serveur ; le total n'est qu'affiché, le serveur recalcule le sien (revue du 2026-12-16)
+        fondCaisse = CoupuresOuverture.Sum(c => ValeurCoupure(c.Code) * c.Valeur);
+    }
+
+    /// <summary>Coupures envoyées au serveur : nombres (montant pour « autres »), champs vides à 0.</summary>
+    private Dictionary<string, decimal>? CoupuresAEnvoyer() =>
+        coupuresOuverture?.Keys.ToDictionary(c => c, ValeurCoupure);
 
     // ---- Panier ---------------------------------------------------------------
 

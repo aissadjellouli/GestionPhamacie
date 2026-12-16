@@ -44,14 +44,14 @@ internal static class CaisseEndpoints
             {
                 var e = await obtenir.ExecuterAsync(user.UtilisateurId(), requete.Poste(), ct);
                 return Results.Ok(new EtatCaisseDto(e.SessionId, e.OuverteLe, e.FondCaisse, e.Poste,
-                    e.Parametres.ComptageAveugle, e.Parametres.FondCaisseDefaut, e.Parametres.SeuilEcart,
+                    e.Parametres.ComptageAveugle, e.FondPropose, e.Parametres.SeuilEcart,
                     e.Parametres.DeconnexionMinutes, e.PeutVoirEcart, e.VentesEspecesVisibles, e.OuvertePar, user.ParCodeComptoir(), e.Parametres.PlafondCreditDefaut,
-                    e.Parametres.SeuilEcartChifa, e.Parametres.JoursAlerteFinDroit));
+                    e.Parametres.SeuilEcartChifa, e.Parametres.JoursAlerteFinDroit, e.FondDuPoste is not null));
             })
            .ExigerPermission(Permissions.CaisseVendre);
 
         caisse.MapPost("/ouvrir", async (OuvrirCaisseRequete req, OuvrirSessionCaisse ouvrir, ClaimsPrincipal user, HttpRequest requete, CancellationToken ct) =>
-                Results.Ok(new IdentifiantDto(await ouvrir.ExecuterAsync(user.UtilisateurId(), requete.Poste() ?? req.Poste, req.FondCaisse, ct))))
+                Results.Ok(new IdentifiantDto((await ouvrir.OuvrirAsync(user.UtilisateurId(), requete.Poste() ?? req.Poste, req.FondCaisse, req.Coupures, ct)).SessionId)))
            .ExigerPermission(Permissions.CaisseVendre);
 
         caisse.MapPost("/calculer", async (CommandeVenteDto req, Encaisser encaisser, Pharma.Application.Offre.OffreCourante offre,
