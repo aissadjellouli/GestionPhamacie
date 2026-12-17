@@ -403,7 +403,7 @@ public sealed class PersonnelSql(NpgsqlDataSource db) : IPersonnel
         await using var cx = await db.OpenConnectionAsync(ct);
         await using var tx = await cx.BeginTransactionAsync(ct);
         var membre = await MembreDeAsync(cx, tx, "avance", a.Id, ct);
-        var (_, nonRetenues) = await VerrouillerMembreAsync(cx, tx, membre, ct);
+        await VerrouillerMembreAsync(cx, tx, membre, ct);
         decimal montant; long? tiroir, tresorerie;
         await using (var cmd = new NpgsqlCommand(
             "SELECT montant, mouvement_tiroir_id, mouvement_tresorerie_id, annulee_le IS NOT NULL FROM personnel_avance WHERE id = $1 FOR UPDATE", cx, tx))
@@ -414,8 +414,20 @@ public sealed class PersonnelSql(NpgsqlDataSource db) : IPersonnel
             if (r.GetBoolean(3)) throw new RegleMetierException("Cette avance est déjà annulée.");
             (montant, tiroir, tresorerie) = (r.GetDecimal(0), r.IsDBNull(1) ? null : r.GetInt64(1), r.IsDBNull(2) ? null : r.GetInt64(2));
         }
-        if (montant > nonRetenues)
-            throw new RegleMetierException("Cette avance est déjà retenue sur un salaire : annulez d’abord le versement de ce salaire.", "motif");
+        // Revue du 2026-12-17 : les retenues des salaires versés remboursent les avances de la plus ancienne à la plus récente (date, puis
+        // saisie). Cette avance est (au moins en partie) retenue si les avances actives plus anciennes n'épuisent pas le total retenu.
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT COALESCE((SELECT sum(v.retenue) FROM personnel_versement v WHERE v.membre_id = $1 AND v.annulee_le IS NULL), 0)
+                 > COALESCE((SELECT sum(x.montant) FROM personnel_avance x, personnel_avance c
+                             WHERE c.id = $2 AND x.membre_id = $1 AND x.annulee_le IS NULL
+                               AND (x.date_avance, x.id) < (c.date_avance, c.id)), 0)
+            """, cx, tx))
+        {
+            cmd.Parameters.AddWithValue(membre);
+            cmd.Parameters.AddWithValue(a.Id);
+            if (await cmd.ExecuteScalarAsync(ct) is true)
+                throw new RegleMetierException("Cette avance est déjà retenue sur un salaire : annulez d’abord le versement de ce salaire.", "motif");
+        }
         var (retourTiroir, retourTresorerie) = await RendreAsync(cx, tx, tiroir, tresorerie, montant, CorrigerMouvementTiroir.MotifAvancePersonnel,
             LibelleAvance, a, ct);
         await using (var cmd = new NpgsqlCommand("""

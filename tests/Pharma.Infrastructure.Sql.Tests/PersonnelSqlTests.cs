@@ -156,4 +156,28 @@ public sealed class PersonnelSqlTests(CopieSql copie) : IClassFixture<CopieSql>
             SELECT concat_ws('|', mt.nature, mt.categorie) FROM personnel_avance a JOIN mouvement_tresorerie mt ON mt.id = a.annulation_tresorerie_id WHERE a.id = @a
             """, ("a", avance)));
     }
+
+    [FactSql]
+    public async Task Avance_retenue_non_annulable_meme_si_une_avance_plus_recente_reste_a_retenir()
+    {
+        // Revue du 2026-12-17 : A1 (1 000) retenue sur le salaire du mois précédent, puis A2 (1 000) : il reste 1 000 à retenir, mais c'est A2 ;
+        // les retenues remboursent les avances les plus anciennes d'abord, A1 ne s'annule pas, A2 si
+        var titulaire = await D.UtilisateurAsync();
+        var coffre = await D.LireAsync<long>("SELECT id FROM compte_tresorerie WHERE type = 'coffre' ORDER BY id LIMIT 1");
+        await D.LireAsync<long>("""
+            INSERT INTO mouvement_tresorerie (compte_id, date_mouvement, sens, montant, nature, libelle, utilisateur_id)
+            VALUES (@c, current_date, 'entree', 40000, 'encaissement', 'Fonds d''essai', @u) RETURNING id
+            """, ("c", coffre), ("u", titulaire));
+        var sql = new PersonnelSql(copie.Source);
+        var membre = await sql.EnregistrerMembreAsync(new MembreAEcrire(null, $"Membre ordre {Donnees.Suivant()}", null, null, 30000m, null, null, true), titulaire);
+        var jour = DateOnly.FromDateTime(DateTime.Today);
+        var moisPrecedent = new DateOnly(jour.Year, jour.Month, 1).AddMonths(-1);
+        var a1 = await sql.AvancerAsync(new AvanceAEcrire(membre, moisPrecedent.AddDays(4), 1000m, "tresorerie", null, null, coffre, null, titulaire, null, null));
+        var (_, calcul) = await sql.VerserAsync(new VersementAEcrire(membre, moisPrecedent, jour, 30000m, "tresorerie", null, null, coffre, null, titulaire));
+        Assert.Equal(1000m, calcul.Retenue);
+        var a2 = await sql.AvancerAsync(new AvanceAEcrire(membre, jour, 1000m, "tresorerie", null, null, coffre, null, titulaire, null, null));
+        var refus = await Assert.ThrowsAsync<RegleMetierException>(() => sql.AnnulerAvanceAsync(new AnnulationPersonnel(a1, "Erreur", titulaire, null, null, jour)));
+        Assert.Equal("motif", refus.Champ);
+        await sql.AnnulerAvanceAsync(new AnnulationPersonnel(a2, "Erreur de saisie", titulaire, null, null, jour));
+    }
 }
