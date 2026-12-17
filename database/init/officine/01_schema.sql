@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/officine/001 à 261 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/officine/001 à 263 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration/officine depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -29589,6 +29589,540 @@ UNION ALL
      JOIN utilisateur u ON u.id = c.utilisateur_id;
 
 SELECT pg_catalog.set_config('search_path', '', false);
+
+--
+-- Script 262 : paie et avances du personnel (tables, contraintes, index et clés étrangères)
+--
+
+--
+-- Name: parametre_personnel; Type: TABLE; Schema: public; Owner: pharma_app
+--
+
+CREATE TABLE public.parametre_personnel (
+    id integer DEFAULT 1 NOT NULL,
+    plafond_pct numeric(5,2),
+    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
+    modifie_par bigint,
+    CONSTRAINT parametre_personnel_id_check CHECK ((id = 1)),
+    CONSTRAINT parametre_personnel_plafond_pct_check CHECK (((plafond_pct IS NULL) OR ((plafond_pct >= (1)::numeric) AND (plafond_pct <= (100)::numeric))))
+);
+
+--
+-- Name: TABLE parametre_personnel; Type: COMMENT; Schema: public; Owner: pharma_app
+--
+
+COMMENT ON TABLE public.parametre_personnel IS 'Script 262 : plafond général des avances d''un mois en % du salaire net (une ligne, id = 1 ; vide : aucun plafond)';
+
+--
+-- Name: personnel_avance; Type: TABLE; Schema: public; Owner: pharma_app
+--
+
+CREATE TABLE public.personnel_avance (
+    id bigint NOT NULL,
+    membre_id bigint NOT NULL,
+    date_avance date NOT NULL,
+    montant numeric(12,2) NOT NULL,
+    source text NOT NULL,
+    mouvement_tiroir_id bigint,
+    mouvement_tresorerie_id bigint,
+    note text,
+    utilisateur_id bigint NOT NULL,
+    cree_le timestamp with time zone DEFAULT now() NOT NULL,
+    annulee_le timestamp with time zone,
+    annulee_par bigint,
+    motif_annulation text,
+    annulation_tiroir_id bigint,
+    annulation_tresorerie_id bigint,
+    CONSTRAINT ck_personnel_avance_annulation CHECK ((((annulee_le IS NULL) = (motif_annulation IS NULL)) AND ((annulee_le IS NULL) = (annulee_par IS NULL)))),
+    CONSTRAINT ck_personnel_avance_source CHECK ((((source = 'tiroir'::text) = (mouvement_tiroir_id IS NOT NULL)) AND ((source = 'tresorerie'::text) = (mouvement_tresorerie_id IS NOT NULL)))),
+    CONSTRAINT personnel_avance_montant_check CHECK ((montant > (0)::numeric)),
+    CONSTRAINT personnel_avance_note_check CHECK (((note IS NULL) OR (char_length(note) <= 200))),
+    CONSTRAINT personnel_avance_source_check CHECK ((source = ANY (ARRAY['tiroir'::text, 'tresorerie'::text])))
+);
+
+--
+-- Name: TABLE personnel_avance; Type: COMMENT; Schema: public; Owner: pharma_app
+--
+
+COMMENT ON TABLE public.personnel_avance IS 'Script 262 : avance au personnel, sortie du tiroir (mouvement_tiroir) ou d''un compte de trésorerie (mouvement_tresorerie) ; annulée par écriture inverse';
+
+--
+-- Name: personnel_avance_id_seq; Type: SEQUENCE; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE public.personnel_avance ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.personnel_avance_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+--
+-- Name: personnel_membre; Type: TABLE; Schema: public; Owner: pharma_app
+--
+
+CREATE TABLE public.personnel_membre (
+    id bigint NOT NULL,
+    nom text NOT NULL,
+    fonction text,
+    utilisateur_id bigint,
+    salaire_net numeric(12,2) DEFAULT 0 NOT NULL,
+    plafond_avance numeric(12,2),
+    date_entree date,
+    actif boolean DEFAULT true NOT NULL,
+    cree_le timestamp with time zone DEFAULT now() NOT NULL,
+    cree_par bigint NOT NULL,
+    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT personnel_membre_fonction_check CHECK (((fonction IS NULL) OR ((char_length(btrim(fonction)) >= 1) AND (char_length(btrim(fonction)) <= 80)))),
+    CONSTRAINT personnel_membre_nom_check CHECK (((char_length(btrim(nom)) >= 1) AND (char_length(btrim(nom)) <= 120))),
+    CONSTRAINT personnel_membre_plafond_avance_check CHECK (((plafond_avance IS NULL) OR (plafond_avance >= (0)::numeric))),
+    CONSTRAINT personnel_membre_salaire_net_check CHECK ((salaire_net >= (0)::numeric))
+);
+
+--
+-- Name: TABLE personnel_membre; Type: COMMENT; Schema: public; Owner: pharma_app
+--
+
+COMMENT ON TABLE public.personnel_membre IS 'Script 262 : membre du personnel (avec ou sans compte de connexion), salaire net saisi par le titulaire, plafond propre des avances';
+
+--
+-- Name: personnel_membre_id_seq; Type: SEQUENCE; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE public.personnel_membre ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.personnel_membre_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+--
+-- Name: personnel_versement; Type: TABLE; Schema: public; Owner: pharma_app
+--
+
+CREATE TABLE public.personnel_versement (
+    id bigint NOT NULL,
+    membre_id bigint NOT NULL,
+    mois date NOT NULL,
+    date_versement date NOT NULL,
+    salaire numeric(12,2) NOT NULL,
+    retenue numeric(12,2) NOT NULL,
+    verse numeric(12,2) NOT NULL,
+    report numeric(12,2) NOT NULL,
+    source text,
+    mouvement_tiroir_id bigint,
+    mouvement_tresorerie_id bigint,
+    note text,
+    utilisateur_id bigint NOT NULL,
+    cree_le timestamp with time zone DEFAULT now() NOT NULL,
+    annulee_le timestamp with time zone,
+    annulee_par bigint,
+    motif_annulation text,
+    annulation_tiroir_id bigint,
+    annulation_tresorerie_id bigint,
+    CONSTRAINT ck_personnel_versement_annulation CHECK ((((annulee_le IS NULL) = (motif_annulation IS NULL)) AND ((annulee_le IS NULL) = (annulee_par IS NULL)))),
+    CONSTRAINT ck_personnel_versement_calcul CHECK ((verse = (salaire - retenue))),
+    CONSTRAINT ck_personnel_versement_source CHECK ((((verse = (0)::numeric) = (source IS NULL)) AND ((NOT (source IS DISTINCT FROM 'tiroir'::text)) = (mouvement_tiroir_id IS NOT NULL)) AND ((NOT (source IS DISTINCT FROM 'tresorerie'::text)) = (mouvement_tresorerie_id IS NOT NULL)))),
+    CONSTRAINT personnel_versement_mois_check CHECK ((EXTRACT(day FROM mois) = (1)::numeric)),
+    CONSTRAINT personnel_versement_note_check CHECK (((note IS NULL) OR (char_length(note) <= 200))),
+    CONSTRAINT personnel_versement_report_check CHECK ((report >= (0)::numeric)),
+    CONSTRAINT personnel_versement_retenue_check CHECK ((retenue >= (0)::numeric)),
+    CONSTRAINT personnel_versement_salaire_check CHECK ((salaire >= (0)::numeric)),
+    CONSTRAINT personnel_versement_source_check CHECK (((source IS NULL) OR (source = ANY (ARRAY['tiroir'::text, 'tresorerie'::text])))),
+    CONSTRAINT personnel_versement_verse_check CHECK ((verse >= (0)::numeric))
+);
+
+--
+-- Name: TABLE personnel_versement; Type: COMMENT; Schema: public; Owner: pharma_app
+--
+
+COMMENT ON TABLE public.personnel_versement IS 'Script 262 : salaire d''un mois versé, avances retenues (au plus le salaire) et reportées ; un seul versement actif par membre et par mois';
+
+--
+-- Name: personnel_versement_id_seq; Type: SEQUENCE; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE public.personnel_versement ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.personnel_versement_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+--
+-- Name: parametre_personnel parametre_personnel_pkey; Type: CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.parametre_personnel
+    ADD CONSTRAINT parametre_personnel_pkey PRIMARY KEY (id);
+
+--
+-- Name: personnel_avance personnel_avance_annulation_tiroir_id_key; Type: CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_avance
+    ADD CONSTRAINT personnel_avance_annulation_tiroir_id_key UNIQUE (annulation_tiroir_id);
+
+--
+-- Name: personnel_avance personnel_avance_annulation_tresorerie_id_key; Type: CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_avance
+    ADD CONSTRAINT personnel_avance_annulation_tresorerie_id_key UNIQUE (annulation_tresorerie_id);
+
+--
+-- Name: personnel_avance personnel_avance_mouvement_tiroir_id_key; Type: CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_avance
+    ADD CONSTRAINT personnel_avance_mouvement_tiroir_id_key UNIQUE (mouvement_tiroir_id);
+
+--
+-- Name: personnel_avance personnel_avance_mouvement_tresorerie_id_key; Type: CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_avance
+    ADD CONSTRAINT personnel_avance_mouvement_tresorerie_id_key UNIQUE (mouvement_tresorerie_id);
+
+--
+-- Name: personnel_avance personnel_avance_pkey; Type: CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_avance
+    ADD CONSTRAINT personnel_avance_pkey PRIMARY KEY (id);
+
+--
+-- Name: personnel_membre personnel_membre_pkey; Type: CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_membre
+    ADD CONSTRAINT personnel_membre_pkey PRIMARY KEY (id);
+
+--
+-- Name: personnel_membre personnel_membre_utilisateur_id_key; Type: CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_membre
+    ADD CONSTRAINT personnel_membre_utilisateur_id_key UNIQUE (utilisateur_id);
+
+--
+-- Name: personnel_versement personnel_versement_annulation_tiroir_id_key; Type: CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_versement
+    ADD CONSTRAINT personnel_versement_annulation_tiroir_id_key UNIQUE (annulation_tiroir_id);
+
+--
+-- Name: personnel_versement personnel_versement_annulation_tresorerie_id_key; Type: CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_versement
+    ADD CONSTRAINT personnel_versement_annulation_tresorerie_id_key UNIQUE (annulation_tresorerie_id);
+
+--
+-- Name: personnel_versement personnel_versement_mouvement_tiroir_id_key; Type: CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_versement
+    ADD CONSTRAINT personnel_versement_mouvement_tiroir_id_key UNIQUE (mouvement_tiroir_id);
+
+--
+-- Name: personnel_versement personnel_versement_mouvement_tresorerie_id_key; Type: CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_versement
+    ADD CONSTRAINT personnel_versement_mouvement_tresorerie_id_key UNIQUE (mouvement_tresorerie_id);
+
+--
+-- Name: personnel_versement personnel_versement_pkey; Type: CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_versement
+    ADD CONSTRAINT personnel_versement_pkey PRIMARY KEY (id);
+
+--
+-- Name: ix_personnel_avance_membre; Type: INDEX; Schema: public; Owner: pharma_app
+--
+
+CREATE INDEX ix_personnel_avance_membre ON public.personnel_avance USING btree (membre_id, date_avance);
+
+--
+-- Name: ux_personnel_membre_nom; Type: INDEX; Schema: public; Owner: pharma_app
+--
+
+CREATE UNIQUE INDEX ux_personnel_membre_nom ON public.personnel_membre USING btree (lower(btrim(nom)));
+
+--
+-- Name: ux_personnel_versement_mois; Type: INDEX; Schema: public; Owner: pharma_app
+--
+
+CREATE UNIQUE INDEX ux_personnel_versement_mois ON public.personnel_versement USING btree (membre_id, mois) WHERE (annulee_le IS NULL);
+
+--
+-- Name: parametre_personnel parametre_personnel_modifie_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.parametre_personnel
+    ADD CONSTRAINT parametre_personnel_modifie_par_fkey FOREIGN KEY (modifie_par) REFERENCES public.utilisateur(id);
+
+--
+-- Name: personnel_avance personnel_avance_annulation_tiroir_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_avance
+    ADD CONSTRAINT personnel_avance_annulation_tiroir_id_fkey FOREIGN KEY (annulation_tiroir_id) REFERENCES public.mouvement_tiroir(id);
+
+--
+-- Name: personnel_avance personnel_avance_annulation_tresorerie_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_avance
+    ADD CONSTRAINT personnel_avance_annulation_tresorerie_id_fkey FOREIGN KEY (annulation_tresorerie_id) REFERENCES public.mouvement_tresorerie(id);
+
+--
+-- Name: personnel_avance personnel_avance_annulee_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_avance
+    ADD CONSTRAINT personnel_avance_annulee_par_fkey FOREIGN KEY (annulee_par) REFERENCES public.utilisateur(id);
+
+--
+-- Name: personnel_avance personnel_avance_membre_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_avance
+    ADD CONSTRAINT personnel_avance_membre_id_fkey FOREIGN KEY (membre_id) REFERENCES public.personnel_membre(id);
+
+--
+-- Name: personnel_avance personnel_avance_mouvement_tiroir_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_avance
+    ADD CONSTRAINT personnel_avance_mouvement_tiroir_id_fkey FOREIGN KEY (mouvement_tiroir_id) REFERENCES public.mouvement_tiroir(id);
+
+--
+-- Name: personnel_avance personnel_avance_mouvement_tresorerie_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_avance
+    ADD CONSTRAINT personnel_avance_mouvement_tresorerie_id_fkey FOREIGN KEY (mouvement_tresorerie_id) REFERENCES public.mouvement_tresorerie(id);
+
+--
+-- Name: personnel_avance personnel_avance_utilisateur_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_avance
+    ADD CONSTRAINT personnel_avance_utilisateur_id_fkey FOREIGN KEY (utilisateur_id) REFERENCES public.utilisateur(id);
+
+--
+-- Name: personnel_membre personnel_membre_cree_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_membre
+    ADD CONSTRAINT personnel_membre_cree_par_fkey FOREIGN KEY (cree_par) REFERENCES public.utilisateur(id);
+
+--
+-- Name: personnel_membre personnel_membre_utilisateur_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_membre
+    ADD CONSTRAINT personnel_membre_utilisateur_id_fkey FOREIGN KEY (utilisateur_id) REFERENCES public.utilisateur(id);
+
+--
+-- Name: personnel_versement personnel_versement_annulation_tiroir_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_versement
+    ADD CONSTRAINT personnel_versement_annulation_tiroir_id_fkey FOREIGN KEY (annulation_tiroir_id) REFERENCES public.mouvement_tiroir(id);
+
+--
+-- Name: personnel_versement personnel_versement_annulation_tresorerie_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_versement
+    ADD CONSTRAINT personnel_versement_annulation_tresorerie_id_fkey FOREIGN KEY (annulation_tresorerie_id) REFERENCES public.mouvement_tresorerie(id);
+
+--
+-- Name: personnel_versement personnel_versement_annulee_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_versement
+    ADD CONSTRAINT personnel_versement_annulee_par_fkey FOREIGN KEY (annulee_par) REFERENCES public.utilisateur(id);
+
+--
+-- Name: personnel_versement personnel_versement_membre_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_versement
+    ADD CONSTRAINT personnel_versement_membre_id_fkey FOREIGN KEY (membre_id) REFERENCES public.personnel_membre(id);
+
+--
+-- Name: personnel_versement personnel_versement_mouvement_tiroir_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_versement
+    ADD CONSTRAINT personnel_versement_mouvement_tiroir_id_fkey FOREIGN KEY (mouvement_tiroir_id) REFERENCES public.mouvement_tiroir(id);
+
+--
+-- Name: personnel_versement personnel_versement_mouvement_tresorerie_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_versement
+    ADD CONSTRAINT personnel_versement_mouvement_tresorerie_id_fkey FOREIGN KEY (mouvement_tresorerie_id) REFERENCES public.mouvement_tresorerie(id);
+
+--
+-- Name: personnel_versement personnel_versement_utilisateur_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: pharma_app
+--
+
+ALTER TABLE ONLY public.personnel_versement
+    ADD CONSTRAINT personnel_versement_utilisateur_id_fkey FOREIGN KEY (utilisateur_id) REFERENCES public.utilisateur(id);
+
+
+--
+-- Script 263 : paiement d'un service ponctuel (table, contraintes, index et clés étrangères)
+--
+
+--
+-- Name: paiement_service; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.paiement_service (
+    id bigint NOT NULL,
+    date_paiement date NOT NULL,
+    beneficiaire text NOT NULL,
+    service text NOT NULL,
+    precision_service text,
+    montant numeric(12,2) NOT NULL,
+    source text NOT NULL,
+    mouvement_tiroir_id bigint,
+    mouvement_tresorerie_id bigint,
+    note text,
+    utilisateur_id bigint NOT NULL,
+    cree_le timestamp with time zone DEFAULT now() NOT NULL,
+    annulee_le timestamp with time zone,
+    annulee_par bigint,
+    motif_annulation text,
+    annulation_tiroir_id bigint,
+    annulation_tresorerie_id bigint,
+    CONSTRAINT ck_paiement_service_annulation CHECK ((((annulee_le IS NULL) = (motif_annulation IS NULL)) AND ((annulee_le IS NULL) = (annulee_par IS NULL)))),
+    CONSTRAINT ck_paiement_service_autre CHECK (((service <> 'autre'::text) OR (precision_service IS NOT NULL))),
+    CONSTRAINT ck_paiement_service_source CHECK ((((source = 'tiroir'::text) = (mouvement_tiroir_id IS NOT NULL)) AND ((source = 'tresorerie'::text) = (mouvement_tresorerie_id IS NOT NULL)))),
+    CONSTRAINT paiement_service_beneficiaire_check CHECK (((char_length(btrim(beneficiaire)) >= 1) AND (char_length(btrim(beneficiaire)) <= 120))),
+    CONSTRAINT paiement_service_montant_check CHECK ((montant > (0)::numeric)),
+    CONSTRAINT paiement_service_note_check CHECK (((note IS NULL) OR (char_length(note) <= 200))),
+    CONSTRAINT paiement_service_precision_service_check CHECK (((precision_service IS NULL) OR (char_length(precision_service) <= 120))),
+    CONSTRAINT paiement_service_service_check CHECK ((service = ANY (ARRAY['menage'::text, 'livraison'::text, 'serrurerie'::text, 'plomberie'::text, 'electricite'::text, 'autre'::text]))),
+    CONSTRAINT paiement_service_source_check CHECK ((source = ANY (ARRAY['tiroir'::text, 'tresorerie'::text])))
+);
+
+--
+-- Name: TABLE paiement_service; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.paiement_service IS 'Script 263 : paiement d''un service ponctuel (ménage, livraison…), sorti du tiroir ou d''un compte en dépense « services » ; annulé par écriture inverse';
+
+--
+-- Name: paiement_service_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.paiement_service ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.paiement_service_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+--
+-- Name: paiement_service paiement_service_annulation_tiroir_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.paiement_service
+    ADD CONSTRAINT paiement_service_annulation_tiroir_id_key UNIQUE (annulation_tiroir_id);
+
+--
+-- Name: paiement_service paiement_service_annulation_tresorerie_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.paiement_service
+    ADD CONSTRAINT paiement_service_annulation_tresorerie_id_key UNIQUE (annulation_tresorerie_id);
+
+--
+-- Name: paiement_service paiement_service_mouvement_tiroir_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.paiement_service
+    ADD CONSTRAINT paiement_service_mouvement_tiroir_id_key UNIQUE (mouvement_tiroir_id);
+
+--
+-- Name: paiement_service paiement_service_mouvement_tresorerie_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.paiement_service
+    ADD CONSTRAINT paiement_service_mouvement_tresorerie_id_key UNIQUE (mouvement_tresorerie_id);
+
+--
+-- Name: paiement_service paiement_service_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.paiement_service
+    ADD CONSTRAINT paiement_service_pkey PRIMARY KEY (id);
+
+--
+-- Name: ix_paiement_service_date; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_paiement_service_date ON public.paiement_service USING btree (date_paiement DESC, id DESC);
+
+--
+-- Name: paiement_service paiement_service_annulation_tiroir_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.paiement_service
+    ADD CONSTRAINT paiement_service_annulation_tiroir_id_fkey FOREIGN KEY (annulation_tiroir_id) REFERENCES public.mouvement_tiroir(id);
+
+--
+-- Name: paiement_service paiement_service_annulation_tresorerie_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.paiement_service
+    ADD CONSTRAINT paiement_service_annulation_tresorerie_id_fkey FOREIGN KEY (annulation_tresorerie_id) REFERENCES public.mouvement_tresorerie(id);
+
+--
+-- Name: paiement_service paiement_service_annulee_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.paiement_service
+    ADD CONSTRAINT paiement_service_annulee_par_fkey FOREIGN KEY (annulee_par) REFERENCES public.utilisateur(id);
+
+--
+-- Name: paiement_service paiement_service_mouvement_tiroir_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.paiement_service
+    ADD CONSTRAINT paiement_service_mouvement_tiroir_id_fkey FOREIGN KEY (mouvement_tiroir_id) REFERENCES public.mouvement_tiroir(id);
+
+--
+-- Name: paiement_service paiement_service_mouvement_tresorerie_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.paiement_service
+    ADD CONSTRAINT paiement_service_mouvement_tresorerie_id_fkey FOREIGN KEY (mouvement_tresorerie_id) REFERENCES public.mouvement_tresorerie(id);
+
+--
+-- Name: paiement_service paiement_service_utilisateur_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.paiement_service
+    ADD CONSTRAINT paiement_service_utilisateur_id_fkey FOREIGN KEY (utilisateur_id) REFERENCES public.utilisateur(id);
+
 
 --
 -- Script 226 : exécution des deux fonctions de synchronisation à droits du propriétaire réservée au compte de l'API

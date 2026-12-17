@@ -441,6 +441,7 @@
   var JOUR = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   var SEMAINE = ["lu", "ma", "me", "je", "ve", "sa", "di"];
   var cal = null;   // { champ, panneau, actif }
+  var BAS = 8;       // marge du bas de la fenêtre
   function estChamp(c) {
     return !!(c && c.matches && c.matches('input[type="date"], input[type="datetime-local"]') && !c.disabled && !c.readOnly);
   }
@@ -463,6 +464,24 @@
     return min && d < min ? min : max && d > max ? max : d;
   }
   function memeJour(a, b) { return !!(a && b) && a.getTime() === b.getTime(); }
+  // Sous le champ s'il y a la place avant le bas, sinon au-dessus, sinon le plus bas possible sans passer sous l'en-tête
+  function placer() {
+    if (!cal) return;
+    var c = cal.champ, p = cal.panneau;
+    if (!c.isConnected) { fermer(); return; }
+    var zoom = parseFloat(document.documentElement.style.zoom) || 1;
+    var rc = c.getBoundingClientRect();
+    var ent = document.querySelector(".entete"), plafond = ent ? ent.getBoundingClientRect().bottom : 0;
+    var bas = window.innerHeight - BAS * zoom;
+    if (rc.bottom < plafond || rc.top > bas) { fermer(); return; }
+    var h = p.offsetHeight * zoom, w = p.offsetWidth * zoom, marge = 4 * zoom;
+    var haut = rc.bottom + marge;
+    if (haut + h > bas) haut = rc.top - marge - h >= plafond ? rc.top - marge - h : Math.max(plafond, bas - h);
+    var gauche = rc.left;
+    if (gauche + w > document.documentElement.clientWidth - 8) gauche = Math.max(8, rc.right - w);
+    p.style.top = haut / zoom + "px";
+    p.style.left = gauche / zoom + "px";
+  }
   function fermer() {
     if (!cal) return;
     if (cal.panneau.parentNode) cal.panneau.parentNode.removeChild(cal.panneau);
@@ -546,20 +565,15 @@
     p.setAttribute("aria-label", "Calendrier");
     // Le curseur reste dans le champ : un clic dans le calendrier ne lui retire jamais le focus
     p.addEventListener("mousedown", function (e) { e.preventDefault(); });
-    var parent = c.parentNode;
-    if (getComputedStyle(parent).position === "static") parent.style.position = "relative";
-    parent.insertBefore(p, c.nextSibling);
+    // Recette du 2026-12-17 : posé au-dessus de toute la page (fixe, dans body), contre le champ ; plus coupé par un cadre défilant
+    // ni recouvert par la suite du formulaire. Replacé quand un cadre défile ; fermé si le champ sort de la vue ou disparaît.
+    document.body.appendChild(p);
     c.setAttribute("aria-haspopup", "dialog");
     c.setAttribute("aria-expanded", "true");
     c.setAttribute("aria-controls", p.id);
     cal = { champ: c, panneau: p, actif: dansBornes(c, versDate(c.value) || aujourdhui()) };
     dessiner();
-    // Jamais au-delà du bord droit de la fenêtre : aligné sur le bord droit du champ s'il le faut
-    if (p.getBoundingClientRect().right > document.documentElement.clientWidth - 8) { p.style.left = "auto"; p.style.right = "0"; }
-    // Place manquante sous le champ et suffisante au-dessus : le calendrier s'ouvre vers le haut (le poste le recalcule aussi, poste.js)
-    var r = p.getBoundingClientRect(), rc = c.getBoundingClientRect();
-    var ent = document.querySelector(".entete"), plafond = ent ? ent.getBoundingClientRect().bottom : 0;   // jamais sous l'en-tête
-    if (r.bottom > window.innerHeight - 8 && rc.top - plafond - 8 > r.height) { p.style.top = "auto"; p.style.bottom = "calc(100% + 4px)"; }
+    placer();
   }
   document.addEventListener("click", function (e) { if (estChamp(e.target)) ouvrir(e.target); });
   document.addEventListener("input", function (e) {
@@ -567,6 +581,7 @@
   });
   document.addEventListener("focusout", function (e) { if (cal && e.target === cal.champ) fermer(); });
   window.addEventListener("resize", fermer);
+  document.addEventListener("scroll", function () { if (cal) placer(); }, true);
   document.addEventListener("keydown", function (e) {
     var c = e.target;
     if (!estChamp(c)) return;

@@ -227,6 +227,8 @@ public static class DependencyInjection
         // Sorties et entrées d'argent par le tiroir (script 096) : écritures et bon de sortie
         services.AddScoped<Pharma.Application.Caisse.ITiroir, TiroirSql>();
         services.AddSingleton<Pharma.Application.Caisse.IDocumentsBonSortie, DocumentsPdf>();
+        services.AddSingleton<Pharma.Application.Personnel.IDocumentsPersonnel, DocumentsPdf>();
+        services.AddSingleton<Pharma.Application.Personnel.IDocumentsServices, DocumentsPdf>();
         services.AddSingleton<Pharma.Application.Chifa.IDocumentsBordereau, DocumentsPdf>();
         services.AddScoped<Pharma.Application.Stock.ICampagnesInventaire, Lecture.CampagnesInventaireSql>();
         services.AddScoped<Pharma.Application.Pilotage.IPilotage, Lecture.PilotageSql>();
@@ -261,6 +263,8 @@ public static class DependencyInjection
         services.AddScoped<Pharma.Application.Caisse.IAnnulationsReglementTiroir, Achats.ReglementsFournisseursSql>();
         services.AddScoped<Pharma.Application.Achats.ITraites, Achats.TraitesSql>();
         services.AddScoped<Pharma.Application.Financements.IFinancements, Financements.FinancementsSql>();
+        services.AddScoped<Pharma.Application.Personnel.IPersonnel, Personnel.PersonnelSql>();
+        services.AddScoped<Pharma.Application.Personnel.IServicesPonctuels, Personnel.ServicesPonctuelsSql>();
         services.AddSingleton<Pharma.Application.Financements.ILecteurTableau, Financements.LecteurTableau>();
         services.AddScoped<Pharma.Application.Rapports.IRapports, RapportsSql>();
         services.AddScoped<Pharma.Application.Rapports.IRemisesDons, RemisesDonsSql>();

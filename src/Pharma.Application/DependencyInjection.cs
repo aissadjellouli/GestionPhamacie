@@ -239,6 +239,15 @@ public static class DependencyInjection
         services.AddScoped<Financements.RembourserPretParAnticipation>();
         services.AddScoped<Financements.UtiliserFinancement>();
         services.AddScoped<Financements.RembourserTitulaire>();
+        services.AddScoped<Personnel.ConsulterPersonnel>();
+        services.AddScoped<Personnel.EnregistrerMembrePersonnel>();
+        services.AddScoped<Personnel.ModifierPlafondPersonnel>();
+        services.AddScoped<Personnel.AvancerPersonnel>();
+        services.AddScoped<Personnel.VerserSalairePersonnel>();
+        services.AddScoped<Personnel.AnnulerPersonnel>();
+        services.AddScoped<Personnel.ConsulterServicesPonctuels>();
+        services.AddScoped<Personnel.PayerServicePonctuel>();
+        services.AddScoped<Personnel.AnnulerServicePonctuel>();
         services.AddScoped<Caisse.ConsulterCredits>();
         services.AddScoped<Caisse.EncaisserReglementCredit>();
         services.AddScoped<Caisse.ConsulterAvoir>();

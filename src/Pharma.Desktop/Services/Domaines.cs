@@ -24,7 +24,7 @@ public static class Domaines
     /// <summary>Écrans dont la page fournit des rubriques au menu de gauche (NavDomaine avec contenu).</summary>
     public static readonly IReadOnlySet<string> EcransAvecRubriques = new HashSet<string>(StringComparer.Ordinal)
     {
-        "", "stock", "inventaire", "stock/registre", "tresorerie", "dettes", "financements", "rapports", "pilotage-financier", "surveillance"
+        "", "stock", "inventaire", "stock/registre", "tresorerie", "dettes", "financements", "personnel", "rapports", "pilotage-financier", "surveillance"
     };
 
     /// <summary>Domaine du menu du haut. <paramref name="Touche"/> : raccourci Ctrl + Maj + lettre.</summary>
@@ -62,6 +62,8 @@ public static class Domaines
             new("Trésorerie", "tresorerie", ["tresorerie"], ["tresorerie.gerer"]),
             new("Dettes et créances", "dettes", ["dettes"], ["tresorerie.gerer"]),
             new("Financements", "financements", ["financements"], ["role.titulaire"]),
+            // Paie et avances du personnel (script 262, 2026-12-17) : salaires nets, avances du tiroir ou de la trésorerie, retenue automatique
+            new("Personnel", "personnel", ["personnel"], ["role.titulaire"]),
             // Circuit « la caisse d'abord » (2026-11-15) : ventes Chifa en attente de volet, volets rattachés avec écart
             new("Chifa", "chifa", ["chifa"], ["caisse.vendre"]),
             // Bordereaux Chifa / MDN (script 110) : dépôt, rejets, paiements

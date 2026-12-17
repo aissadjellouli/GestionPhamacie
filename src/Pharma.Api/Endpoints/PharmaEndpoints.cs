@@ -69,6 +69,7 @@ public static class PharmaEndpoints
         api.MapReglements();
         api.MapTresorerie();
         api.MapFinancements();
+        api.MapPersonnel();
         api.MapFactures();
         api.MapInventaireComplet();
         api.MapPilotage();

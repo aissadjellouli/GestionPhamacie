@@ -205,6 +205,11 @@ public sealed class CorrigerMouvementTiroir(ITiroir tiroir, ISessionsCaisse sess
 {
     /// <summary>Motif des bons du tiroir d'un règlement de confrère en espèces (script 223).</summary>
     public const string MotifReglementConfrere = "reglement_confrere";
+    /// <summary>Motifs des bons du tiroir d'une avance et d'un salaire du personnel (script 262).</summary>
+    public const string MotifAvancePersonnel = "avance_personnel";
+    public const string MotifSalairePersonnel = "salaire_personnel";
+    /// <summary>Motif des bons du tiroir du paiement d'un service ponctuel (script 263).</summary>
+    public const string MotifServicePonctuel = "service_ponctuel";
 
     public async Task<MouvementTiroirEcrit> ExecuterAsync(long id, string? motif, long utilisateurId, string? poste, CancellationToken ct = default)
     {
@@ -219,6 +224,11 @@ public sealed class CorrigerMouvementTiroir(ITiroir tiroir, ISessionsCaisse sess
         // Script 223 : le règlement d'un confrère s'annule avec son solde, depuis Stock › Échanges › Règlements
         if (original.MotifCode == MotifReglementConfrere)
             throw new RegleMetierException("Règlement d’un confrère : annulez-le depuis Stock › Échanges entre officines › Règlements (le solde du confrère suit).");
+        // Script 262 : l'avance ou le salaire d'un membre du personnel s'annule avec sa retenue, depuis Finances › Personnel (titulaire)
+        if (original.MotifCode is MotifAvancePersonnel or MotifSalairePersonnel)
+            throw new RegleMetierException("Avance ou salaire du personnel : le titulaire l’annule depuis Finances › Personnel (les retenues suivent).");
+        if (original.MotifCode == MotifServicePonctuel)
+            throw new RegleMetierException("Paiement d’un service : le titulaire l’annule depuis Finances › Personnel › Services ponctuels.");
         var nomPoste = PosteCaisse.Exiger(poste);
         var session = await sessions.SessionDuPosteAsync(nomPoste, ct) ?? throw new RegleMetierException("Ouvrez la caisse du poste pour corriger.");
         // L'inverse d'une entrée sort de l'argent : pas plus que le tiroir n'en contient

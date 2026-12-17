@@ -12,7 +12,7 @@
         <div class="titre-page">
             <div>
                 <h1>Règles de la caisse · @NavAdmin.Libelle("admin/caisse", Rubrique)</h1>
-                <p class="sous-titre texte-onglet">Comment la caisse s’ouvre et se ferme, et quand le titulaire est prévenu.</p>
+                <p class="sous-titre texte-onglet">Comment la caisse s’ouvre et se ferme, et quand le titulaire est prévenu.@if (rubrique == "regles") { <text> Ticket imprimé à chaque vente : se règle par poste dans <a href="admin/imprimantes">Imprimantes et étiquettes</a>.</text> }</p>
             </div>
             @* 2026-12-09 (« go défilement ») : message d'enregistrement ou de refus à côté du bouton, sans hauteur en plus (0 px de défilement en 1366 × 768) *@
             <div class="actions-titre messages-titre">
@@ -37,28 +37,6 @@
                         <label for="fond"><b>Argent laissé dans le tiroir</b><small>Le fond de caisse, pour rendre la monnaie le matin.</small></label>
                         <span class="valeur-regle"><input id="fond" data-champ="fond_caisse" type="number" min="0" @bind="parametres.FondCaisseDefaut" /><span>DA</span></span>
                     </div>
-                    @* Script 260 : fond propre à un poste, qui l'emporte sur le fond général ; vide : le poste reprend le fond général.
-                       Enregistré poste par poste (journalisé), indépendamment du bouton « Enregistrer » de la page. *@
-                    @if (fondsPostes is { Count: > 0 })
-                    {
-                        <div data-zone="fonds-postes">
-                            <p class="detail">Fond propre à un poste : il remplace le fond général à l’ouverture de cette caisse (vide : fond général). Le vendeur le confirme ou le corrige ; une correction prévient le titulaire.</p>
-                            @for (var i = 0; i < fondsPostes.Count; i++)
-                            {
-                                var f = fondsPostes[i];
-                                var id = $"fond-poste-{i}";
-                                <div class="ligne-regle">
-                                    <label for="@id"><b>@f.Poste</b><small>@(f.Fond is { } fp ? $"Fond du poste : {Libelles.Dinars(fp)}" : "Fond général")</small></label>
-                                    <span class="valeur-regle">
-                                        @* Champ texte (revue du 2026-12-16) : une virgule tapée devient un point, la valeur s'affiche toujours *@
-                                        <input id="@id" type="text" inputmode="decimal" value="@f.Texte" @oninput="e => f.Texte = SaisieMontant.Normaliser(e.Value)" /><span>DA</span>
-                                        <button type="button" class="btn btn-secondaire" disabled="@(!f.Valide || f.Saisie == f.Fond)" @onclick="() => ReglerFondPosteAsync(f)">Enregistrer</button>
-                                    </span>
-                                </div>
-                            }
-                            @if (messageFonds is not null) { <p class="detail" role="status">@messageFonds</p> }
-                        </div>
-                    }
                     <div class="ligne-regle">
                         <label for="aveugle"><b>L’employé compte sans voir le montant attendu</b><small>À la fermeture, il saisit ce qu’il compte ; l’écart apparaît après.</small></label>
                         <span class="valeur-regle"><input id="aveugle" type="checkbox" class="interrupteur" role="switch" @bind="parametres.ComptageAveugle" /></span>
@@ -146,7 +124,39 @@
                     }
                 </div>
             </details>
-            <p class="detail sans-marge">Ticket imprimé pour chaque vente : se règle pour chaque poste dans <a href="admin/imprimantes">Imprimantes et étiquettes</a>.</p>
+            }
+            @if (rubrique == "fonds")
+            {
+            @* Fond par poste : rubrique à part depuis la recette du 2026-12-17 (la liste des postes faisait défiler « Ouverture et alertes ») *@
+            <section class="panneau carte-regles" aria-labelledby="t-fonds">
+                <h2 id="t-fonds">Fond de caisse par poste</h2>
+                <p class="detail">Fond général : @Libelles.Dinars(parametres.FondCaisseDefaut) (rubrique <a href="admin/caisse">Ouverture et alertes</a>).</p>
+                    @* Script 260 : fond propre à un poste, qui l'emporte sur le fond général ; vide : le poste reprend le fond général.
+                       Enregistré poste par poste (journalisé), indépendamment du bouton « Enregistrer » de la page. *@
+                    @if (fondsPostes is { Count: > 0 })
+                    {
+                        <div data-zone="fonds-postes">
+                            <p class="detail">Fond propre à un poste : il remplace le fond général à l’ouverture de cette caisse (vide : fond général). Le vendeur le confirme ou le corrige ; une correction prévient le titulaire.</p>
+                            <div class="cadre-defilant" data-hauteur-min="160">
+                            @for (var i = 0; i < fondsPostes.Count; i++)
+                            {
+                                var f = fondsPostes[i];
+                                var id = $"fond-poste-{i}";
+                                <div class="ligne-regle">
+                                    <label for="@id"><b>@f.Poste</b><small>@(f.Fond is { } fp ? $"Fond du poste : {Libelles.Dinars(fp)}" : "Fond général")</small></label>
+                                    <span class="valeur-regle">
+                                        @* Champ texte (revue du 2026-12-16) : une virgule tapée devient un point, la valeur s'affiche toujours *@
+                                        <input id="@id" type="text" inputmode="decimal" value="@f.Texte" @oninput="e => f.Texte = SaisieMontant.Normaliser(e.Value)" /><span>DA</span>
+                                        <button type="button" class="btn btn-secondaire" disabled="@(!f.Valide || f.Saisie == f.Fond)" @onclick="() => ReglerFondPosteAsync(f)">Enregistrer</button>
+                                    </span>
+                                </div>
+                            }
+                            </div>
+                            @if (messageFonds is not null) { <p class="detail" role="status">@messageFonds</p> }
+                        </div>
+                    }
+                @if (fondsPostes is not { Count: > 0 }) { <p class="detail">Aucun poste connu pour l’instant : un poste apparaît ici après sa première connexion.</p> }
+            </section>
             }
             @if (rubrique == "chifa")
             {

@@ -582,7 +582,8 @@ input:is([type=date], [type=datetime-local])::-webkit-calendar-picker-indicator 
 html:root input:is([type=date], [type=datetime-local]) { background-image: var(--icone-calendrier); background-repeat: no-repeat;
     background-position: right 10px center; background-size: 18px; padding-right: 36px; cursor: pointer; }
 html:root input:is([type=date], [type=datetime-local]):disabled { cursor: not-allowed; }
-.suggestions.calendrier-maison { right: auto; width: 296px; padding: 10px; max-height: none; overflow: visible; }
+/* Fixe, au-dessus de toute la page et des fenêtres .voile : placé contre le champ par poste.js / ecrans.js (recette du 2026-12-17) */
+.suggestions.calendrier-maison { position: fixed; z-index: 1000; right: auto; bottom: auto; width: 296px; padding: 10px; max-height: none; overflow: visible; }
 .calendrier-maison .cal-entete { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .calendrier-maison .cal-titre { font-weight: 600; font-size: 15px; color: var(--texte); }
 .calendrier-maison .cal-titre::first-letter { text-transform: uppercase; }

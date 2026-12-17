@@ -25,7 +25,8 @@
             }
         }
     </nav>
-    @if (groupes.FirstOrDefault(g => g.Ids.Contains(courante)) is { Ids: not null } groupe)
+    @* Groupe d'une seule partie : pas de bandeau (le titre de l'onglet suffit) *@
+    @if (groupes.FirstOrDefault(g => g.Ids.Contains(courante)) is { Ids.Length: > 1 } groupe)
     {
         <nav class="puces-ecran" aria-label="@groupe.Libelle">
             @foreach (var id in groupe.Ids)

@@ -1,0 +1,406 @@
+@page "/personnel"
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+@* Paie et avances du personnel (script 262, décisions du titulaire du 2026-12-17) : titulaire seul. Pas de paie légale : le salaire net
+   est saisi ; une avance sort du tiroir de la caisse ouverte de ce poste ou d'un compte de trésorerie ; au versement du salaire, toutes
+   les avances pas encore retenues le sont (au plus le salaire), le reste passe au mois suivant. Reçu d'avance et état du mois : PDF sur
+   demande. Membre ouvert dans l'adresse (personnel?membre=…). *@
+<div class="page avec-menu">
+    @* Deux onglets (2026-12-17) : les salariés (salaires et avances) et les services ponctuels payés à des personnes non salariées *@
+    <NavDomaine Libelle="Rubriques du personnel" Onglets="true">
+        <ChildContent>
+            <a href="personnel" class="@(!EnServices ? "active" : null)" aria-current="@(!EnServices ? "page" : null)" title="Salariés : salaires et avances">Salariés</a>
+            <a href="personnel?rubrique=services" class="@(EnServices ? "active" : null)" aria-current="@(EnServices ? "page" : null)" title="Services ponctuels : ménage, livraison, dépannage">Services ponctuels</a>
+        </ChildContent>
+    </NavDomaine>
+    <div class="contenu-rubrique">
+        @if (EnServices)
+        {
+        <div class="titre-page"><div>
+            <h1>Personnel · services ponctuels</h1>
+            <p class="sous-titre">Ménage, livraison, serrurerie… payés à une personne qui n’est pas salariée de la pharmacie.</p>
+        </div></div>
+        <OngletsDomaine />
+        <ServicesPonctuels />
+        }
+        else
+        {
+        <div class="titre-page">
+            <div>
+                <h1>Personnel · salaires et avances</h1>
+                <OptionNonIncluse Pack="D" LectureSeule />
+                <p class="sous-titre">Salaire net saisi par vous (ni cotisations, ni IRG). Les avances sont retenues automatiquement sur le prochain salaire.</p>
+            </div>
+            @if (MembreId is null && !creation) { <button type="button" class="@(donnees is { Membres.Count: 0 } ? "btn btn-principal" : "btn")" @onclick="NouveauMembre">Nouveau membre</button> }
+        </div>
+        <OngletsDomaine />
+
+        @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+        @if (message is not null) { <div class="succes" role="status">@message</div> }
+
+        @if (donnees is null)
+        {
+            <Chargement />
+        }
+        else if (creation || fiche is not null)
+        {
+            @* Écran fixe : la fiche, l'avance, le salaire et les historiques défilent dans ce seul cadre *@
+            <div class="cadre-defilant cadre-unique" data-hauteur-min="200">
+            <section class="panneau" aria-labelledby="t-fiche" data-champ="membre">
+                <h2 id="t-fiche">@(creation ? "Nouveau membre du personnel" : fiche!.Membre.Nom)</h2>
+                <div class="achats-ligne">
+                    <div class="champ" style="flex: 1 1 200px"><label for="pm-nom" class="requis">Nom</label>
+                        <input id="pm-nom" data-champ="nom" type="text" maxlength="120" @bind="fNom" /></div>
+                    <div class="champ" style="flex: 1 1 160px"><label for="pm-fonction">Fonction</label>
+                        <input id="pm-fonction" data-champ="fonction" type="text" maxlength="80" placeholder="Ex. vendeur, ménage" @bind="fFonction" /></div>
+                    <div class="champ" style="flex: 1 1 200px"><label for="pm-compte">Compte de connexion</label>
+                        <select id="pm-compte" data-champ="compte" @bind="fCompte" @bind:after="CompteChoisi">
+                            <option value="0">Aucun (personne sans compte)</option>
+                            @if (fiche?.Membre.UtilisateurId is { } lie) { <option value="@lie">@fiche.Membre.Compte</option> }
+                            @foreach (var c in donnees.ComptesSansFiche) { <option value="@c.UtilisateurId">@c.Nom (@c.Identifiant)</option> }
+                        </select></div>
+                    <div class="champ" style="flex: 0 0 150px"><label for="pm-salaire" class="requis">Salaire net (DA)</label>
+                        <input id="pm-salaire" data-champ="salaire" type="number" min="0" step="0.01" @bind="fSalaire" /></div>
+                    <div class="champ" style="flex: 0 0 170px"><label for="pm-plafond">Plafond des avances (DA)</label>
+                        <input id="pm-plafond" data-champ="plafond" type="number" min="0" step="0.01" placeholder="@PlafondGeneralTexte" @bind="fPlafond" /></div>
+                    <div class="champ" style="flex: 0 0 160px"><label for="pm-entree">Date d’entrée</label>
+                        <input id="pm-entree" type="date" @bind="fEntree" /></div>
+                    <label class="case"><input type="checkbox" @bind="fActif" /> Actif</label>
+                </div>
+                <div class="actions">
+                    <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="EnregistrerMembreAsync">Enregistrer</button>
+                    <button type="button" class="btn" @onclick="FermerFiche">← Retour à la liste</button>
+                </div>
+            </section>
+
+            @if (fiche is { } f)
+            {
+                var m = f.Membre;
+                <p class="detail">
+                    Avances de @MoisTexte(donnees.Mois) : <strong>@Libelles.Dinars(m.AvancesDuMois, 2)</strong>
+                    @(m.PlafondDuMois is { } p ? $" sur un plafond de {Libelles.Dinars(p, 2)}" : " (aucun plafond)")
+                    · reste à retenir sur les prochains salaires : <strong>@Libelles.Dinars(m.AvancesNonRetenues, 2)</strong>
+                    · salaire du mois : <strong>@(m.MoisVerse ? "versé" : "à verser")</strong>
+                </p>
+
+                <div class="achats-ligne" style="align-items: flex-start">
+                    <section class="panneau" style="flex: 1 1 420px" aria-labelledby="t-avance">
+                        <h2 id="t-avance">Verser une avance</h2>
+                        <div class="achats-ligne">
+                            <div class="champ" style="flex: 0 0 150px"><label for="pa-montant" class="requis">Montant (DA)</label>
+                                <input id="pa-montant" data-champ="montant" type="number" min="0.01" step="0.01" @bind="aMontant" /></div>
+                            <SourceArgent Prefixe="pa" @bind-Source="aSource" @bind-Compte="aCompte" Comptes="donnees.Comptes" />
+                            <div class="champ" style="flex: 1 1 160px"><label for="pa-note">Note</label>
+                                <input id="pa-note" data-champ="note" type="text" maxlength="200" @bind="aNote" /></div>
+                        </div>
+                        <button type="button" class="btn btn-principal" disabled="@(enCours || !m.Actif)" @onclick="AvancerAsync">Verser l’avance</button>
+                    </section>
+
+                    <section class="panneau" style="flex: 1 1 420px" aria-labelledby="t-salaire">
+                        <h2 id="t-salaire">Verser le salaire de @MoisTexte(donnees.Mois)</h2>
+                        @if (m.MoisVerse)
+                        {
+                            <p class="detail">Déjà versé : annulez le versement ci-dessous pour le refaire.</p>
+                        }
+                        else
+                        {
+                            <div class="achats-ligne">
+                                <div class="champ" style="flex: 0 0 160px"><label for="pv-salaire" class="requis">Salaire du mois (DA)</label>
+                                    <input id="pv-salaire" data-champ="salaire" type="number" min="0" step="0.01" @bind="vSalaire" @bind:after="ApercuAsync" /></div>
+                                <SourceArgent Prefixe="pv" @bind-Source="vSource" @bind-Compte="vCompte" Comptes="donnees.Comptes" />
+                                <div class="champ" style="flex: 1 1 160px"><label for="pv-note">Note</label>
+                                    <input id="pv-note" type="text" maxlength="200" placeholder="Ex. prime, absence" @bind="vNote" /></div>
+                            </div>
+                            @if (apercu is { } ap)
+                            {
+                                <p class="detail" role="status">
+                                    Avances retenues : <strong>@Libelles.Dinars(ap.Retenue, 2)</strong> · à verser : <strong>@Libelles.Dinars(ap.Verse, 2)</strong>
+                                    @if (ap.Report > 0) { <span> · reporté au mois suivant : <strong>@Libelles.Dinars(ap.Report, 2)</strong></span> }
+                                </p>
+                            }
+                            <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="VerserAsync">Verser le salaire</button>
+                        }
+                    </section>
+                </div>
+
+                @if (annulation is { } an)
+                {
+                    <section class="panneau" aria-labelledby="t-annulation">
+                        <h2 id="t-annulation">@(an.Avance ? "Annuler l’avance" : "Annuler le versement du salaire")</h2>
+                        <p class="detail">L’argent revient @(an.Tiroir ? "dans le tiroir de la caisse ouverte de ce poste" : "sur le compte d’où il était sorti"). Rien n’est supprimé.</p>
+                        <div class="achats-ligne">
+                            <div class="champ" style="flex: 1 1 300px"><label for="pn-motif" class="requis">Motif</label>
+                                <input id="pn-motif" data-champ="motif" type="text" maxlength="200" @bind="motifAnnulation" /></div>
+                        </div>
+                        <div class="actions">
+                            <button type="button" class="btn btn-danger" disabled="@enCours" @onclick="AnnulerAsync">Confirmer l’annulation</button>
+                            <button type="button" class="btn" @onclick="() => annulation = null">Ne pas annuler</button>
+                        </div>
+                    </section>
+                }
+
+                <h2>Avances</h2>
+                <div class="tableau-cadre">
+                    <table class="tableau">
+                        <thead><tr><th scope="col">Date</th><th scope="col" class="nombre">Montant</th><th scope="col">Sortie de</th><th scope="col">Note</th><th scope="col">État</th><th scope="col"><span class="visuellement-cache">Actions</span></th></tr></thead>
+                        <tbody>
+                            @if (f.Avances.Count == 0) { <tr><td colspan="6" class="vide">Aucune avance.</td></tr> }
+                            @foreach (var a in f.Avances)
+                            {
+                                <tr>
+                                    <td>@a.Date.ToString("dd/MM/yyyy")</td>
+                                    <td class="nombre">@Libelles.Dinars(a.Montant, 2)</td>
+                                    <td>@(a.Source == "tiroir" ? $"Tiroir, bon {a.Origine}" : a.Origine)</td>
+                                    <td>@a.Note</td>
+                                    <td>@Etat(a.AnnuleeLe, a.MotifAnnulation, "Annulée", "Active")</td>
+                                    <td>
+                                        <button type="button" class="btn" @onclick="() => RecuAsync(a.Id)">Reçu (PDF)</button>
+                                        @if (a.AnnuleeLe is null) { <button type="button" class="btn" @onclick='() => DemanderAnnulation(true, a.Id, a.Source == "tiroir")'>Annuler</button> }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <h2>Salaires versés</h2>
+                <div class="tableau-cadre">
+                    <table class="tableau">
+                        <thead><tr><th scope="col">Mois</th><th scope="col" class="nombre">Salaire</th><th scope="col" class="nombre">Avances retenues</th><th scope="col" class="nombre">Versé</th><th scope="col" class="nombre">Reporté</th><th scope="col">Sortie de</th><th scope="col">État</th><th scope="col"><span class="visuellement-cache">Actions</span></th></tr></thead>
+                        <tbody>
+                            @if (f.Versements.Count == 0) { <tr><td colspan="8" class="vide">Aucun salaire versé.</td></tr> }
+                            @foreach (var v in f.Versements)
+                            {
+                                <tr>
+                                    <td>@MoisTexte(v.Mois)<br /><span class="detail">le @v.Date.ToString("dd/MM/yyyy")@(v.Note is { } n ? $" · {n}" : "")</span></td>
+                                    <td class="nombre">@Libelles.Dinars(v.Salaire, 2)</td>
+                                    <td class="nombre">@Libelles.Dinars(v.Retenue, 2)</td>
+                                    <td class="nombre"><strong>@Libelles.Dinars(v.Verse, 2)</strong></td>
+                                    <td class="nombre">@Libelles.Dinars(v.Report, 2)</td>
+                                    <td>@(v.Source is null ? "—" : v.Source == "tiroir" ? $"Tiroir, bon {v.Origine}" : v.Origine)</td>
+                                    <td>@Etat(v.AnnuleeLe, v.MotifAnnulation, "Annulé", "Actif")</td>
+                                    <td>@if (v.AnnuleeLe is null) { <button type="button" class="btn" @onclick='() => DemanderAnnulation(false, v.Id, v.Source == "tiroir")'>Annuler</button> }</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            </div>
+        }
+        else
+        {
+            <div class="filtres-liste">
+                <div class="champ" style="flex: 0 0 170px"><label for="pl-mois">Mois</label>
+                    <input id="pl-mois" data-champ="mois" type="month" @bind="moisChoisi" @bind:format="yyyy-MM" @bind:after="ChargerAsync" /></div>
+                <div class="champ" style="flex: 0 0 210px"><label for="pl-plafond">Plafond général des avances (%)</label>
+                    <input id="pl-plafond" data-champ="plafond" type="number" min="1" max="100" step="1" placeholder="Aucun" @bind="plafondPct" /></div>
+                <button type="button" class="btn" disabled="@enCours" @onclick="EnregistrerPlafondAsync">Enregistrer le plafond</button>
+                <label class="case"><input type="checkbox" @bind="inactifs" @bind:after="ChargerAsync" /> Voir les membres inactifs</label>
+                <button type="button" class="btn" disabled="@enCours" @onclick="EtatAsync">État du mois (PDF)</button>
+            </div>
+            <div class="tableau-cadre">
+                <table class="tableau">
+                    <thead><tr><th scope="col">Membre</th><th scope="col" class="nombre">Salaire net</th><th scope="col" class="nombre">Avances du mois</th><th scope="col" class="nombre">Reste à retenir</th><th scope="col">Salaire de @MoisTexte(donnees.Mois)</th><th scope="col"><span class="visuellement-cache">Ouvrir</span></th></tr></thead>
+                    <tbody>
+                        @if (donnees.Membres.Count == 0) { <tr><td colspan="6" class="vide">Aucun membre du personnel : « Nouveau membre » pour commencer.</td></tr> }
+                        @foreach (var m in donnees.Membres)
+                        {
+                            <tr>
+                                <td><strong>@m.Nom</strong>@if (!m.Actif) { <span class="pastille">inactif</span> }<br /><span class="detail">@(m.Fonction ?? "—")@(m.Compte is { } c ? $" · compte {c}" : "")</span></td>
+                                <td class="nombre">@Libelles.Dinars(m.SalaireNet, 2)</td>
+                                <td class="nombre">@Libelles.Dinars(m.AvancesDuMois, 2)@if (m.PlafondDuMois is { } p) { <br /><span class="detail">plafond @Libelles.Dinars(p, 2)</span> }</td>
+                                <td class="nombre">@Libelles.Dinars(m.AvancesNonRetenues, 2)</td>
+                                <td>@if (m.MoisVerse) { <span class="pastille">versé</span> } else { <span class="pastille attention">à verser</span> }</td>
+                                <td><a class="btn" href="@($"personnel?membre={m.Id}")">Ouvrir</a></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        }
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "membre")] public long? MembreId { get; set; }
+    [SupplyParameterFromQuery(Name = "rubrique")] public string? Rubrique { get; set; }
+    private bool EnServices => Rubrique == "services";
+
+    private sealed record Annulation(bool Avance, long Id, bool Tiroir);
+
+    private PersonnelDto? donnees;
+    private FichePersonnelDto? fiche;
+    private ApercuVersementDto? apercu;
+    private Annulation? annulation;
+    private string? erreur, message, motifAnnulation;
+    private DateOnly? moisChoisi;
+    private bool enCours, creation, inactifs;
+    private decimal? plafondPct;
+
+    private string? fNom, fFonction;
+    private long fCompte;
+    // Demande du titulaire du 2026-12-17 : choisir un compte remplit le nom et la fonction (rôle du compte), sans écraser une saisie à la main
+    private string? nomPropose, fonctionProposee;
+
+    private void CompteChoisi()
+    {
+        var c = donnees?.ComptesSansFiche.FirstOrDefault(x => x.UtilisateurId == fCompte);
+        if (string.IsNullOrWhiteSpace(fNom) || fNom == nomPropose) fNom = nomPropose = c?.Nom;
+        if (string.IsNullOrWhiteSpace(fFonction) || fFonction == fonctionProposee) fFonction = fonctionProposee = c?.Role;
+    }
+    private decimal fSalaire;
+    private decimal? fPlafond;
+    private DateOnly? fEntree;
+    private bool fActif = true;
+
+    private decimal? aMontant;
+    private string aSource = "tiroir", vSource = "tiroir";
+    private long aCompte, vCompte;
+    private string? aNote, vNote;
+    private decimal? vSalaire;
+
+    private static readonly System.Globalization.CultureInfo Fr = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+    private static string MoisTexte(DateOnly mois) => mois.ToString("MMMM yyyy", Fr);
+    private string PlafondGeneralTexte => donnees?.PlafondPourcentage is { } p ? $"{p:0.##} % du salaire" : "aucun";
+
+    private static string Etat(DateTime? annuleeLe, string? motif, string annule, string actif) =>
+        annuleeLe is { } le ? $"{annule} le {le.ToLocalTime().ToString("dd/MM/yyyy", Fr)} : {motif}" : actif;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        creation = false;
+        annulation = null;
+        await ChargerAsync();
+    }
+
+    private async Task ChargerAsync()
+    {
+        erreur = null;
+        var (d, e) = await Api.PersonnelAsync(moisChoisi, inactifs);
+        if (e is not null) { erreur = e; return; }
+        donnees = d;
+        moisChoisi = d!.Mois;
+        plafondPct = d.PlafondPourcentage;
+        fiche = null;
+        if (MembreId is { } id) await ChargerFicheAsync(id);
+    }
+
+    private async Task ChargerFicheAsync(long id)
+    {
+        var (f, e) = await Api.FichePersonnelAsync(id, donnees?.Mois ?? moisChoisi);   // revue du 2026-12-17 : la fiche suit le mois choisi dans la liste
+        if (e is not null) { erreur = e; return; }
+        fiche = f;
+        var m = f!.Membre;
+        (fNom, fFonction, fCompte, fSalaire, fPlafond, fEntree, fActif) = (m.Nom, m.Fonction, m.UtilisateurId ?? 0, m.SalaireNet, m.PlafondAvance, m.DateEntree, m.Actif);
+        vSalaire = m.SalaireNet;
+        await ApercuAsync();
+    }
+
+    private async Task ApercuAsync()
+    {
+        if (fiche is null || fiche.Membre.MoisVerse) { apercu = null; return; }
+        var (a, e) = await Api.ApercuVersementPersonnelAsync(fiche.Membre.Id, vSalaire);
+        apercu = a;
+        if (e is not null) erreur = e;
+    }
+
+    private void NouveauMembre()
+    {
+        creation = true;
+        (fNom, fFonction, fCompte, fSalaire, fPlafond, fEntree, fActif) = (null, null, 0, 0, null, null, true);
+        erreur = message = null;
+    }
+
+    private void FermerFiche()
+    {
+        creation = false;
+        if (MembreId is not null) Nav.NavigateTo("personnel");
+    }
+
+    private MembrePersonnelRequete RequeteMembre() => new(fNom, fFonction, fCompte == 0 ? null : fCompte, fSalaire, fPlafond, fEntree, fActif);
+
+    private async Task EnregistrerMembreAsync()
+    {
+        await ExecuterAsync(async () =>
+        {
+            if (creation)
+            {
+                var (id, e) = await Api.CreerMembrePersonnelAsync(RequeteMembre());
+                if (e is not null) return e;
+                Nav.NavigateTo($"personnel?membre={id!.Id}");
+                return null;
+            }
+            return await Api.ModifierMembrePersonnelAsync(fiche!.Membre.Id, RequeteMembre());
+        }, "Fiche enregistrée.");
+    }
+
+    private Task EnregistrerPlafondAsync() => ExecuterAsync(() => Api.ModifierPlafondPersonnelAsync(plafondPct), "Plafond général enregistré.");
+
+    private Task AvancerAsync() => ExecuterAsync(async () =>
+    {
+        var (_, e) = await Api.AvancePersonnelAsync(fiche!.Membre.Id, new(aMontant ?? 0, aSource, aSource == "tresorerie" ? aCompte : null, aNote));
+        if (e is null) (aMontant, aNote) = (null, null);
+        return e;
+    }, "Avance enregistrée : l’argent est sorti. Imprimez le reçu si besoin.");
+
+    private Task VerserAsync() => ExecuterAsync(async () =>
+    {
+        var (_, e) = await Api.VerserSalairePersonnelAsync(fiche!.Membre.Id,
+            new(donnees!.Mois, vSalaire, vSource, vSource == "tresorerie" ? vCompte : null, vNote));
+        if (e is null) vNote = null;
+        return e;
+    }, "Salaire versé, avances retenues.");
+
+    private void DemanderAnnulation(bool avance, long id, bool tiroir)
+    {
+        annulation = new Annulation(avance, id, tiroir);
+        motifAnnulation = null;
+    }
+
+    private Task AnnulerAsync() => ExecuterAsync(async () =>
+    {
+        var a = annulation!;
+        var e = a.Avance ? await Api.AnnulerAvancePersonnelAsync(a.Id, motifAnnulation ?? "") : await Api.AnnulerVersementPersonnelAsync(a.Id, motifAnnulation ?? "");
+        if (e is null) annulation = null;
+        return e;
+    }, "Annulation enregistrée : l’argent est revenu.");
+
+    private async Task RecuAsync(long avanceId) => await OuvrirPdfAsync(() => Api.RecuAvancePersonnelAsync(avanceId));
+
+    private async Task EtatAsync() => await OuvrirPdfAsync(() => Api.EtatSalairesPersonnelAsync(donnees!.Mois));
+
+    private async Task OuvrirPdfAsync(Func<Task<(byte[]?, string?, string?)>> telecharger)
+    {
+        erreur = null;
+        try
+        {
+            var (contenu, nom, e) = await telecharger();
+            if (e is not null) { erreur = e; return; }
+            var doc = await Documents.RangerAsync(Api, "Personnel", nom!, contenu!);
+            Documents.Ouvrir(doc.CheminLocal);
+            erreur = doc.Erreur;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { erreur = $"Document non enregistré : {ex.Message}"; }
+    }
+
+    /// <summary>Action envoyée au serveur, puis rechargement de l'écran (situation du mois relue).</summary>
+    private async Task ExecuterAsync(Func<Task<string?>> action, string succes)
+    {
+        if (enCours) return;
+        enCours = true;
+        erreur = message = null;
+        try
+        {
+            var e = await action();
+            if (e is not null) { erreur = e; return; }
+            message = succes;
+            var garde = message;
+            await ChargerAsync();
+            message = garde;
+        }
+        finally { enCours = false; }
+    }
+}

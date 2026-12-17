@@ -1,0 +1,174 @@
+@inject ApiClient Api
+@inject HistoriqueNavigation Historique
+
+@* Paiement d'un service ponctuel (script 263, décision du titulaire du 2026-12-17) : ménage, livraison, serrurerie… payés à une personne
+   qui n'est pas salariée ; ni salaire, ni avance, ni retenue. Argent sorti du tiroir de la caisse ouverte de ce poste ou d'un compte de
+   trésorerie (dépense « services »). Reçu à faire signer : PDF sur demande. Annulation avec motif, l'argent revient à sa source. *@
+@if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+@if (message is not null) { <div class="succes" role="status">@message</div> }
+
+@if (donnees is null)
+{
+    <Chargement />
+}
+else
+{
+    <div class="cadre-defilant cadre-unique" data-hauteur-min="200">
+    <section class="panneau" aria-labelledby="t-payer">
+        <h2 id="t-payer">Payer un service</h2>
+        <div class="achats-ligne" style="align-items: flex-start">
+            <div class="champ" style="flex: 1 1 220px"><label for="ps-beneficiaire" class="requis">Payé à</label>
+                <input id="ps-beneficiaire" data-champ="beneficiaire" type="text" maxlength="120" list="ps-beneficiaires" placeholder="Nom de la personne" @bind="beneficiaire" />
+                <datalist id="ps-beneficiaires">@foreach (var b in donnees.Beneficiaires) { <option value="@b"></option> }</datalist></div>
+            <div class="champ" style="flex: 0 0 190px"><label for="ps-service" class="requis">Service rendu</label>
+                <select id="ps-service" data-champ="service" @bind="service">
+                    @foreach (var s in donnees.Services) { <option value="@s.Code">@s.Libelle</option> }
+                </select></div>
+            <div class="champ" style="flex: 1 1 200px"><label for="ps-precision" class="@(service == "autre" ? "requis" : null)">Précision</label>
+                <input id="ps-precision" data-champ="precision" type="text" maxlength="120" placeholder="Ex. porte de la réserve" @bind="precision" /></div>
+            <div class="champ" style="flex: 0 0 150px"><label for="ps-montant" class="requis">Montant (DA)</label>
+                <input id="ps-montant" data-champ="montant" type="number" min="0.01" step="0.01" @bind="montant" /></div>
+        </div>
+        <div class="achats-ligne" style="align-items: flex-end">
+            <SourceArgent Prefixe="ps" @bind-Source="source" @bind-Compte="compte" Comptes="donnees.Comptes" />
+            <div class="champ" style="flex: 1 1 220px"><label for="ps-note">Note</label>
+                <input id="ps-note" data-champ="note" type="text" maxlength="200" @bind="note" /></div>
+            <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="PayerAsync">Payer</button>
+        </div>
+        <p class="detail sans-marge">Ni salaire ni avance : rien n’est retenu plus tard. Le nom reste dans la pharmacie ; le central ne voit que « Paiement d’un service ».</p>
+    </section>
+
+    @if (annulation is { } an)
+    {
+        <section class="panneau" aria-labelledby="t-annuler-service">
+            <h2 id="t-annuler-service">Annuler le paiement du @an.Date.ToString("dd/MM/yyyy") à @an.Beneficiaire (@Libelles.Dinars(an.Montant, 2))</h2>
+            <p class="detail">L’argent revient @(an.Source == "tiroir" ? "dans le tiroir de la caisse ouverte de ce poste" : "sur le compte " + an.Origine).</p>
+            <div class="achats-ligne" style="align-items: flex-end">
+                <div class="champ" style="flex: 1 1 320px"><label for="ps-motif" class="requis">Motif</label>
+                    <input id="ps-motif" data-champ="motif" type="text" maxlength="200" @bind="motif" /></div>
+                <button type="button" class="btn btn-danger" disabled="@enCours" @onclick="AnnulerAsync">Confirmer l’annulation</button>
+                <button type="button" class="btn" @onclick="() => annulation = null">Ne pas annuler</button>
+            </div>
+        </section>
+    }
+
+    <section class="panneau" aria-labelledby="t-services">
+        <div class="achats-ligne" style="align-items: flex-end">
+            <h2 id="t-services" style="flex: 1 1 auto">Services payés</h2>
+            <div class="champ" style="flex: 0 0 170px"><label for="ps-du">Du</label>
+                <input id="ps-du" data-champ="du" type="date" @bind="du" @bind:after="() => ChargerAsync(1, taille)" /></div>
+            <div class="champ" style="flex: 0 0 170px"><label for="ps-au">Au</label>
+                <input id="ps-au" data-champ="au" type="date" @bind="au" @bind:after="() => ChargerAsync(1, taille)" /></div>
+        </div>
+        <div class="tableau-cadre">
+            <table class="tableau">
+                <thead><tr><th scope="col">Date</th><th scope="col">Payé à</th><th scope="col">Service</th><th scope="col">Montant</th>
+                    <th scope="col">Sortie</th><th scope="col">Par</th><th scope="col"><span class="visuellement-cache">Actions</span></th></tr></thead>
+                <tbody>
+                    @if (donnees.Page.Lignes.Count == 0) { <tr><td colspan="7" class="vide">Aucun service payé sur la période.</td></tr> }
+                    @foreach (var p in donnees.Page.Lignes)
+                    {
+                        <tr class="@(p.AnnuleeLe is not null ? "annule" : null)">
+                            <td>@p.Date.ToString("dd/MM/yyyy")</td>
+                            <td>@p.Beneficiaire</td>
+                            <td>@p.ServiceLibelle@(p.Precision is { } pr ? $" : {pr}" : "")@if (p.Note is { } n) { <small class="detail"> — @n</small> }</td>
+                            <td class="montant">@Libelles.Dinars(p.Montant, 2)</td>
+                            <td>@(p.Source == "tiroir" ? $"Tiroir, bon {p.Origine}" : p.Origine)</td>
+                            <td>@p.Employe</td>
+                            <td class="sans-coupure">
+                                @if (p.AnnuleeLe is not null) { <span title="@p.MotifAnnulation">Annulé</span> }
+                                else
+                                {
+                                    <button type="button" class="btn" @onclick="() => RecuAsync(p.Id)">Reçu (PDF)</button>
+                                    <button type="button" class="btn" @onclick="() => { annulation = p; motif = null; }">Annuler</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <Pagination Total="donnees.Page.Total" Numero="donnees.Page.Numero" Taille="taille" Libelle="Pages des services payés" OnChange="p => ChargerAsync(p.Numero, p.Taille)" />
+    </section>
+    </div>
+}
+
+@code {
+    private ServicesPonctuelsDto? donnees;
+    private string? erreur, message;
+    private bool enCours;
+    private string? beneficiaire, precision, note, motif;
+    private string service = "menage", source = "tiroir";
+    private decimal? montant;
+    private long compte;
+    private DateOnly? du, au;
+    private int taille = 10;
+    private PaiementServiceDto? annulation;
+
+    protected override Task OnInitializedAsync()
+    {
+        // « ← Retour » : page, taille et période retrouvées en revenant sur l'onglet
+        Historique.Suivre("services-ponctuels", e => { e.Mettre("page", donnees?.Page.Numero ?? 1); e.Mettre("taille", taille); e.Mettre("du", du); e.Mettre("au", au); });
+        var page = 1;
+        if (Historique.Restaurer("services-ponctuels") is { } h)
+        {
+            (page, taille) = (h.Entier("page") ?? 1, h.Entier("taille") ?? taille);
+            (du, au) = (h.Date("du"), h.Date("au"));
+        }
+        return ChargerAsync(page, taille);
+    }
+
+    private async Task ChargerAsync(int page, int tailleDemandee)
+    {
+        taille = tailleDemandee;
+        var (d, e) = await Api.ServicesPonctuelsAsync(du, au, page, taille);
+        if (e is not null) { erreur = e; return; }
+        donnees = d;
+    }
+
+    private async Task PayerAsync()
+    {
+        if (enCours) return;
+        enCours = true;
+        (erreur, message) = (null, null);
+        try
+        {
+            var (_, e) = await Api.PayerServiceAsync(new(beneficiaire, service, precision, montant ?? 0, source, source == "tresorerie" ? compte : null, note));
+            if (e is not null) { erreur = e; return; }
+            message = "Service payé : l’argent est sorti. Imprimez le reçu à faire signer si besoin.";
+            (beneficiaire, precision, note, montant) = (null, null, null, null);
+            await ChargerAsync(1, taille);
+        }
+        finally { enCours = false; }
+    }
+
+    private async Task AnnulerAsync()
+    {
+        if (enCours || annulation is null) return;
+        enCours = true;
+        (erreur, message) = (null, null);
+        try
+        {
+            var e = await Api.AnnulerServiceAsync(annulation.Id, motif ?? "");
+            if (e is not null) { erreur = e; return; }
+            message = "Paiement annulé : l’argent est revenu à sa source.";
+            annulation = null;
+            await ChargerAsync(donnees?.Page.Numero ?? 1, taille);
+        }
+        finally { enCours = false; }
+    }
+
+    private async Task RecuAsync(long id)
+    {
+        erreur = null;
+        try
+        {
+            var (contenu, nom, e) = await Api.RecuServiceAsync(id);
+            if (e is not null) { erreur = e; return; }
+            var doc = await Documents.RangerAsync(Api, "Personnel", nom!, contenu!);
+            Documents.Ouvrir(doc.CheminLocal);
+            erreur = doc.Erreur;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { erreur = $"Document non enregistré : {ex.Message}"; }
+    }
+}

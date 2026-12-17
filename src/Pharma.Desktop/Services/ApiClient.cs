@@ -487,6 +487,41 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public async Task<string?> RembourserTitulaireAsync(RemboursementTitulaireRequete r) =>
         (await PostAsync<RemboursementTitulaireRequete, IdentifiantDto>("api/financements/titulaire/remboursements", r)).Item2;
 
+    // ---- Paie et avances du personnel (titulaire seul, script 262) ----
+    public Task<(PersonnelDto?, string?)> PersonnelAsync(DateOnly? mois, bool inactifs) =>
+        GetAsync<PersonnelDto?>("api/personnel?" + Requete(("mois", mois), ("inactifs", inactifs)), null);
+    public Task<(FichePersonnelDto?, string?)> FichePersonnelAsync(long id, DateOnly? mois) =>
+        GetAsync<FichePersonnelDto?>($"api/personnel/{id}?" + Requete(("mois", mois)), null);
+    public Task<(IdentifiantDto?, string?)> CreerMembrePersonnelAsync(MembrePersonnelRequete r) =>
+        PostAsync<MembrePersonnelRequete, IdentifiantDto>("api/personnel", r);
+    public async Task<string?> ModifierMembrePersonnelAsync(long id, MembrePersonnelRequete r) =>
+        (await EnvoyerCorpsAsync<MembrePersonnelRequete, object>(HttpMethod.Put, $"api/personnel/{id}", r)).Item2;
+    public async Task<string?> ModifierPlafondPersonnelAsync(decimal? pourcentage) =>
+        (await EnvoyerCorpsAsync<PlafondPersonnelRequete, object>(HttpMethod.Put, "api/personnel/plafond", new(pourcentage))).Item2;
+    public Task<(IdentifiantDto?, string?)> AvancePersonnelAsync(long membreId, AvancePersonnelRequete r) =>
+        PostAsync<AvancePersonnelRequete, IdentifiantDto>($"api/personnel/{membreId}/avances", r);
+    public Task<(ApercuVersementDto?, string?)> ApercuVersementPersonnelAsync(long membreId, decimal? salaire) =>
+        GetAsync<ApercuVersementDto?>($"api/personnel/{membreId}/versement/apercu?" + Requete(("salaire", salaire)), null);
+    public Task<(IdentifiantDto?, string?)> VerserSalairePersonnelAsync(long membreId, VersementPersonnelRequete r) =>
+        PostAsync<VersementPersonnelRequete, IdentifiantDto>($"api/personnel/{membreId}/versements", r);
+    public async Task<string?> AnnulerAvancePersonnelAsync(long id, string motif) =>
+        (await PostAsync<AnnulationPersonnelRequete, object>($"api/personnel/avances/{id}/annulation", new(motif))).Item2;
+    public async Task<string?> AnnulerVersementPersonnelAsync(long id, string motif) =>
+        (await PostAsync<AnnulationPersonnelRequete, object>($"api/personnel/versements/{id}/annulation", new(motif))).Item2;
+    public Task<(byte[]?, string?, string?)> RecuAvancePersonnelAsync(long id) =>
+        FichierAsync(HttpMethod.Get, $"api/personnel/avances/{id}/recu.pdf", $"recu_avance_AV-{id:D6}.pdf");
+    public Task<(byte[]?, string?, string?)> EtatSalairesPersonnelAsync(DateOnly mois) =>
+        FichierAsync(HttpMethod.Get, $"api/personnel/etat.pdf?mois={mois:yyyy-MM-dd}", $"etat_salaires_{mois:yyyy_MM}.pdf");
+    // Services ponctuels (script 263)
+    public Task<(ServicesPonctuelsDto?, string?)> ServicesPonctuelsAsync(DateOnly? du, DateOnly? au, int page, int taille) =>
+        GetAsync<ServicesPonctuelsDto?>("api/personnel/services?" + Requete(("du", du), ("au", au), ("page", page), ("taille", taille)), null);
+    public Task<(IdentifiantDto?, string?)> PayerServiceAsync(PaiementServiceRequete r) =>
+        PostAsync<PaiementServiceRequete, IdentifiantDto>("api/personnel/services", r);
+    public async Task<string?> AnnulerServiceAsync(long id, string motif) =>
+        (await PostAsync<AnnulationPersonnelRequete, object>($"api/personnel/services/{id}/annulation", new(motif))).Item2;
+    public Task<(byte[]?, string?, string?)> RecuServiceAsync(long id) =>
+        FichierAsync(HttpMethod.Get, $"api/personnel/services/{id}/recu.pdf", $"recu_service_SP-{id:D6}.pdf");
+
     // ---- Règlements des grossistes et crédits clients ----
     public Task<(List<GrossisteAReglementDto>, string?)> GrossistesAReglerAsync() => GetAsync<List<GrossisteAReglementDto>>("api/achats/reglements", []);
     public Task<(SituationGrossisteDto?, string?)> SituationGrossisteAsync(long id) => GetAsync<SituationGrossisteDto?>($"api/achats/reglements/{id}", null);

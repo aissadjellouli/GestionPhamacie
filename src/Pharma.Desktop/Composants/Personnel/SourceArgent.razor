@@ -1,0 +1,24 @@
+@* D'où sort l'argent d'une avance ou d'un salaire du personnel (script 262) : tiroir de la caisse ouverte de ce poste, ou compte de trésorerie (solde affiché). *@
+<div class="champ" style="flex: 0 0 200px"><label for="@($"{Prefixe}-source")" class="requis">Sortie de</label>
+    <select id="@($"{Prefixe}-source")" data-champ="source" value="@Source" @onchange="e => SourceChanged.InvokeAsync(e.Value?.ToString() ?? Tiroir)">
+        <option value="@Tiroir">Tiroir de la caisse (ce poste)</option>
+        <option value="@Tresorerie">Compte de trésorerie</option>
+    </select></div>
+@if (Source == Tresorerie)
+{
+    <div class="champ" style="flex: 1 1 200px"><label for="@($"{Prefixe}-compte")" class="requis">Compte</label>
+        <select id="@($"{Prefixe}-compte")" data-champ="compte" value="@Compte" @onchange="e => CompteChanged.InvokeAsync(long.TryParse(e.Value?.ToString(), out var c) ? c : 0)">
+            <option value="0">— choisir le compte —</option>
+            @foreach (var c in Comptes) { <option value="@c.Id">@c.Nom (@Libelles.Dinars(c.Solde, 2))</option> }
+        </select></div>
+}
+
+@code {
+    private const string Tiroir = "tiroir", Tresorerie = "tresorerie";
+    [Parameter, EditorRequired] public string Prefixe { get; set; } = "";
+    [Parameter] public string Source { get; set; } = Tiroir;
+    [Parameter] public EventCallback<string> SourceChanged { get; set; }
+    [Parameter] public long Compte { get; set; }
+    [Parameter] public EventCallback<long> CompteChanged { get; set; }
+    [Parameter] public IReadOnlyList<CompteSourceDto> Comptes { get; set; } = [];
+}

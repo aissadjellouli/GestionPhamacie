@@ -17,6 +17,7 @@ public class ListesTests
         ["Achats/OngletReglements.razor"] = (2, "factures restant dues d'un grossiste, et récapitulatif des 20 derniers règlements (historique complet : relevé paginé)"),
         ["Achats/OngletRetours.razor"] = (1, "lignes d'un retour fournisseur (détail d'un document)"),
         ["Achats/PanneauInventaireComplet.razor"] = (1, "rayons de l'officine (bornés)"),
+        ["Pages/Personnel.razor"] = (3, "membres du personnel de l'officine (quelques personnes) ; avances et salaires d'un seul membre (une ou deux lignes par mois)"),
         ["Caisse/FenetreRapprochementVolet.razor"] = (1, "lignes d'un volet Chifa face à celles d'une vente (détail d'un document)"),
         ["Caisse/FenetreAnciennesOrdonnances.razor"] = (1, "anciennes ordonnances d'UN patient dans l'âge maximal (24 mois au plus) : 50 au plus, plafond du serveur, dans son cadre défilant (script 233, 2026-12-11)"),
         ["Caisse/FenetreFactureChifaOfficine.razor"] = (1, "lignes d'une facture signée de CHIFA-Officine, lue dans la copie de STOCK.mdb (détail d'un document, lot B, 2026-12-01)"),

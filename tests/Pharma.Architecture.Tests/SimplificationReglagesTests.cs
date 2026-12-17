@@ -38,13 +38,33 @@ public class SimplificationReglagesTests
         var sous = Regex.Match(Nav, @"\[""admin/synchronisation""\] = \[(?<c>\(""etat"".*?)\],\r?\n").Groups["c"].Value;
         var ids = Regex.Matches(sous, @"\(""(?<i>[^""]+)"", """).Select(m => m.Groups["i"].Value).OrderBy(x => x).ToList();
         Assert.Equal(9, ids.Count);
-        var groupes = Regex.Match(Nav, @"Groupes = new\(StringComparer\.Ordinal\)(?<c>.*?)\};", RegexOptions.Singleline).Groups["c"].Value;
+        var groupes = GroupesDe("admin/synchronisation");
         var ranges = Regex.Matches(groupes, @"\[(?<l>""[^\]]+"")\]").SelectMany(m => Regex.Matches(m.Groups["l"].Value, @"""(?<i>[^""]+)""")
             .Select(x => x.Groups["i"].Value)).Where(i => !i.StartsWith("admin/")).OrderBy(x => x).ToList();
         Assert.Equal(ids, ranges);
         var onglets = Lire("Composants", "Mise", "OngletsAdmin.razor");
         Assert.Contains("NavAdmin.GroupesOnglets(Lien)", onglets);
         Assert.Contains("<nav class=\"puces-ecran\"", onglets);
+    }
+
+    /// <summary>Groupes d'onglets d'un écran (bloc Groupes de NavAdmin), jusqu'à la fin de sa liste.</summary>
+    private static string GroupesDe(string lien)
+    {
+        var bloc = Regex.Match(Nav, @"Groupes = new\(StringComparer\.Ordinal\)(?<c>.*?)\};", RegexOptions.Singleline).Groups["c"].Value;
+        return Regex.Match(bloc, $@"\[""{Regex.Escape(lien)}""\] = (?<c>.*?\]\)\])", RegexOptions.Singleline).Groups["c"].Value;
+    }
+
+    [Fact]
+    public void Regles_de_la_caisse_fond_par_poste_sous_ouverture_chaque_partie_une_fois()
+    {
+        // Recette du 2026-12-17 : la liste des fonds par poste faisait défiler « Ouverture et alertes » ; rubrique à part, groupée avec elle
+        var sous = Regex.Match(Nav, @"\[""admin/caisse""\] = \[(?<c>\(""regles"".*?)\],\r?\n").Groups["c"].Value;
+        var ids = Regex.Matches(sous, @"\(""(?<i>[^""]+)"", """).Select(m => m.Groups["i"].Value).OrderBy(x => x).ToList();
+        Assert.Contains("fonds", ids);
+        var ranges = Regex.Matches(GroupesDe("admin/caisse"), @"\[(?<l>""[^\]]+"")\]").SelectMany(m => Regex.Matches(m.Groups["l"].Value, @"""(?<i>[^""]+)""")
+            .Select(x => x.Groups["i"].Value)).OrderBy(x => x).ToList();
+        Assert.Equal(ids, ranges);
+        Assert.Contains("(\"Ouverture et alertes\", [\"regles\", \"fonds\"])", GroupesDe("admin/caisse"));
     }
 
     [Fact]

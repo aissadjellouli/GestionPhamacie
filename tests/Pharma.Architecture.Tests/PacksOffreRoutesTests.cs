@@ -20,6 +20,7 @@ public class PacksOffreRoutesTests
         ["TresorerieEndpoints.cs"] = ("Finances", 1),
         ["SuiviDettesEndpoints.cs"] = ("Finances", 3),
         ["FinancementsEndpoints.cs"] = ("Finances", 1),
+        ["PersonnelEndpoints.cs"] = ("Finances", 1),
         ["PilotageFinancierEndpoints.cs"] = ("Finances", 1),
         ["PilotageEndpoints.cs"] = ("Pilotage", 1),
         ["PilotageQaribEndpoints.cs"] = ("Pilotage", 2),            // statistiques Qarib du poste (GET /pilotage/qarib et /detail, 2026-12-06)

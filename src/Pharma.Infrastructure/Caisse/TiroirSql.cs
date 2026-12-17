@@ -185,7 +185,7 @@ public sealed class TiroirSql(NpgsqlDataSource db) : ITiroir
     }
 
     /// <summary>Session ouverte verrouillée (une clôture en cours attend, puis relit l'attendu) ; refus si elle vient d'être clôturée.</summary>
-    private static async Task<decimal> VerrouillerSessionAsync(NpgsqlConnection cx, NpgsqlTransaction tx, long sessionId, CancellationToken ct)
+    internal static async Task<decimal> VerrouillerSessionAsync(NpgsqlConnection cx, NpgsqlTransaction tx, long sessionId, CancellationToken ct)
     {
         await using var cmd = new NpgsqlCommand("SELECT fond_caisse FROM session_caisse WHERE id = $1 AND fermee_le IS NULL FOR UPDATE", cx, tx);
         cmd.Parameters.AddWithValue(sessionId);

@@ -208,7 +208,7 @@
         ["admin/seuils"] = [("peremption", "Péremption"), ("grossistes", "Péremption par grossiste"), ("exceptions", "Exceptions par produit"), ("stock", "Stock et lots délaissés"), ("produits", "Seuils par produit")],
         ["admin/saisons"] = [("saisons", "Saisons"), ("dates", "Dates annoncées"), ("familles", "Coefficients par famille"), ("regles", "Bornes et avance")],
         ["admin/droits"] = [("utilisateurs", "Utilisateurs"), ("roles", "Droits par rôle")],
-        ["admin/caisse"] = [("regles", "Ouverture et alertes"), ("chifa", "Chifa : délais et seuils"), ("instances", "Instances d’ordonnance"), ("anciennes", "Anciennes ordonnances"), ("journal", "Journal des actions sensibles")],
+        ["admin/caisse"] = [("regles", "Ouverture et alertes"), ("fonds", "Fond par poste"), ("chifa", "Chifa : délais et seuils"), ("instances", "Instances d’ordonnance"), ("anciennes", "Anciennes ordonnances"), ("journal", "Journal des actions sensibles")],
         ["admin/controle-interne"] = [("seuils", "Seuils et horaires"), ("integrite", "Intégrité des journaux"), ("journal-fiscal", "Journal fiscal")],
         ["admin/imprimantes"] = [("tickets", "Tickets et afficheur"), ("etiquettes", "Étiquettes"), ("serveur", "Serveur et PC de secours"), ("affichage", "Affichage du poste")],
         ["admin/sauvegardes"] = [("reglages", "Réglages"), ("secours", "Copie de secours"), ("chiffrement", "Chiffrement et essais"), ("journal", "Journal des sauvegardes")],
@@ -234,7 +234,10 @@
     {
         ["admin/synchronisation"] = [("Envoi", ["etat", "reglages", "activation"]),
                                      ("Contrôles du central", ["supervision", "integrite", "restaurations"]),
-                                     ("Venant du central", ["ordres", "reglages-mutualises", "acces-distant"])]
+                                     ("Venant du central", ["ordres", "reglages-mutualises", "acces-distant"])],
+        // Règles de la caisse (recette du 2026-12-17) : le fond par poste sous « Ouverture et alertes », les cinq onglets tiennent sur une ligne
+        ["admin/caisse"] = [("Ouverture et alertes", ["regles", "fonds"]), ("Chifa : délais et seuils", ["chifa"]),
+                            ("Instances d’ordonnance", ["instances"]), ("Anciennes ordonnances", ["anciennes"]), ("Journal des actions sensibles", ["journal"])]
     };
 
     /// <summary>Groupes d'onglets d'un écran des Réglages (vide : onglets sur un niveau).</summary>
