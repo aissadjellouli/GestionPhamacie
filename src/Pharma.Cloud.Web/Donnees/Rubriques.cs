@@ -30,6 +30,24 @@ public static class Rubriques
     public static Rubrique Trouver(string? cle) => Toutes.FirstOrDefault(r => r.Cle == cle) ?? Toutes[0];
 
     /// <summary>
+    /// Menu de la fiche d'une officine en deux niveaux (titulaire, 2026-12-17 : « le menu vertical est trop chargé ») : 6 groupes dans le
+    /// menu de gauche, les rubriques d'un groupe en pastilles sous le titre. Chaque rubrique garde son adresse (?rubrique=…) ; le lien
+    /// du groupe ouvre sa première rubrique. Chaque rubrique est dans un seul groupe.
+    /// </summary>
+    public static readonly IReadOnlyList<(string Titre, string[] Cles)> Groupes =
+    [
+        ("Résumé", ["resume"]),
+        ("Activation", ["codes", "certificats"]),
+        ("Réception des données", ["chargements", "lots", LignesAbsentes.Rubrique, "volumes"]),
+        ("Époques et restaurations", ["epoques", "changements", "restaurations"]),
+        ("Intégrité", ["integrite", "anomalies"]),
+        ("Ordres et sécurité", ["ordres", "journal"]),
+    ];
+
+    /// <summary>Groupe d'une rubrique (le premier, Résumé, si la clé est inconnue).</summary>
+    public static (string Titre, string[] Cles) GroupeDe(Rubrique r) => Groupes.FirstOrDefault(g => g.Cles.Contains(r.Cle), Groupes[0]);
+
+    /// <summary>
     /// Durée d'affichage d'un message sur les postes (liste de 1 à 7 jours), SANS heure calculée ici (2026-11-22) : le serveur des
     /// écrans n'a pas le fuseau de l'officine ; la base fixe la fin à l'envoi (même heure, N jours plus tard) et le poste l'affiche à
     /// l'heure de l'officine.

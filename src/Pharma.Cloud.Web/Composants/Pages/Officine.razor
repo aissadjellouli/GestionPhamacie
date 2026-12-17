@@ -7,9 +7,11 @@
     <nav class="nav-laterale" aria-label="Rubriques de l'officine">
         <div class="nav-ecran-ouvert">@Titre</div>
         <div class="nav-rubriques">
-            @foreach (var r in Rubriques.Toutes)
+            @* Deux niveaux (titulaire, 2026-12-17) : les groupes ici, les rubriques du groupe en pastilles sous le titre *@
+            @foreach (var g in Rubriques.Groupes)
             {
-                <a href="@($"officines/{Id}?rubrique={r.Cle}")" class="@(r == Choisie ? "active" : null)" aria-current="@(r == Choisie ? "page" : null)">@r.Titre</a>
+                var actif = g.Titre == Groupe.Titre;
+                <a href="@($"officines/{Id}?rubrique={g.Cles[0]}")" class="@(actif ? "active" : null)" aria-current="@(actif ? "page" : null)">@g.Titre</a>
             }
         </div>
     </nav>
@@ -42,6 +44,10 @@
                 </div>
             }
         </div>
+        @if (Groupe.Cles.Length > 1)
+        {
+            <Onglets Libelle="@($"Rubriques : {Groupe.Titre}")" Elements="@OngletsGroupe" />
+        }
         <Message Erreur="@Erreur" Ok="@Ok" />
         @if (Legere)
         {
@@ -119,6 +125,12 @@
     [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
 
     private Rubrique Choisie => Rubriques.Trouver(Cle);
+    private (string Titre, string[] Cles) Groupe => Rubriques.GroupeDe(Choisie);
+    private IReadOnlyList<Onglets.Onglet> OngletsGroupe =>
+        Groupe.Cles.Select(c => Rubriques.Trouver(c)).Select(r => new Onglets.Onglet(Pastille(r), $"officines/{Id}?rubrique={r.Cle}", r == Choisie)).ToList();
+    // « Intégrité : chaînes » sous le groupe « Intégrité » : la pastille dit seulement « Chaînes »
+    private string Pastille(Rubrique r) => r.Titre.StartsWith(Groupe.Titre + " : ", StringComparison.Ordinal)
+        ? char.ToUpperInvariant(r.Titre[Groupe.Titre.Length + 3]) + r.Titre[(Groupe.Titre.Length + 4)..] : r.Titre;
     private int PageCourante => Math.Clamp(Numero ?? 1, 1, 100_000);
     private TableEcran? Table { get; set; }
     private TableEcran? Resume { get; set; }
