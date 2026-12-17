@@ -19,6 +19,9 @@ public partial class App : Application
         CultureInfo.DefaultThreadCurrentCulture = fr;
         CultureInfo.DefaultThreadCurrentUICulture = fr;
 
+        // Revue du 2026-12-17 : copies de salaires et d'avances laissées par un arrêt brutal du poste, effacées dès le lancement
+        Pharma.Desktop.Services.Documents.EffacerCopiesConfidentielles();
+
         // Moteur web (WebView2 Runtime) présent et assez récent, vérifié avant de créer le moindre affichage
         if (!ControlerMoteurWeb()) return;
 

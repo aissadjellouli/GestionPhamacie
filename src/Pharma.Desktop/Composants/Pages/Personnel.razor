@@ -87,6 +87,14 @@
                 <div class="achats-ligne" style="align-items: flex-start">
                     <section class="panneau" style="flex: 1 1 420px" aria-labelledby="t-avance">
                         <h2 id="t-avance">Verser une avance</h2>
+                        @* Revue du 2026-12-17 : l'avance est datée du jour et son plafond compté sur le mois en cours ; sur un autre mois choisi,
+                           le panneau ne montrerait pas la marge réellement contrôlée *@
+                        @if (!MoisCourantAffiche)
+                        {
+                            <p class="detail">Les avances se versent sur le mois en cours (@MoisTexte(donnees.MoisCourant!.Value)) : choisissez ce mois dans la liste pour en verser une.</p>
+                        }
+                        else
+                        {
                         <div class="achats-ligne">
                             <div class="champ" style="flex: 0 0 150px"><label for="pa-montant" class="requis">Montant (DA)</label>
                                 <input id="pa-montant" data-champ="montant" type="number" min="0.01" step="0.01" @bind="aMontant" /></div>
@@ -95,6 +103,7 @@
                                 <input id="pa-note" data-champ="note" type="text" maxlength="200" @bind="aNote" /></div>
                         </div>
                         <button type="button" class="btn btn-principal" disabled="@(enCours || !m.Actif)" @onclick="AvancerAsync">Verser l’avance</button>
+                        }
                     </section>
 
                     <section class="panneau" style="flex: 1 1 420px" aria-labelledby="t-salaire">
@@ -264,6 +273,7 @@
 
     private static readonly System.Globalization.CultureInfo Fr = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
     private static string MoisTexte(DateOnly mois) => mois.ToString("MMMM yyyy", Fr);
+    private bool MoisCourantAffiche => donnees?.MoisCourant is not { } mc || donnees.Mois == mc;
     private string PlafondGeneralTexte => donnees?.PlafondPourcentage is { } p ? $"{p:0.##} % du salaire" : "aucun";
 
     private static string Etat(DateTime? annuleeLe, string? motif, string annule, string actif) =>

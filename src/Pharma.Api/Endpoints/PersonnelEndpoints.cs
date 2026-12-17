@@ -22,7 +22,8 @@ internal static class PersonnelEndpoints
                 var leMois = c.Mois(mois);
                 return Results.Ok(new PersonnelDto(leMois, membres.Select(VersDto).ToList(), await c.PlafondPourcentageAsync(u, ct),
                     (await c.ComptesAsync(u, ct)).Select(x => new CompteSourceDto(x.Id, x.Nom, x.Solde)).ToList(),
-                    (await c.ComptesSansFicheAsync(u, ct)).Select(x => new CompteSansFicheDto(x.UtilisateurId, x.Nom, x.Identifiant, x.Role)).ToList()));
+                    (await c.ComptesSansFicheAsync(u, ct)).Select(x => new CompteSansFicheDto(x.UtilisateurId, x.Nom, x.Identifiant, x.Role)).ToList(),
+                    c.Mois(null)));
             });
 
         g.MapGet("/{id:long}", async (long id, DateOnly? mois, ConsulterPersonnel c, ClaimsPrincipal user, CancellationToken ct) =>

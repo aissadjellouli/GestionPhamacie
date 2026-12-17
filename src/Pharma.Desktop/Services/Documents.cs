@@ -67,6 +67,31 @@ public static class Documents
         return chemin;
     }
 
+    /// <summary>Types dont la copie ouverte au poste est effacée (salaires et avances, réservés au titulaire ; revue du 2026-12-17).</summary>
+    public static readonly string[] TypesConfidentiels = ["Personnel"];
+
+    /// <summary>
+    /// Revue du 2026-12-17 : les reçus d'avance et états des salaires ouverts au poste ne restent pas dans le dossier temporaire, lisible
+    /// par la session Windows partagée de la caisse. Appelé au lancement et à chaque fermeture de session (déconnexion, changement
+    /// d'utilisateur, jeton refusé). Le document reste dans la GED du serveur ; un fichier encore ouvert par la visionneuse est effacé à la
+    /// fois suivante. Les documents en attente d'envoi (« A envoyer ») ne sont pas touchés : ils partent puis sont supprimés à la connexion.
+    /// </summary>
+    public static int EffacerCopiesConfidentielles(string? racine = null)
+    {
+        var effaces = 0;
+        foreach (var type in TypesConfidentiels)
+        {
+            var dossier = Path.Combine(racine ?? DossierTemporaire, type);
+            if (!Directory.Exists(dossier)) continue;
+            foreach (var f in Directory.EnumerateFiles(dossier))
+            {
+                try { File.Delete(f); effaces++; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        return effaces;
+    }
+
     private static int migration;
 
     /// <summary>

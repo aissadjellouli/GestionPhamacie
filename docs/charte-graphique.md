@@ -726,13 +726,18 @@ communes dans les deux `app.css`, aucun écran modifié) :
   liseré, jour en avant au clavier sur `--accent-clair`, jours hors des bornes grisés et non cliquables ; pied « Aujourd'hui » et
   « Effacer ». Clavier : flèches (jour, semaine), Page préc. / Page suiv. (mois), toujours dans les bornes ; Entrée choisit, Échap ferme.
   La saisie au clavier dans le champ reste possible et le calendrier la suit. Date et heure : l'heure saisie est gardée (00:00 si
-  aucune). Ouverture vers le haut quand la place manque sous le champ (jamais sous l'en-tête). Icône du thème
+  aucune). **Posé au-dessus de toute la page** (recette du 2026-12-17) : le calendrier est ajouté à `body`, en `position: fixed`,
+  `z-index: 1000` (au-dessus des fenêtres `.voile`), placé contre le champ ; jamais raccourci par le calage des listes (`placer()` l'ignore),
+  jamais coupé par un cadre défilant ni recouvert par la suite du formulaire. Sous le champ, ou au-dessus quand la place manque (jamais
+  sous l'en-tête ni sur la barre d'état du poste) ; suit le champ quand un cadre défile, se ferme si le champ sort de la vue. Icône du thème
   (`img/icone-calendrier-clair.svg`, `-sombre.svg`, variable `--icone-calendrier` ; fichier servi par le site, le central refusant les
   images « data: »), icône du système masquée. Champs heure : fenêtre du système aux couleurs du thème.
 - Mesures (2026-11-30, 1 366 × 768, clair et sombre) : liste ouverte capturée (Réseau d'officines « État », Gardes du central),
   propositions de commune, du stock et des pharmacies de garde ; 0 px de défilement sur 13 écrans du poste à 1 366 × 768 et
   1 536 × 890, clair et sombre, et sur les gardes du central. Calendrier maison : ouvert, clavier et choix vérifiés au poste
   (Rapports) et au central (gardes, date et date et heure), captures clair et sombre, 0 px de défilement.
+  Après le correctif du 2026-12-17 : 43 calendriers ouverts sur 26 écrans du poste (onglets et formulaires « Nouveau… »), aucun jour
+  coupé ni recouvert (avant : Factures › Nouvelle facture, Du / Au, coupés par le cadre ; Personnel, jours débordant du fond) ; gardes du central.
 
 **Accessibilité du poste** (revue de design n° 8, 2026-11-29 ; règles communes en fin de `app.css`, aucun style en ligne) :
 - **Focus visible** : contour `--focus` de 3 px, décalé de 2 px, sur tout élément cliquable (boutons, liens, onglets, champs,

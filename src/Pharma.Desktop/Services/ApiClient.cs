@@ -137,6 +137,7 @@ public sealed class SessionPoste : ISessionVigie
         (ChangementUtilisateur, JetonRefuse) = (changementUtilisateur, jetonRefuse);
         try { if (Jeton is not null) AvantFermeture?.Invoke(); }
         finally { (ChangementUtilisateur, JetonRefuse) = (false, false); }
+        Documents.EffacerCopiesConfidentielles();   // revue du 2026-12-17 : salaires et avances jamais laissés au suivant
         Affichage = "auto";
         (Jeton, NomComplet, MotifDeconnexion, ParCode, SuperAdmin, AdministrationSeule) = (null, null, motif, false, false, false);
         Permissions = new HashSet<string>();

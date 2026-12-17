@@ -14,9 +14,10 @@ public sealed record CompteSourceDto(long Id, string Nom, decimal Solde);
 
 public sealed record CompteSansFicheDto(long UtilisateurId, string Nom, string Identifiant, string? Role = null);
 
-/// <summary>Écran Personnel : membres du mois, plafond général (%), comptes de trésorerie, comptes de connexion sans fiche.</summary>
+/// <summary>Écran Personnel : membres du mois, plafond général (%), comptes de trésorerie, comptes de connexion sans fiche ;
+/// MoisCourant : mois en cours selon l'horloge du serveur (les avances s'y versent toujours ; revue du 2026-12-17).</summary>
 public sealed record PersonnelDto(DateOnly Mois, IReadOnlyList<MembrePersonnelDto> Membres, decimal? PlafondPourcentage, IReadOnlyList<CompteSourceDto> Comptes,
-    IReadOnlyList<CompteSansFicheDto> ComptesSansFiche);
+    IReadOnlyList<CompteSansFicheDto> ComptesSansFiche, DateOnly? MoisCourant = null);
 
 /// <summary>Origine : n° du bon de sortie du tiroir ou nom du compte.</summary>
 public sealed record AvancePersonnelDto(long Id, DateOnly Date, decimal Montant, string Source, string Origine, string? Note, string Employe,
