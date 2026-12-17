@@ -719,7 +719,8 @@ communes dans les deux `app.css`, aucun écran modifié) :
 - **Liste de valeurs** (ancienne `datalist`) : le champ porte `data-liste="<id de la datalist>"` au lieu de `list` ; `poste.js` et
   `ecrans.js` montrent une liste `.suggestions .propositions-liste` (320 px au moins, une ligne par valeur, partie tapée surlignée,
   10 au plus, flèches, Entrée, Échap) ; le texte tapé reste accepté. Jamais `list=` (la liste du système est blanche et ne se règle pas).
-- **Calendrier maison** (champs date et date et heure, 85 au poste, 4 au central ; le calendrier de Windows ne se règle pas) :
+- **Calendrier maison** (champs date, date et heure et, depuis le 2026-12-17, mois ; le calendrier de Windows ne se règle pas ; aucun champ
+  semaine ; Tracodex Qarib n'a aucun champ date) :
   `poste.js` et `ecrans.js` ouvrent `.suggestions .calendrier-maison` (296 px) au clic dans le champ, à Alt + flèche bas ou F4 :
   mois et année en tête avec flèches « ‹ › » (grisées quand le mois voisin est hors des bornes `min`, `max`), semaine du lundi au
   dimanche (« lu … di »), jours de 36 px ; aujourd'hui entouré (`--accent-trait`), date choisie en gras sur `--accent-clair` avec
@@ -731,7 +732,17 @@ communes dans les deux `app.css`, aucun écran modifié) :
   jamais coupé par un cadre défilant ni recouvert par la suite du formulaire. Sous le champ, ou au-dessus quand la place manque (jamais
   sous l'en-tête ni sur la barre d'état du poste) ; suit le champ quand un cadre défile, se ferme si le champ sort de la vue. Icône du thème
   (`img/icone-calendrier-clair.svg`, `-sombre.svg`, variable `--icone-calendrier` ; fichier servi par le site, le central refusant les
-  images « data: »), icône du système masquée. Champs heure : fenêtre du système aux couleurs du thème.
+  images « data: »), icône du système masquée.
+  **Champ heure** (titulaire, 2026-12-17 : sélecteur d'heure maison) : même cadre ; l'heure choisie en tête (« Heure » si vide), « Heures »
+  de 00 à 23 puis « Minutes » de 5 en 5, 6 cases par ligne ; un clic sur l'heure garde les minutes saisies (00 sinon), un clic sur les
+  minutes ferme ; pied « Effacer » et « OK » ; Entrée et Échap ferment, les flèches restent au champ (saisie au clavier, toute minute).
+  Icône d'horloge du thème (`img/icone-heure-clair.svg`, `-sombre.svg`, variable `--icone-heure`). Vérifié au poste : Notifications
+  (heure du rapport), Sauvegardes (heure), Contrôle interne (ouverture) ; 08 puis 30 donne 08:30.
+  **Champ mois** (titulaire, 2026-12-17 : « il faut qu'il soit maison partout », choix « grille des 12 mois ») : même cadre, mêmes couleurs ;
+  l'année en tête avec « ‹ › » (grisées quand toute l'année voisine est hors des bornes), les 12 mois abrégés (« janv. » … « déc. ») sur
+  3 lignes de 4 cases de 44 px ; mois en cours entouré, mois choisi en gras sur `--accent-clair` ; pied « Ce mois-ci » et « Effacer ». Clavier :
+  ← → d'un mois, ↑ ↓ de 4 mois, Page préc. / Page suiv. d'une année. Le champ mois a le même cadre que les champs date (44 px, bordure, fond).
+  Vérifié le 2026-12-17 au poste : Personnel (mois de la liste) et Chifa › non traitées (mois de la facture), choix au clavier compris.
 - Mesures (2026-11-30, 1 366 × 768, clair et sombre) : liste ouverte capturée (Réseau d'officines « État », Gardes du central),
   propositions de commune, du stock et des pharmacies de garde ; 0 px de défilement sur 13 écrans du poste à 1 366 × 768 et
   1 536 × 890, clair et sombre, et sur les gardes du central. Calendrier maison : ouvert, clavier et choix vérifiés au poste

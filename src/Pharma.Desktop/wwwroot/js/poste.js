@@ -726,17 +726,25 @@ window.pharma.tableaux = (function () {
   var MOIS = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
   var JOUR = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   var SEMAINE = ["lu", "ma", "me", "je", "ve", "sa", "di"];
+  // Champs mois (titulaire, 2026-12-17 : « il faut qu'il soit maison partout ») : même calendrier, une grille de 12 mois sous l'année
+  var MOIS_COURT = new Intl.DateTimeFormat("fr-FR", { month: "short", timeZone: "UTC" });
+  var ANNEE = new Intl.DateTimeFormat("fr-FR", { year: "numeric", timeZone: "UTC" });
   var cal = null;   // { champ, panneau, actif }
   var BAS = 40;      // barre d'état du poste, jamais recouverte
   function estChamp(c) {
-    return !!(c && c.matches && c.matches('input[type="date"], input[type="datetime-local"]') && !c.disabled && !c.readOnly);
+    return !!(c && c.matches && c.matches('input[type="date"], input[type="datetime-local"], input[type="month"], input[type="time"]') && !c.disabled && !c.readOnly);
   }
+  function estMois(c) { return c.type === "month"; }
+  function estHeure(c) { return c.type === "time"; }
+  function deux(n) { return (n < 10 ? "0" : "") + n; }
+  // « 2026-12-17 », « 2026-12-17T09:30 » ou « 2026-12 » (champ mois : le 1er du mois)
   function versDate(t) {
-    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t || "");
-    return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
+    var m = /^(\d{4})-(\d{2})(?:-(\d{2}))?/.exec(t || "");
+    return m ? new Date(Date.UTC(+m[1], +m[2] - 1, m[3] ? +m[3] : 1)) : null;
   }
-  function enTexte(d) { return d.toISOString().slice(0, 10); }
+  function enTexte(d, mois) { return d.toISOString().slice(0, mois ? 7 : 10); }
   function aujourdhui() { var n = new Date(); return new Date(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate())); }
+  function moisCourant() { var n = new Date(); return new Date(Date.UTC(n.getFullYear(), n.getMonth(), 1)); }
   function plusJours(d, n) { return new Date(d.getTime() + n * 86400000); }
   function plusMois(d, n) {
     var r = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1));
@@ -778,7 +786,7 @@ window.pharma.tableaux = (function () {
     if (!cal) return;
     var c = cal.champ;
     fermer();
-    var v = d ? enTexte(d) : "";
+    var v = d ? enTexte(d, estMois(c)) : "";
     if (d && c.type === "datetime-local") v += "T" + ((/T(\d{2}:\d{2})/.exec(c.value) || [])[1] || "00:00");
     c.value = v;
     c.dispatchEvent(new Event("input", { bubbles: true }));
@@ -795,7 +803,95 @@ window.pharma.tableaux = (function () {
     else b.addEventListener("click", action);
     return b;
   }
+  // Champ mois : année en tête (flèches grisées quand toute l'année voisine est hors des bornes), 12 mois sur 3 lignes, « Ce mois-ci »
+  function dessinerMois() {
+    var p = cal.panneau, c = cal.champ, a = cal.actif, choisie = versDate(c.value), courant = moisCourant();
+    var an = a.getUTCFullYear(), min = versDate(c.min), max = versDate(c.max);
+    p.textContent = "";
+    var entete = document.createElement("div");
+    entete.className = "cal-entete";
+    entete.appendChild(bouton("‹", "cal-nav", "Année précédente", function () { cal.actif = dansBornes(c, plusMois(cal.actif, -12)); dessiner(); },
+      !!(min && new Date(Date.UTC(an - 1, 11, 1)) < min)));
+    var titre = document.createElement("span");
+    titre.className = "cal-titre";
+    titre.setAttribute("aria-live", "polite");
+    titre.textContent = ANNEE.format(a);
+    entete.appendChild(titre);
+    entete.appendChild(bouton("›", "cal-nav", "Année suivante", function () { cal.actif = dansBornes(c, plusMois(cal.actif, 12)); dessiner(); },
+      !!(max && new Date(Date.UTC(an + 1, 0, 1)) > max)));
+    p.appendChild(entete);
+    var grille = document.createElement("div");
+    grille.className = "cal-grille cal-grille-mois";
+    grille.setAttribute("role", "grid");
+    for (var i = 0; i < 12; i++) {
+      (function (d) {
+        var classes = "cal-jour" + (memeJour(d, courant) ? " aujourdhui" : "") + (memeJour(d, choisie) ? " choisi" : "") + (memeJour(d, a) ? " actif" : "");
+        var b = bouton(MOIS_COURT.format(d), classes, MOIS.format(d), function () { choisir(d); }, !permis(c, d));
+        b.setAttribute("role", "gridcell");
+        b.setAttribute("aria-selected", memeJour(d, choisie) ? "true" : "false");
+        if (memeJour(d, a)) { b.id = p.id + "-actif"; c.setAttribute("aria-activedescendant", b.id); }
+        grille.appendChild(b);
+      })(new Date(Date.UTC(an, i, 1)));
+    }
+    p.appendChild(grille);
+    var pied = document.createElement("div");
+    pied.className = "cal-pied";
+    pied.appendChild(bouton("Ce mois-ci", "cal-action", null, function () { choisir(courant); }, !permis(c, courant)));
+    pied.appendChild(bouton("Effacer", "cal-action", null, function () { choisir(null); }, !c.value));
+    p.appendChild(pied);
+  }
+  // Champ heure (titulaire, 2026-12-17 : sélecteur d'heure maison) : heure choisie en tête, grille des heures 00 à 23 puis des minutes
+  // de 5 en 5 ; un clic sur une heure garde les minutes déjà saisies (00 sinon), un clic sur les minutes ferme. La saisie au clavier dans
+  // le champ reste possible (une minute hors des pas de 5 n'est simplement pas en avant). Pied « Effacer » et « OK ».
+  function dessinerHeure() {
+    var p = cal.panneau, c = cal.champ, m = /^(\d{2}):(\d{2})/.exec(c.value || ""), h = m ? +m[1] : null, mn = m ? +m[2] : null;
+    p.textContent = "";
+    var entete = document.createElement("div");
+    entete.className = "cal-entete";
+    var titre = document.createElement("span");
+    titre.className = "cal-titre";
+    titre.setAttribute("aria-live", "polite");
+    titre.textContent = m ? m[1] + ":" + m[2] : "Heure";
+    entete.appendChild(titre);
+    p.appendChild(entete);
+    function section(nom, valeurs, courante, action, etiquette) {
+      var t = document.createElement("div");
+      t.className = "cal-jour-semaine cal-section";
+      t.textContent = nom;
+      t.setAttribute("aria-hidden", "true");
+      p.appendChild(t);
+      var g = document.createElement("div");
+      g.className = "cal-grille cal-grille-heure";
+      g.setAttribute("role", "grid");
+      valeurs.forEach(function (v) {
+        var b = bouton(deux(v), "cal-jour" + (v === courante ? " choisi" : ""), etiquette(v), function () { action(v); });
+        b.setAttribute("role", "gridcell");
+        b.setAttribute("aria-selected", v === courante ? "true" : "false");
+        g.appendChild(b);
+      });
+      p.appendChild(g);
+    }
+    var heures = [], minutes = [];
+    for (var i = 0; i < 24; i++) heures.push(i);
+    for (var j = 0; j < 60; j += 5) minutes.push(j);
+    section("Heures", heures, h, function (v) { poserHeure(deux(v) + ":" + deux(mn === null ? 0 : mn), false); }, function (v) { return v + " h"; });
+    section("Minutes", minutes, mn, function (v) { poserHeure(deux(h === null ? 0 : h) + ":" + deux(v), true); }, function (v) { return v + " min"; });
+    var pied = document.createElement("div");
+    pied.className = "cal-pied";
+    pied.appendChild(bouton("Effacer", "cal-action", null, function () { poserHeure("", true); }, !c.value));
+    pied.appendChild(bouton("OK", "cal-action", null, fermer));
+    p.appendChild(pied);
+  }
+  function poserHeure(v, fin) {
+    var c = cal.champ;
+    c.value = v;
+    c.dispatchEvent(new Event("input", { bubbles: true }));
+    c.dispatchEvent(new Event("change", { bubbles: true }));
+    if (fin) fermer(); else dessiner();
+  }
   function dessiner() {
+    if (estHeure(cal.champ)) { dessinerHeure(); return; }
+    if (estMois(cal.champ)) { dessinerMois(); return; }
     var p = cal.panneau, c = cal.champ, a = cal.actif, choisie = versDate(c.value), auj = aujourdhui();
     p.textContent = "";
     var entete = document.createElement("div");
@@ -848,7 +944,8 @@ window.pharma.tableaux = (function () {
     p.className = "suggestions calendrier-maison";
     p.id = (c.id || "date") + "-calendrier";
     p.setAttribute("role", "dialog");
-    p.setAttribute("aria-label", "Calendrier");
+    p.setAttribute("aria-label", estHeure(c) ? "Choix de l’heure" : estMois(c) ? "Choix du mois" : "Calendrier");
+    if (estHeure(c)) p.classList.add("selecteur-heure");
     // Le curseur reste dans le champ : un clic dans le calendrier ne lui retire jamais le focus
     p.addEventListener("mousedown", function (e) { e.preventDefault(); });
     // Recette du 2026-12-17 : posé au-dessus de toute la page (fixe, dans body), contre le champ ; plus coupé par un cadre défilant
@@ -857,13 +954,16 @@ window.pharma.tableaux = (function () {
     c.setAttribute("aria-haspopup", "dialog");
     c.setAttribute("aria-expanded", "true");
     c.setAttribute("aria-controls", p.id);
-    cal = { champ: c, panneau: p, actif: dansBornes(c, versDate(c.value) || aujourdhui()) };
+    cal = { champ: c, panneau: p, actif: estHeure(c) ? null : dansBornes(c, versDate(c.value) || (estMois(c) ? moisCourant() : aujourdhui())) };
     dessiner();
     placer();
   }
   document.addEventListener("click", function (e) { if (estChamp(e.target)) ouvrir(e.target); });
   document.addEventListener("input", function (e) {
-    if (cal && e.target === cal.champ) { var d = versDate(cal.champ.value); if (d) { cal.actif = d; dessiner(); } }
+    if (cal && e.target === cal.champ) {
+      if (estHeure(cal.champ)) { dessiner(); return; }
+      var d = versDate(cal.champ.value); if (d) { cal.actif = d; dessiner(); }
+    }
   });
   document.addEventListener("focusout", function (e) { if (cal && e.target === cal.champ) fermer(); });
   window.addEventListener("resize", fermer);
@@ -875,14 +975,21 @@ window.pharma.tableaux = (function () {
       if ((e.altKey && e.key === "ArrowDown") || e.key === "F4") { e.preventDefault(); e.stopImmediatePropagation(); ouvrir(c); }
       return;
     }
-    var a = cal.actif, n = null;
+    // Champ heure : les flèches restent au champ (heure, minutes) ; Entrée et Échap ferment le sélecteur
+    if (estHeure(c)) {
+      if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); fermer(); }
+      else if (e.key === "Tab" || (e.altKey && e.key === "ArrowUp")) fermer();
+      return;
+    }
+    // Champ mois : flèches d'un mois (gauche, droite) ou d'une ligne de 4 (haut, bas), Page préc. / suiv. d'une année
+    var a = cal.actif, n = null, mo = estMois(c);
     switch (e.key) {
-      case "ArrowLeft": n = plusJours(a, -1); break;
-      case "ArrowRight": n = plusJours(a, 1); break;
-      case "ArrowUp": if (e.altKey) { fermer(); e.preventDefault(); return; } n = plusJours(a, -7); break;
-      case "ArrowDown": n = plusJours(a, 7); break;
-      case "PageUp": n = plusMois(a, -1); break;
-      case "PageDown": n = plusMois(a, 1); break;
+      case "ArrowLeft": n = mo ? plusMois(a, -1) : plusJours(a, -1); break;
+      case "ArrowRight": n = mo ? plusMois(a, 1) : plusJours(a, 1); break;
+      case "ArrowUp": if (e.altKey) { fermer(); e.preventDefault(); return; } n = mo ? plusMois(a, -4) : plusJours(a, -7); break;
+      case "ArrowDown": n = mo ? plusMois(a, 4) : plusJours(a, 7); break;
+      case "PageUp": n = plusMois(a, mo ? -12 : -1); break;
+      case "PageDown": n = plusMois(a, mo ? 12 : 1); break;
       case "Enter":
         e.preventDefault(); e.stopImmediatePropagation();
         if (permis(c, a)) choisir(a);
