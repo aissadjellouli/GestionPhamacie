@@ -14,11 +14,22 @@
       Write-ManifesteLivraison    écrit et signe le manifeste, puis le relit avec deux implémentations (C# et PowerShell).
 #>
 
+# Mot de passe demandé UNE fois par fabrication (2026-12-18 : il l'était à chaque usage de la clé, trois fois), gardé en mémoire chiffrée
+# (SecureString) le temps de la fabrication ; il n'est mis dans PHARMA_EDITEUR_MDP que pendant chaque appel de l'outil, puis retiré.
+$script:MotDePasseCle = $null
+
 function Get-MotDePasseCle {
-    if ($env:PHARMA_EDITEUR_MDP) { return $false }
-    $s = Read-Host "Mot de passe de la clé de livraison" -AsSecureString
-    $env:PHARMA_EDITEUR_MDP = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))
+    if ($env:PHARMA_EDITEUR_MDP) { return $false }      # donné par l'appelant : laissé tel quel
+    if (-not $script:MotDePasseCle) { $script:MotDePasseCle = Read-Host "Mot de passe de la clé de livraison" -AsSecureString }
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($script:MotDePasseCle)
+    try { $env:PHARMA_EDITEUR_MDP = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
     return $true
+}
+
+# Oublie le mot de passe (fin de la signature, ou échec) : il n'est plus redemandé que pour une nouvelle fabrication.
+function Clear-MotDePasseCle {
+    if ($script:MotDePasseCle) { $script:MotDePasseCle.Dispose(); $script:MotDePasseCle = $null }
 }
 
 function Initialize-OutilEditeur([string]$Racine) {
@@ -34,8 +45,9 @@ function Initialize-OutilEditeur([string]$Racine) {
     return $dll
 }
 
-function Invoke-Editeur([string]$Editeur, [string[]]$Arguments) {
-    $pose = Get-MotDePasseCle
+function Invoke-Editeur([string]$Editeur, [string[]]$Arguments, [switch]$SansCle) {
+    # verifier-livraison n'utilise que la clé publique : aucun mot de passe
+    $pose = if ($SansCle) { $false } else { Get-MotDePasseCle }
     try {
         $sortie = & dotnet $Editeur @Arguments 2>&1
         $code = $LASTEXITCODE
@@ -135,9 +147,10 @@ function Add-GardeScripts([string]$Garde, [string[]]$Cibles, [string]$ClesPubliq
 function Write-ManifesteLivraison([string]$Editeur, [string]$ClePrivee, [string]$ClePublique, [string]$Dossier, [bool]$Essai, [string]$Garde, [string[]]$DossiersControles) {
     $options = @("signer-livraison", "--cle", $ClePrivee, "--dossier", $Dossier)
     if ($Essai) { $options += "--essai" }
-    $sortie = Invoke-Editeur $Editeur $options
+    try { $sortie = Invoke-Editeur $Editeur $options }
+    finally { Clear-MotDePasseCle }      # dernier usage de la clé privée
     Write-Host "   $($sortie | Where-Object { $_ -like 'Manifeste signé*' } | Select-Object -First 1)"
-    [void](Invoke-Editeur $Editeur @("verifier-livraison", "--dossier", $Dossier, "--cle-publique", $ClePublique))
+    [void](Invoke-Editeur $Editeur @("verifier-livraison", "--dossier", $Dossier, "--cle-publique", $ClePublique) -SansCle)
     $commande = ". '$Garde'; `$n = Assert-LivraisonIntacte -Racine '$Dossier' -Dossiers @(" + (($DossiersControles | ForEach-Object { "'$_'" }) -join ", ") + "); Write-Output ('PS-OK ' + `$n)"
     $ps = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
     $retour = & $ps -NoProfile -ExecutionPolicy Bypass -Command $commande 2>&1

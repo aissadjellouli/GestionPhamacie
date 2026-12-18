@@ -223,6 +223,7 @@ $dernier = @(Get-ChildItem -LiteralPath (Join-Path $Sortie "Api\database") -File
     Sort-Object Name)[-1].Name
 }
 catch {
+    Clear-MotDePasseCle
     Remove-Item -LiteralPath $Sortie -Recurse -Force -ErrorAction SilentlyContinue
     Write-Warning "Fabrication interrompue : rien n'a été livré, le dossier $Finale n'a pas été touché."
     throw
