@@ -73,9 +73,9 @@ public sealed class LivraisonInvalideException(string message) : Exception(messa
 public static class CleLivraison
 {
     /// <summary>Clé principale (SubjectPublicKeyInfo, base64).</summary>
-    public const string PrincipaleBase64 = "";
+    public const string PrincipaleBase64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEGB1BC6AQmi9F+9cGEpz2XaTa2mXwgHGPumdOHgoKRB8KfQjxoKpzxrXuPfJuO7bCrkbnA8kntRANRM4FSGyFhQ==";
     /// <summary>Clé de secours (autre fichier, autre mot de passe, rangée ailleurs).</summary>
-    public const string SecoursBase64 = "";
+    public const string SecoursBase64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEefrb+RAu/gJiZJlF6KEJG2SPqIrG+MVc9YTFYWp6Dd253ITtQp3EKGlCjW3dr7GmxP7BgeFIpiGw1dIWkihFRw==";
 
     public static IReadOnlyList<byte[]> Publiques =>
         new[] { PrincipaleBase64, SecoursBase64 }.Where(c => c.Length > 0).Select(Convert.FromBase64String).ToList();
