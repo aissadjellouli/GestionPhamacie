@@ -1,4 +1,4 @@
-using System.Net.Security;
+﻿using System.Net.Security;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
@@ -32,5 +32,27 @@ public static class EpinglageServeur
         ch.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
         ch.ChainPolicy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.1"));
         return ch.Build(serveur) && ch.ChainElements[^1].Certificate.RawData.AsSpan().SequenceEqual(racine.RawData);
+    }
+
+    /// <summary>
+    /// Autorité lue sur la route publique du serveur central (<c>GET api/v1/autorite</c>) avant l'activation, acceptée seulement si son
+    /// empreinte SHA-256 commence par l'épinglage du code d'activation ET si le certificat HTTPS vu pendant la même poignée de main est
+    /// signé par elle, au bon nom. Sinon null : rien de secret n'est envoyé. Raison : Kestrel n'envoie pas une racine auto-signée avec
+    /// le certificat du serveur (seul le certificat du serveur arrive, constaté le 2026-12-18 en machines virtuelles), la chaîne reçue
+    /// ne permet donc pas de reconnaître l'autorité.
+    /// </summary>
+    public static X509Certificate2? AutoriteDuCode(string? pem, string? epinglage, X509Certificate2? serveur, SslPolicyErrors erreurs)
+    {
+        if (string.IsNullOrWhiteSpace(pem) || string.IsNullOrEmpty(epinglage) || serveur is null) return null;
+        X509Certificate2 racine;
+        try { racine = X509Certificate2.CreateFromPem(pem); }
+        catch (CryptographicException) { return null; }
+        if (!Convert.ToHexStringLower(SHA256.HashData(racine.RawData)).StartsWith(epinglage, StringComparison.Ordinal)
+            || !Accepter(serveur, null, erreurs, racine, null))
+        {
+            racine.Dispose();
+            return null;
+        }
+        return racine;
     }
 }

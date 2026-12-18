@@ -56,16 +56,38 @@ public static class ChaineOdbc
                 case Famille.Firebird: Ajouter("Dbname", emplacement); break;
                 case Famille.Sqlite: Ajouter("Database", emplacement); break;
                 default:
-                    Ajouter("Server", emplacement);
+                    // « hôte:port » (serveur détecté ou saisi) : port à part, sauf SQL Server qui écrit « hôte,port » dans Server
+                    var (hote, port) = HotePort(pilote, emplacement);
+                    Ajouter("Server", hote);
+                    Ajouter("Port", port);
                     Ajouter("Database", baseDeDonnees);
                     if (string.IsNullOrWhiteSpace(utilisateur) && pilote.Contains("SQL Server", StringComparison.OrdinalIgnoreCase))
                         morceaux.Add("Trusted_Connection=yes");
+                    // Pilote 18 : chiffrement obligatoire ; une instance de CE PC (SQL Express) n'a qu'un certificat auto-signé
+                    if (pilote.Contains("Driver 18 for SQL Server", StringComparison.OrdinalIgnoreCase) && EstLocal(hote))
+                        morceaux.Add("TrustServerCertificate=yes");
                     break;
             }
         }
         Ajouter("Uid", utilisateur);
         Ajouter("Pwd", motDePasse);
         return morceaux.Count == 0 ? "" : string.Join(";", morceaux) + ";";
+    }
+
+    /// <summary>Sépare « hôte:port » pour les pilotes qui ont un mot-clé Port (PostgreSQL, MySQL, MariaDB…) ; SQL Server : inchangé.</summary>
+    public static (string? Hote, string? Port) HotePort(string? pilote, string? emplacement)
+    {
+        var e = emplacement?.Trim();
+        if (string.IsNullOrEmpty(e) || (pilote ?? "").Contains("SQL Server", StringComparison.OrdinalIgnoreCase)) return (e, null);
+        var i = e.LastIndexOf(':');
+        return i > 0 && i < e.Length - 1 && e[(i + 1)..].All(char.IsAsciiDigit) && !e[..i].Contains(':') ? (e[..i], e[(i + 1)..]) : (e, null);
+    }
+
+    /// <summary>Serveur de ce PC : localhost, « . », (local), 127.0.0.1, avec ou sans instance ni port.</summary>
+    public static bool EstLocal(string? serveur)
+    {
+        var h = (serveur ?? "").Split('\\', ',')[0].Trim();
+        return h is "." || h.Equals("localhost", StringComparison.OrdinalIgnoreCase) || h.Equals("(local)", StringComparison.OrdinalIgnoreCase) || h == "127.0.0.1";
     }
 
     /// <summary>Valeur entre accolades si elle contient un caractère spécial pour ODBC (; { } =).</summary>

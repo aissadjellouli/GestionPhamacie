@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 
 namespace Pharma.Architecture.Tests;
 
@@ -47,8 +47,19 @@ public class InitCompletMepTests
         Assert.Contains(@"Exclude=""..\..\database\init\officine\clean.sql""", ligne);
         Assert.Contains(@"Link=""database\init\officine\%(Filename)%(Extension)""", ligne);
         Assert.Contains(@"CopyToPublishDirectory=""PreserveNewest""", ligne);
-        // 101b reste exclu de la publication (irréversible)
-        Assert.Contains(@"Exclude=""..\..\database\migration\officine\*b_*.sql""", projet);
+        // 101b reste exclu de la publication (irréversible) ; le filtre ne vise que « <3 chiffres>b_ » : « *b_* » retirait aussi
+        // les scripts dont le nom contient « b_ » (215_qarib_…), et la livraison avait des trous dans la suite
+        Assert.Contains(@"Exclude=""..\..\database\migration\officine\???b_*.sql""", projet);
+    }
+
+    [Fact]
+    public void Le_filtre_de_publication_n_ecarte_que_les_scripts_administrateur_numerotes()
+    {
+        var dossier = Path.Combine(Racine, "database", "migration", "officine");
+        var ecartes = Directory.GetFiles(dossier, "*.sql").Select(Path.GetFileName)
+            .Where(n => System.Text.RegularExpressions.Regex.IsMatch(n!, @"^...b_.*\.sql$")).ToList();
+        Assert.All(ecartes, n => Assert.Matches(@"^\d{3}b_", n!));
+        Assert.Contains(Directory.GetFiles(dossier, "215_*.sql"), f => !System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(f), @"^...b_"));
     }
 
     [Fact]

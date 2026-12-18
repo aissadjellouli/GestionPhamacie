@@ -1,4 +1,4 @@
-using System.Net.Sockets;
+﻿using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
@@ -474,6 +474,12 @@ public interface IMagasinCertificats
     /// <summary>Ajoute le PFX à « My », clé NON exportable ; donne le nom convivial s'il est fourni ; rend le certificat tel que le magasin le porte.</summary>
     X509Certificate2 Ajouter(byte[] pfx, string phrase, string emplacement, string? nomConvivial);
     void Retirer(string empreinte, string magasin, string emplacement);
+
+    /// <summary>
+    /// Fichier(s) de la clé privée d'un certificat de « My » (clés de machine : Crypto\Keys pour CNG, Crypto\RSA\MachineKeys pour CAPI), pour
+    /// en donner la lecture au compte d'un service. Vide si le certificat ou sa clé est introuvable. Rien n'est lu du contenu de la clé.
+    /// </summary>
+    IReadOnlyList<string> FichiersClePrivee(string empreinte, string emplacement) => [];
 }
 
 public sealed class MagasinCertificatsWindows : IMagasinCertificats
@@ -505,5 +511,27 @@ public sealed class MagasinCertificatsWindows : IMagasinCertificats
         using var s = new X509Store(magasin, Lieu(emplacement));
         s.Open(OpenFlags.ReadWrite);
         foreach (var c in s.Certificates.Find(X509FindType.FindByThumbprint, empreinte, false)) s.Remove(c);
+    }
+
+    public IReadOnlyList<string> FichiersClePrivee(string empreinte, string emplacement)
+    {
+        if (emplacement != "LocalMachine") return [];
+        using var s = new X509Store("My", StoreLocation.LocalMachine);
+        s.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
+        var certificat = s.Certificates.Find(X509FindType.FindByThumbprint, empreinte, false).Cast<X509Certificate2>().FirstOrDefault();
+        if (certificat is null || !certificat.HasPrivateKey) return [];
+        string? nom = null;
+        using (var rsa = certificat.GetRSAPrivateKey())
+        {
+            nom = rsa switch
+            {
+                System.Security.Cryptography.RSACng cng => cng.Key.UniqueName,
+                System.Security.Cryptography.RSACryptoServiceProvider csp => csp.CspKeyContainerInfo.UniqueKeyContainerName,
+                _ => null
+            };
+        }
+        if (string.IsNullOrEmpty(nom)) return [];
+        var racine = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Microsoft", "Crypto");
+        return new[] { Path.Combine(racine, "Keys", nom), Path.Combine(racine, "RSA", "MachineKeys", nom) }.Where(File.Exists).ToList();
     }
 }

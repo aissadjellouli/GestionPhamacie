@@ -35,6 +35,7 @@
     <File Path="docs/questions-comptable.md" />
     <File Path="docs/convention-dsp-garde.md" />
     <File Path="docs/etude-carnet-registre-loi-25-11.md" />
+    <File Path="docs/etude-cle-fido2.md" />
     <File Path="docs/registre-activites-traitement.md" />
     <File Path="docs/vitrine-exploitation.md" />
     <File Path="docs/recette-vitrine.md" />
@@ -1107,6 +1108,29 @@
     <File Path="scripts/dev/essai_cloud_officine.ps1" />
     <File Path="scripts/dev/preparer_central_vs.ps1" />
     <File Path="scripts/dev/preparer_publication_vitrine.ps1" />
+    <File Path="scripts/dev/vm/creer_vm.ps1" />
+    <File Path="scripts/dev/vm/generer_secrets.ps1" />
+    <File Path="scripts/dev/vm/invite/central-maj.ps1" />
+    <File Path="scripts/dev/vm/invite/central-officine.ps1" />
+    <File Path="scripts/dev/vm/invite/central.ps1" />
+    <File Path="scripts/dev/vm/invite/officine-maj.ps1" />
+    <File Path="scripts/dev/vm/invite/officine-nif.ps1" />
+    <File Path="scripts/dev/vm/invite/officine-synchro.ps1" />
+    <File Path="scripts/dev/vm/invite/poste.ps1" />
+    <File Path="scripts/dev/vm/invite/qarib-suite.ps1" />
+    <File Path="scripts/dev/vm/invite/qarib.ps1" />
+    <File Path="scripts/dev/vm/invite/reprise-bases.ps1" />
+    <File Path="scripts/dev/vm/invite/reprise-purge.ps1" />
+    <File Path="scripts/dev/vm/invite/reseau-prive.ps1" />
+    <File Path="scripts/dev/vm/invite/second-serveur-1.ps1" />
+    <File Path="scripts/dev/vm/invite/second-serveur-cle.ps1" />
+    <File Path="scripts/dev/vm/invite/serveur-principal-suite.ps1" />
+    <File Path="scripts/dev/vm/invite/serveur-principal.ps1" />
+    <File Path="scripts/dev/vm/invite/titulaire-officine.ps1" />
+    <File Path="scripts/dev/vm/lancer_dans_vm.ps1" />
+    <File Path="scripts/dev/vm/reprise/construire_access.ps1" />
+    <File Path="scripts/dev/vm/surveiller_vm.ps1" />
+    <File Path="scripts/dev/vm/vm_communs.ps1" />
   </Folder>
   <Folder Name="/scripts/second-serveur/">
     <File Path="scripts/second-serveur/preparer-principal.ps1" />

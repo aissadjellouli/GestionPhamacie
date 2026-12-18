@@ -28,6 +28,30 @@ internal sealed class SourceRepriseFactice : ISourceReprise
     }
 }
 
+/// <summary>Ancienne base aux noms illisibles (T1 produits, T2 lots) : les lots ne se relient aux produits que par leurs valeurs.</summary>
+internal sealed class SourceIllisibleFactice : ISourceReprise
+{
+    private static ColonneSource C(string nom, params string?[] ex) => new(nom, "VARCHAR", ex);
+    private static readonly TableSource T1 = new("T1", 4, [C("C1", "P00001", "P00002", "P00003"),
+        C("C2", "PARACETAMOL 500 MG CP", "AMOXICILLINE 1 G GELULE", "IBUPROFENE 200 MG SIROP"), C("C3", "6130366162372", "6138768066557", "6138229349472")]);
+    // Exemples de lots pris sur les derniers produits : absents des exemples de T1, présents dans ses identifiants lus en entier
+    private static readonly TableSource T2 = new("T2", 6, [C("C1", "1", "2", "3"), C("C2", "P00004", "P00004", "P00003"),
+        C("C3", "2027-12-31", "2028-06-30", "2027-01-15"), C("C4", "40", "12", "3")]);
+    public List<(string Table, IReadOnlyList<string> Colonnes)> Lectures { get; } = [];
+
+    public Task<IReadOnlyList<SourceDisponible>> SourcesAsync(string? dossier, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<SourceDisponible>>([]);
+    public IReadOnlyList<string> Pilotes() => [];
+    public Task<InfoSource> TesterAsync(string chaine, CancellationToken ct = default) => Task.FromResult(new InfoSource("sqlite3odbc.dll", null, 0));
+    public Task<IReadOnlyList<TableSource>> ScannerAsync(string chaine, int exemples, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<TableSource>>([T2, T1]);
+    public async IAsyncEnumerable<string?[]> LireAsync(string chaine, string table, IReadOnlyList<string> colonnes, [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        Lectures.Add((table, colonnes));
+        await Task.Yield();
+        foreach (var k in new[] { "P00001", "P00002", "P00003", "P00004" }) yield return [k];
+    }
+}
+
 internal sealed class RepriseEnMemoire : IRepriseImport
 {
     public List<(CibleReprise Cible, IReadOnlyList<string> Champs, int Lignes)> Inserts { get; } = [];
@@ -61,6 +85,44 @@ public class RepriseTests
         Identifiant = "admin.pharma",
         Validation = validee is null ? null : new ValidationAcceptee(validee, "SMS", "06•••••512")
     };
+
+    [Fact]
+    public async Task Scan_relie_les_lots_aux_produits_par_les_identifiants_lus()
+    {
+        var source = new SourceIllisibleFactice();
+        var r = await new ScannerSourceReprise(source, SuperAdmin()).ExecuterAsync("DSN=Ancien;", 1);
+        Assert.Contains(("T1", (IReadOnlyList<string>)["C1"]), source.Lectures.Select(l => (l.Table, l.Colonnes)).Select(x => (x.Table, (IReadOnlyList<string>)x.Colonnes.ToList())),
+            new LectureComparateur());
+        var stock = r.Propositions.Single(p => p.Cible == CibleReprise.Stock);
+        Assert.Equal(("T2", "C2", "C4"), (stock.Table, stock.Colonnes["ref_produit"], stock.Colonnes["quantite"]));
+    }
+
+    private sealed class ReferentielFactice(params string[] designations) : IReferentielReprise
+    {
+        public IReadOnlyCollection<string>? Recues { get; private set; }
+        public Task<ReferentielReprise> ReconnaitreAsync(IReadOnlyCollection<string> valeurs, CancellationToken ct = default)
+        {
+            Recues = valeurs;
+            return Task.FromResult(new ReferentielReprise(valeurs.Where(designations.Contains).ToHashSet(), new HashSet<string>(), new HashSet<string>()));
+        }
+    }
+
+    [Fact]
+    public async Task Scan_reconnait_les_designations_par_la_nomenclature()
+    {
+        var referentiel = new ReferentielFactice("SINTROM 4MG");
+        var r = await new ScannerSourceReprise(new SourceRepriseFactice(), SuperAdmin(), null, referentiel).ExecuterAsync("DSN=Ancien;", 1);
+        Assert.Contains("SINTROM 4MG", referentiel.Recues!);
+        Assert.Equal(("ARTICLES", "DESIGNATION"), (r.Propositions.Single(p => p.Cible == CibleReprise.Produits).Table,
+            r.Propositions.Single(p => p.Cible == CibleReprise.Produits).Colonnes["nom"]));
+    }
+
+    private sealed class LectureComparateur : IEqualityComparer<(string Table, IReadOnlyList<string> Colonnes)>
+    {
+        public bool Equals((string Table, IReadOnlyList<string> Colonnes) a, (string Table, IReadOnlyList<string> Colonnes) b) =>
+            a.Table == b.Table && a.Colonnes.SequenceEqual(b.Colonnes);
+        public int GetHashCode((string Table, IReadOnlyList<string> Colonnes) x) => x.Table.GetHashCode();
+    }
 
     [Fact]
     public async Task Scan_masque_les_donnees_des_patients_mais_propose_sur_les_vraies_valeurs()

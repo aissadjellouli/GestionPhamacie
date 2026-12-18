@@ -1,4 +1,4 @@
-using System.Security.AccessControl;
+﻿using System.Security.AccessControl;
 using System.Security.Principal;
 using Pharma.Outils;
 
@@ -89,7 +89,18 @@ public sealed class OutilsLivraisonTests : IDisposable
         var systeme = new SystemeSimule(_tmp);
         var saisie = new SaisieSimulee();
         var journal = new JournalSimule();
-        return new Banc(new ContexteOutil(sortie, lanceur, systeme, saisie, journal) { Droits = new PoseDroitsSimulee() }, sortie, lanceur, systeme, saisie, journal);
+        return new Banc(new ContexteOutil(sortie, lanceur, systeme, saisie, journal) { Droits = new PoseDroitsSimulee(), Certificats = new MagasinHttpsSimule() }, sortie, lanceur, systeme, saisie, journal);
+    }
+
+    /// <summary>Magasin en mémoire (jamais celui de Windows) : un certificat HTTPS du serveur et le fichier de sa clé, si fournis.</summary>
+    private sealed class MagasinHttpsSimule : IMagasinCertificats
+    {
+        public List<System.Security.Cryptography.X509Certificates.X509Certificate2> My { get; } = [];
+        public List<string> Fichiers { get; } = [];
+        public IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2> Lister(string magasin, string emplacement) => magasin == "My" ? [.. My] : [];
+        public System.Security.Cryptography.X509Certificates.X509Certificate2 Ajouter(byte[] pfx, string phrase, string emplacement, string? nomConvivial) => throw new NotSupportedException();
+        public void Retirer(string empreinte, string magasin, string emplacement) { }
+        public IReadOnlyList<string> FichiersClePrivee(string empreinte, string emplacement) => My.Any(c => c.Thumbprint == empreinte) ? [.. Fichiers] : [];
     }
 
     private sealed class PoseDroitsSimulee : IPoseDroits
@@ -857,6 +868,59 @@ public sealed class OutilsLivraisonTests : IDisposable
         b.Lanceur.Reponse = d => d.Arguments[0] == "query" ? new ResultatProcessus(0, ["        STATE              : 4  RUNNING"], []) : new ResultatProcessus(0, [], []);
         Assert.Equal(0, await Lancer(b, "passer-api-compte-service", "--Annuler", "--DossierApi", CreerApi(), "--DossiersCles", Path.Combine(_tmp, "cles")));
         Assert.Equal(["config", "Tracodex API", "obj=", "LocalSystem"], b.Lanceur.De("sc.exe").Single(a => a.Arguments[0] == "config").Arguments);
+    }
+
+    [Fact]
+    public async Task Le_compte_du_service_recoit_un_droit_explicite_sur_les_fichiers_proteges_et_le_controle()
+    {
+        // Essai en machines virtuelles du 2026-12-18 : « (OI)(CI) /T » ne touchait pas ces fichiers (héritage coupé), l'API s'arrêtait
+        var donnees = Path.Combine(_tmp, "Donnees");
+        Directory.CreateDirectory(Path.Combine(donnees, "Offre"));
+        foreach (var f in new[] { "secrets-serveur.dat", "cle-integrite.dat", Path.Combine("Offre", "date-plancher.json") }) File.WriteAllText(Path.Combine(donnees, f), "x");
+        const string compte = @"NT SERVICE\Tracodex API";
+
+        var b = Creer();
+        b.Lanceur.Reponse = d => d.Arguments[0] == "query" ? new ResultatProcessus(0, ["        STATE              : 4  RUNNING"], [])
+            : d.Executable.EndsWith("icacls.exe") && d.Arguments.Count == 1 ? new ResultatProcessus(0, [$"{d.Arguments[0]} {compte}:(R)"], [])
+            : new ResultatProcessus(0, [], []);
+        Assert.Equal(0, await Lancer(b, "passer-api-compte-service", "--DossierDonnees", donnees, "--DossierApi", CreerApi(), "--DossiersCles", Path.Combine(_tmp, "cles")));
+        var icacls = b.Lanceur.De("icacls.exe").ToList();
+        Assert.Contains(icacls, a => a.Arguments[0] == Path.Combine(donnees, "secrets-serveur.dat") && a.Arguments.Contains($"{compte}:(R)"));
+        Assert.Contains(icacls, a => a.Arguments[0] == Path.Combine(donnees, "cle-integrite.dat") && a.Arguments.Contains($"{compte}:(R)"));
+        Assert.Contains(icacls, a => a.Arguments[0] == Path.Combine(donnees, "Offre", "date-plancher.json") && a.Arguments.Contains($"{compte}:(M)"));
+        Assert.DoesNotContain(icacls, a => a.Arguments[0].EndsWith(".dat") && a.Arguments.Any(x => x.Contains("(OI)")));
+        var positions = b.Lanceur.Appels.Select(a => Path.GetFileName(a.Executable) + ":" + a.Arguments[0]).ToList();
+        Assert.True(positions.FindLastIndex(e => e.EndsWith("date-plancher.json")) < positions.IndexOf("sc.exe:config"), "Droits posés avant le changement de compte.");
+
+        // Droit absent après icacls (liste sans le compte) : refus, le compte n'est pas changé
+        b = Creer();
+        b.Lanceur.Reponse = d => d.Arguments[0] == "query" ? new ResultatProcessus(0, ["        STATE              : 4  RUNNING"], []) : new ResultatProcessus(0, [], []);
+        Assert.Equal(1, await Lancer(b, "passer-api-compte-service", "--DossierDonnees", donnees, "--DossierApi", CreerApi(), "--DossiersCles", Path.Combine(_tmp, "cles")));
+        Assert.Contains("Droit absent", b.Sortie.Erreurs.Last());
+        Assert.DoesNotContain(b.Lanceur.De("sc.exe"), a => a.Arguments[0] == "config");
+    }
+
+    [Fact]
+    public async Task Le_compte_du_service_recoit_la_lecture_de_la_cle_du_certificat_https()
+    {
+        // Essai en machines virtuelles du 2026-12-18 : sans ce droit, le port 5443 coupait toute poignée de main TLS
+        const string compte = @"NT SERVICE\Tracodex API";
+        using var rsa = System.Security.Cryptography.RSA.Create(2048);
+        var demande = new System.Security.Cryptography.X509Certificates.CertificateRequest(FabriqueCertificats.SujetServeur, rsa,
+            System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+        using var cert = demande.CreateSelfSigned(DateTimeOffset.Now.AddDays(-1), DateTimeOffset.Now.AddDays(30));
+        var cle = Path.Combine(_tmp, "cle-https");
+
+        var b = Creer();
+        var magasin = new MagasinHttpsSimule(); magasin.My.Add(cert); magasin.Fichiers.Add(cle);
+        b = b with { C = new ContexteOutil(b.Sortie, b.Lanceur, b.Systeme, b.Saisie, b.Journal) { Droits = new PoseDroitsSimulee(), Certificats = magasin } };
+        b.Lanceur.Reponse = d => d.Arguments[0] == "query" ? new ResultatProcessus(0, ["        STATE              : 4  RUNNING"], [])
+            : d.Executable.EndsWith("icacls.exe") && d.Arguments.Count == 1 ? new ResultatProcessus(0, [$"{d.Arguments[0]} {compte}:(R)"], [])
+            : new ResultatProcessus(0, [], []);
+        Assert.Equal(0, await Lancer(b, "passer-api-compte-service", "--DossierDonnees", Path.Combine(_tmp, "D"), "--DossierApi", CreerApi(), "--DossiersCles", Path.Combine(_tmp, "cles")));
+        Assert.Contains(b.Lanceur.De("icacls.exe"), a => a.Arguments[0] == cle && a.Arguments.Contains($"{compte}:(R)"));
+        var positions = b.Lanceur.Appels.Select(a => Path.GetFileName(a.Executable) + ":" + a.Arguments[0]).ToList();
+        Assert.True(positions.IndexOf("icacls.exe:" + cle) < positions.IndexOf("sc.exe:config"), "Droit posé avant le changement de compte.");
     }
 
     // ---- Journal -------------------------------------------------------------------------------------------------------

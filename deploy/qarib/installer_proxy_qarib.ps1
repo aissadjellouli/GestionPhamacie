@@ -66,7 +66,9 @@ if ($PSCmdlet.ShouldProcess($Dossier, 'Créer les dossiers et copier caddy.exe e
     Copy-Item -LiteralPath $CaddyExe -Destination $exe -Force
     Copy-Item -LiteralPath $caddyfileSource -Destination $caddyfile -Force
     # Lecture et exécution pour le service sur le dossier ; écriture seulement sur donnees (clés privées des certificats) et journaux
-    & icacls.exe $Dossier /inheritance:r /grant:r 'Administrators:(OI)(CI)F' 'SYSTEM:(OI)(CI)F' "${sidLocalService}:(OI)(CI)RX" | Out-Null
+    # Administrateurs et Système par leur SID : les noms (« Administrators ») n'existent pas sur un Windows français (essai du 2026-12-18)
+    & icacls.exe $Dossier /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' "${sidLocalService}:(OI)(CI)RX" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Droits non posés sur $Dossier (icacls, code $LASTEXITCODE)." }
     & icacls.exe $donnees /grant:r "${sidLocalService}:(OI)(CI)M" | Out-Null
     & icacls.exe $journaux /grant:r "${sidLocalService}:(OI)(CI)M" | Out-Null
 }
@@ -74,7 +76,11 @@ if ($PSCmdlet.ShouldProcess($Dossier, 'Créer les dossiers et copier caddy.exe e
 if ($PSCmdlet.ShouldProcess($caddyfile, 'Valider le Caddyfile (caddy validate)')) {
     $env:QARIB_DOMAINE = $Domaine; $env:QARIB_VITRINE = $Vitrine; $env:QARIB_PATIENT = $Patient
     $env:QARIB_JOURNAL = Join-Path $journaux 'qarib-acces.log'
-    & $exe validate --config $caddyfile --adapter caddyfile
+    # Caddy écrit ses messages d'information sur la sortie d'erreur : sous PowerShell 5.1, « Stop » en ferait une erreur bloquante
+    # (essai du 2026-12-18) ; seul le code de sortie juge
+    $ea = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { & $exe validate --config $caddyfile --adapter caddyfile 2>&1 | ForEach-Object { "$_" } }
+    finally { $ErrorActionPreference = $ea }
     if ($LASTEXITCODE -ne 0) { throw 'caddy validate a refusé le Caddyfile.' }
 }
 

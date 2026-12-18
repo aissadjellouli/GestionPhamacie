@@ -66,5 +66,6 @@
     <Compile Include="..\..\src\Pharma.Desktop\Services\RechercheReglages.cs" Link="Poste\RechercheReglages.cs" />
     <!-- Droits par rôle en quatre niveaux (simplification S5, 2026-12-08) -->
     <Compile Include="..\..\src\Pharma.Desktop\Services\NiveauxDroits.cs" Link="Poste\NiveauxDroits.cs" />
+    <Compile Include="..\..\src\Pharma.Desktop\Services\ChaineOdbc.cs" Link="Poste\ChaineOdbc.cs" />
   </ItemGroup>
 </Project>

@@ -146,9 +146,20 @@ function Noms-Environnement {
     return @((Get-Item -LiteralPath $cleService).GetValue("Environment") | Where-Object { $_ } | ForEach-Object { ($_ -split '=', 2)[0].Trim() })
 }
 
+# Clé du service par l'API .NET du registre : sous Windows PowerShell 5.1, Get-Acl -LiteralPath ne trouve pas la clé d'un service
+# (« n'existe pas »), alors qu'elle existe (constaté le 2026-12-18 sur Windows 11 français, essai en machines virtuelles)
+function Ouvrir-CleService([switch]$Ecriture) {
+    $chemin = "SYSTEM\CurrentControlSet\Services\$NomService"
+    if (-not $Ecriture) { return [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($chemin) }
+    return [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($chemin, [Microsoft.Win32.RegistryKeyPermissionCheck]::ReadWriteSubTree,
+        [Security.AccessControl.RegistryRights]::ChangePermissions -bor [Security.AccessControl.RegistryRights]::ReadKey)
+}
+
 function Cle-Restreinte {
     # Restreinte : seuls les administrateurs (S-1-5-32-544) et le système (S-1-5-18) y ont un droit (par défaut, les utilisateurs la lisent)
-    $acl = Get-Acl -LiteralPath $cleService
+    $k = Ouvrir-CleService
+    if (-not $k) { Echec "Clé du service absente : HKLM\SYSTEM\CurrentControlSet\Services\$NomService." }
+    try { $acl = $k.GetAccessControl() } finally { $k.Close() }
     $autres = @($acl.Access | Where-Object { $_.AccessControlType -eq 'Allow' } | ForEach-Object {
         try { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } catch { $_.IdentityReference.Value }
     } | Where-Object { $_ -ne "S-1-5-32-544" -and $_ -ne "S-1-5-18" })
@@ -156,7 +167,9 @@ function Cle-Restreinte {
 }
 
 function Restreindre-Cle {
-    $acl = Get-Acl -LiteralPath $cleService
+    $k = Ouvrir-CleService -Ecriture
+    if (-not $k) { Echec "Clé du service absente : HKLM\SYSTEM\CurrentControlSet\Services\$NomService." }
+    $acl = $k.GetAccessControl()
     $acl.SetAccessRuleProtection($true, $false)
     foreach ($r in @($acl.Access)) { [void]$acl.RemoveAccessRule($r) }
     foreach ($sid in "S-1-5-32-544", "S-1-5-18") {
@@ -164,7 +177,7 @@ function Restreindre-Cle {
             [Security.AccessControl.RegistryRights]::FullControl, [Security.AccessControl.InheritanceFlags]::ContainerInherit,
             [Security.AccessControl.PropagationFlags]::None, [Security.AccessControl.AccessControlType]::Allow)))
     }
-    Set-Acl -LiteralPath $cleService -AclObject $acl
+    try { $k.SetAccessControl($acl) } finally { $k.Close() }
 }
 
 try {

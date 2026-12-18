@@ -22,6 +22,9 @@ internal static class RepriseEndpoints
             Results.Ok((await lister.ExecuterAsync(req.Dossier, 0, ct))
                 .Select(s => new SourceRepriseDto(s.Libelle, s.ChaineConnexion, s.Origine, s.Remarque, s.Pilote, s.Emplacement, s.Dsn))));
 
+        reprise.MapPost("/bases", async (ConnexionRepriseRequete req, ListerBasesReprise lister, CancellationToken ct) =>
+            Results.Ok(await lister.ExecuterAsync(req.ChaineConnexion, ct)));
+
         reprise.MapGet("/pilotes", async (ListerSourcesReprise lister, ClaimsPrincipal user, CancellationToken ct) =>
             Results.Ok(await lister.PilotesAsync(0, ct)));
 

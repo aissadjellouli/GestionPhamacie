@@ -1,15 +1,23 @@
-using System.Text;
+﻿using System.Text;
 
 namespace Pharma.Outils;
 
 /// <summary>
 /// Fait tourner le service de l'API sous son compte virtuel « NT SERVICE\&lt;service&gt; » au lieu de LocalSystem, avec les droits strictement utiles
-/// (script livré passer-api-compte-service.ps1) : modification de la racine des données, lecture seule du fichier de la clé de l'offre, droit propre
+/// (script livré passer-api-compte-service.ps1) : modification de la racine des données, droit explicite sur ses fichiers protégés (secrets,
+/// clé de scellement, date plancher de l'offre), lecture de la clé privée du certificat HTTPS, lecture seule du fichier de la clé de l'offre, droit propre
 /// de la clé (commandes de l'API), droits des journaux. -Annuler remet LocalSystem. Les droits sont posés avant le changement de compte (aucune coupure).
 /// </summary>
 public sealed class PasserApiCompteService : CommandeOutil
 {
     public override string Nom => "passer-api-compte-service";
+
+    /// <summary>
+    /// Fichiers de la racine des données créés avec des droits restreints (héritage coupé) que l'API lit ou écrit sous son compte :
+    /// secrets du serveur et clé de scellement en lecture seule, date plancher de l'offre en modification (l'API la réécrit).
+    /// </summary>
+    public static readonly IReadOnlyList<(string Nom, string Droit)> FichiersProtegesDonnees =
+        [("secrets-serveur.dat", "R"), ("cle-integrite.dat", "R"), (Path.Combine("Offre", "date-plancher.json"), "M")];
     public override IReadOnlyList<string> Parametres =>
         ["ServiceApi", "DossierDonnees", "DossiersEnPlus", "Redemarrer", "Annuler", "NomCleOffre", "DossierApi", "DossiersCles", "WhatIf"];
 
@@ -154,9 +162,53 @@ public sealed class PasserApiCompteService : CommandeOutil
             c.Sortie.EcrireLigne($"   [OK] {dossier}");
         }
 
+        // Fichiers protégés de la racine des données (héritage coupé à la création : FichiersProteges.CreerProtege) : « /grant (OI)(CI) /T »
+        // ne leur pose rien et répond pourtant « réussi » (constaté le 2026-12-18 dans l'essai en machines virtuelles : l'API s'arrêtait,
+        // « Jwt:Cle absente »). Droit explicite, sans héritage, puis contrôle par la liste des droits du fichier.
+        async Task DonnerDroitsFichiersProtegesAsync()
+        {
+            foreach (var (nom, droit) in FichiersProtegesDonnees)
+            {
+                var f = Path.Combine(donnees, nom);
+                if (!File.Exists(f)) continue;
+                if (simulation) { Simule($"donner le droit {(droit == "R" ? "de lecture seule" : "de modification")} à {compte}", f); continue; }
+                var r = await c.Lanceur.LancerAsync(new DemandeProcessus("icacls.exe", [f, "/grant", $"{compte}:({droit})", "/C", "/Q"]), ct);
+                if (r.Code != 0) throw new ExceptionOutil($"Droit non posé sur {f} (icacls, code {r.Code}) : {string.Join(' ', r.Lignes)}. Le compte du service n'a pas été changé.");
+                var liste = await c.Lanceur.LancerAsync(new DemandeProcessus("icacls.exe", [f]), ct);
+                if (!liste.Lignes.Any(l => l.Contains(compte, StringComparison.OrdinalIgnoreCase)))
+                    throw new ExceptionOutil($"Droit absent de {f} après icacls : le service ne pourrait pas le lire. Le compte du service n'a pas été changé.");
+                c.Sortie.EcrireLigne($"   [OK] {(droit == "R" ? "lecture seule" : "modification")} : {f}");
+            }
+        }
+
+        // Clé privée du certificat HTTPS du serveur (magasin de l'ordinateur) : sans lecture, le port 5443 refuse toute connexion (poignée
+        // de main TLS coupée), constaté dans l'essai en machines virtuelles du 2026-12-18. Lecture seule, puis contrôle.
+        async Task DonnerLectureCleHttpsAsync()
+        {
+            var certificats = c.Certificats.Lister("My", "LocalMachine").Where(x => x.Subject == FabriqueCertificats.SujetServeur).ToList();
+            if (certificats.Count == 0) { c.Avertissement($"Certificat HTTPS du serveur ({FabriqueCertificats.SujetServeur}) absent : aucun droit posé (scripts\\certificat_https.ps1, puis relancer ce script)."); return; }
+            foreach (var cert in certificats)
+            {
+                var fichiers = c.Certificats.FichiersClePrivee(cert.Thumbprint, "LocalMachine");
+                if (fichiers.Count == 0) { c.Avertissement($"Clé privée du certificat HTTPS {cert.Thumbprint} introuvable : droit non posé, le port HTTPS risque de refuser les connexions."); continue; }
+                foreach (var f in fichiers)
+                {
+                    if (simulation) { Simule($"donner le droit de LECTURE seule à {compte} (clé du certificat HTTPS {cert.Thumbprint})", f); continue; }
+                    var r = await c.Lanceur.LancerAsync(new DemandeProcessus("icacls.exe", [f, "/grant", $"{compte}:(R)", "/C", "/Q"]), ct);
+                    if (r.Code != 0) throw new ExceptionOutil($"Droit de lecture non posé sur la clé du certificat HTTPS (icacls, code {r.Code}) : {string.Join(' ', r.Lignes)}. Le compte du service n'a pas été changé.");
+                    var liste = await c.Lanceur.LancerAsync(new DemandeProcessus("icacls.exe", [f]), ct);
+                    if (!liste.Lignes.Any(l => l.Contains(compte, StringComparison.OrdinalIgnoreCase)))
+                        throw new ExceptionOutil($"Droit absent de la clé du certificat HTTPS après icacls ({f}). Le compte du service n'a pas été changé.");
+                    c.Sortie.EcrireLigne($"   [OK] lecture seule de la clé du certificat HTTPS ({cert.Thumbprint})");
+                }
+            }
+        }
+
         // Le compte virtuel est connu de Windows dès que le service existe ; les droits sont posés avant le changement de compte (aucune coupure)
         await DonnerModificationAsync(donnees);
         foreach (var d in enPlus) await DonnerModificationAsync(d);
+        await DonnerDroitsFichiersProtegesAsync();
+        await DonnerLectureCleHttpsAsync();
 
         if (simulation) Simule("droits des journaux pour " + compte, "C:\\Logs\\Tracodex\\Api");
         else await CreerDossierJournaux.AppliquerAsync(c, ["Api"], "", compte, simulation: false, ct);

@@ -1,4 +1,4 @@
-using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Pharma.Application.Alertes;
@@ -270,8 +270,10 @@ public static class DependencyInjection
         services.AddScoped<Pharma.Application.Rapports.IRemisesDons, RemisesDonsSql>();
         services.AddScoped<Pharma.Application.Rapports.IDureesService, DureesServiceSql>();
         services.AddScoped<Pharma.Application.Rapports.IVentesParVendeur, VentesParVendeurSql>();
-        services.AddSingleton<Pharma.Application.Reprise.ISourceReprise, Reprise.SourceOdbc>();
+        // Reprise : la base de Pharma Officine elle-même n'est jamais proposée ni lue comme « ancienne base »
+        services.AddSingleton<Pharma.Application.Reprise.ISourceReprise>(new Reprise.SourceOdbc(new NpgsqlConnectionStringBuilder(options.ChaineConnexion).Database));
         services.AddScoped<Pharma.Application.Reprise.IRepriseImport, Reprise.RepriseSql>();
+        services.AddScoped<Pharma.Application.Reprise.IReferentielReprise, Reprise.ReferentielRepriseSql>();
         services.AddScoped<Pharma.Application.Reprise.IRapportsReprise, Reprise.RapportsRepriseSql>();
         services.AddSingleton<Pharma.Application.Reprise.IFichiersSourceReprise, Reprise.EmpreintesSourceReprise>();
         services.AddSingleton<Pharma.Application.Reprise.IDocumentsRapportReprise, DocumentsPdf>();

@@ -2323,6 +2323,8 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     // ---- Reprise de données (super admin ; extraction, chargement et annulation validés par code) ----
     public Task<(List<SourceRepriseDto>?, string?)> SourcesRepriseAsync(string? dossier) =>
         PostAsync<DossierRepriseRequete, List<SourceRepriseDto>>("api/admin/reprise/sources", new(dossier));
+    public Task<(List<string>?, string?)> BasesRepriseAsync(string chaineConnexion) =>
+        PostAsync<ConnexionRepriseRequete, List<string>>("api/admin/reprise/bases", new(chaineConnexion));
     public Task<(List<string>, string?)> PilotesOdbcAsync() => GetAsync<List<string>>("api/admin/reprise/pilotes", []);
     public Task<(ScanRepriseDto?, string?)> ScannerRepriseAsync(string chaine) =>
         PostAsync<ConnexionRepriseRequete, ScanRepriseDto>("api/admin/reprise/scan", new(chaine));

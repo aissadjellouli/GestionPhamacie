@@ -19,6 +19,30 @@ public class ScriptsLivraisonTests
         @"dev\preparer_central_vs.ps1",
         @"dev\generer_init_central.ps1",   // init du central régénéré par le développeur (base jetable)
         @"dev\preparer_publication_vitrine.ps1",   // réglages de publication de la vitrine en dev (2026-12-10), jamais en officine
+        @"dev\vm\creer_vm.ps1",   // essai en machines virtuelles (docs\essai-machines-virtuelles.md), outil de développement
+        @"dev\vm\generer_secrets.ps1",   // essai en machines virtuelles (docs\essai-machines-virtuelles.md), outil de développement
+        @"dev\vm\invite\central.ps1",   // essai en machines virtuelles (docs\essai-machines-virtuelles.md), outil de développement
+        @"dev\vm\invite\central-maj.ps1",   // essai en machines virtuelles (docs\essai-machines-virtuelles.md), outil de développement
+        @"dev\vm\invite\central-officine.ps1",   // essai en machines virtuelles (docs\essai-machines-virtuelles.md), outil de développement
+        @"dev\vm\invite\officine-maj.ps1",   // essai en machines virtuelles (docs\essai-machines-virtuelles.md), outil de développement
+        @"dev\vm\invite\officine-nif.ps1",   // essai en machines virtuelles (docs\essai-machines-virtuelles.md), outil de développement
+        @"dev\vm\invite\reseau-prive.ps1",   // essai en machines virtuelles (docs\essai-machines-virtuelles.md), outil de développement
+        @"dev\vm\invite\second-serveur-cle.ps1",   // essai en machines virtuelles (docs\essai-machines-virtuelles.md), outil de développement
+        @"dev\vm\invite\officine-synchro.ps1",   // essai en machines virtuelles (docs\essai-machines-virtuelles.md), outil de développement
+        @"dev\vm\invite\poste.ps1",   // essai en machines virtuelles (docs\essai-machines-virtuelles.md), outil de développement
+        @"dev\vm\invite\qarib.ps1",   // essai en machines virtuelles (docs\essai-machines-virtuelles.md), outil de développement
+        @"dev\vm\invite\qarib-suite.ps1",   // essai en machines virtuelles (docs\essai-machines-virtuelles.md), outil de développement
+        @"dev\vm\invite\reprise-bases.ps1",   // essai en machines virtuelles (docs\essai-machines-virtuelles.md), outil de développement
+        @"dev\vm\invite\reprise-purge.ps1",   // essai en machines virtuelles (docs\essai-machines-virtuelles.md), outil de développement
+        @"dev\vm\invite\second-serveur-1.ps1",   // essai en machines virtuelles (docs\essai-machines-virtuelles.md), outil de développement
+        @"dev\vm\invite\serveur-principal.ps1",   // essai en machines virtuelles (docs\essai-machines-virtuelles.md), outil de développement
+        @"dev\vm\invite\serveur-principal-suite.ps1",   // essai en machines virtuelles (docs\essai-machines-virtuelles.md), outil de développement
+        @"dev\vm\invite\titulaire-officine.ps1",   // essai en machines virtuelles (docs\essai-machines-virtuelles.md), outil de développement
+        @"dev\vm\lancer_dans_vm.ps1",   // essai en machines virtuelles (docs\essai-machines-virtuelles.md), outil de développement
+        @"dev\vm\reprise\construire_access.ps1",   // essai en machines virtuelles (docs\essai-machines-virtuelles.md), outil de développement
+        @"dev\vm\reprise\generer_bases_reprise.py",   // essai en machines virtuelles (docs\essai-machines-virtuelles.md), outil de développement
+        @"dev\vm\surveiller_vm.ps1",   // essai en machines virtuelles (docs\essai-machines-virtuelles.md), outil de développement
+        @"dev\vm\vm_communs.ps1",   // essai en machines virtuelles (docs\essai-machines-virtuelles.md), outil de développement
         @"mep\outils_mep.ps1",
         @"mep\creer_livraison.ps1",
         @"mep\dossier_technique_livraison.ps1",   // dossier technique de chaque version (conformité fiscale, F4), rangé chez l'éditeur

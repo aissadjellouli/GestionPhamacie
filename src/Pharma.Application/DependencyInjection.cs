@@ -330,6 +330,7 @@ public static class DependencyInjection
         services.AddScoped<Rapports.ObtenirVentesDuJour>();
         services.AddScoped<Rapports.ExporterRapport>();
         services.AddScoped<Reprise.ListerSourcesReprise>();
+        services.AddScoped<Reprise.ListerBasesReprise>();
         services.AddScoped<Reprise.ScannerSourceReprise>();
         services.AddScoped<Reprise.ExtraireReprise>();
         services.AddScoped<Reprise.ObtenirEtatReprise>();

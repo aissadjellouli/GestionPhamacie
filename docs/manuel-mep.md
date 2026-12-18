@@ -1739,7 +1739,8 @@ Le J-1 au soir (répétition complète sur une copie à J-15). L'ancienne base n
   **code à 6 chiffres** (le même par SMS et par e-mail, un canal suffit), valable 5 minutes, à usage unique ; 3 codes faux bloquent 15 minutes.
   Détail : MEP § A 12.1.
 - [ ] **R-02 — Transit.** Administration, Reprise de données : lecture seule de l'ancienne base. Sources : CSV ou Excel (encodage UTF-8 ou ANSI
-  détecté ; accents faux : « Encodage des fichiers »), base par pilote ODBC, ou connexion saisie champ par champ. Correspondance des tables et
+  détecté ; accents faux : « Encodage des fichiers »), base par pilote ODBC, ou connexion saisie champ par champ. Serveurs de base installés
+  (SQL Server, PostgreSQL, MySQL, MariaDB, Firebird…) proposés d'eux-mêmes, avec le pilote à installer s'il manque ; « Lister les bases ». Correspondance des tables et
   colonnes à confirmer ; copie dans le schéma `import`. Les mots de passe ne sont ni extraits ni enregistrés. Détail : MEP § A 12.2.
 - [ ] **R-03 — Rapprochement des produits** : code-barres, n° d'enregistrement, puis nom approché à confirmer. Produit absent de la nomenclature :
   créé « à vérifier », refusé en caisse jusqu'à la confirmation de sa classe par le titulaire. Détail : MEP § A 12.3.

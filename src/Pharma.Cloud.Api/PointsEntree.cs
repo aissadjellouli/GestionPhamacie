@@ -1,4 +1,4 @@
-using System.Security.Cryptography.X509Certificates;
+﻿using System.Security.Cryptography.X509Certificates;
 using Pharma.Cloud.Api.Reception;
 using Pharma.Cloud.Api.Securite;
 using Pharma.Shared;
@@ -18,6 +18,10 @@ public static class PointsEntree
     public static void MapServeurCentral(this WebApplication app)
     {
         var v1 = app.MapGroup("/api/v1");
+
+        // Autorité du central (certificat public seul, jamais la clé) : l'officine la lit avant d'envoyer son code d'activation et la
+        // reconnaît par l'épinglage du code (EpinglageServeur.AutoriteDuCode), car Kestrel n'envoie pas la racine avec le certificat
+        v1.MapGet("/autorite", (AutoriteCertification ac) => Results.Text(ac.RacinePem, "application/x-pem-file")).RequireRateLimiting("activation");
 
         // Activation : code à usage unique + CSR -> certificat client (3 ans) ; aucun certificat client exigé
         v1.MapPost("/activation", async (DemandeActivationDto d, AutoriteCertification ac, DepotCentral depot, TimeProvider temps,

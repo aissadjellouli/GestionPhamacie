@@ -14,8 +14,11 @@ namespace Pharma.Infrastructure.Reprise;
 /// construits avec des noms de tables et de colonnes relus dans la structure de la base (aucun texte saisi n'est exécuté).
 /// Dossier de fichiers CSV : lu par <see cref="LecteurCsv"/> (tout en texte, encodage et séparateur détectés), même si la
 /// chaîne désigne le pilote texte de Windows. Classeur .xlsx : lu par <see cref="LecteurExcel"/> (une feuille = une table).
+/// Serveurs de base installés (services Windows) : proposés avec leur pilote, voir <see cref="DetectionServeurs"/>.
 /// </summary>
-public sealed class SourceOdbc : ISourceReprise
+/// <param name="basePharmaOfficine">Nom de la base PostgreSQL de Pharma Officine : jamais proposée, et refusée comme ancienne base.</param>
+/// <param name="serveurs">Serveurs de base installés (par défaut : lus dans les services Windows).</param>
+public sealed class SourceOdbc(string? basePharmaOfficine = null, Func<IReadOnlyList<ServeurDetecte>>? serveurs = null) : ISourceReprise
 {
     private const int DelaiSecondes = 60;
     private const int TablesMax = 400;
@@ -40,6 +43,8 @@ public sealed class SourceOdbc : ISourceReprise
                 if (!sources.Any(s => s.ChaineConnexion == $"DSN={nom};"))
                     sources.Add(new SourceDisponible($"{nom} ({cle32!.GetValue(nom)})", null, "dsn",
                         "Source ODBC 32 bits : le serveur (64 bits) ne peut pas l’utiliser ; déclarez-la aussi en 64 bits"));
+
+        sources.AddRange(SourcesServeurs((serveurs ?? ServeursInstalles.Lire)(), PilotesInstalles(), ServeursInstalles.Repond));
 
         if (dossier is not null) sources.AddRange(FichiersDeBase(dossier));
         return Task.FromResult<IReadOnlyList<SourceDisponible>>(sources);
@@ -104,6 +109,66 @@ public sealed class SourceOdbc : ISourceReprise
         }
     }
 
+    /// <summary>
+    /// Une source par serveur de base reconnu (une par fichier déclaré pour Firebird). Chaîne : pilote, serveur et port ; la base,
+    /// l'utilisateur et le mot de passe restent à saisir. Null si le pilote ODBC 64 bits manque ou si le moteur est seulement signalé.
+    /// </summary>
+    public static IEnumerable<SourceDisponible> SourcesServeurs(IReadOnlyList<ServeurDetecte> serveurs, IReadOnlyList<string> pilotes, Func<int?, bool?> repond)
+    {
+        foreach (var s in serveurs)
+        {
+            var pilote = DetectionServeurs.Pilote(s, pilotes);
+            var etat = s.Desactive ? "service désactivé"
+                : repond(s.Port) switch
+                {
+                    true => $"répond sur le port {s.Port}",
+                    false => $"ne répond pas sur le port {s.Port} (service arrêté ?)",
+                    null => "port choisi au démarrage (service SQL Server Browser)"
+                };
+            var details = new List<string> { etat };
+            if (s.Lisible) details.Add(pilote is null ? $"pilote ODBC 64 bits absent : installer {PiloteAInstaller(s.Moteur)}" : $"pilote « {pilote} »");
+            if (s.Remarque is not null) details.Add(s.Remarque);
+
+            if (s.Moteur is MoteurBase.Firebird or MoteurBase.InterBase)
+            {
+                foreach (var f in s.FichiersBases)
+                    yield return new SourceDisponible($"Base {s.Libelle} : {f}", pilote is null ? null : $"Driver={{{pilote}}};Dbname={f};", "serveur",
+                        string.Join(" ; ", details.Where(d => d != s.Remarque).Append("utilisateur et mot de passe : souvent SYSDBA")), pilote, f);
+                yield return new SourceDisponible($"Serveur {s.Libelle}", null, "serveur", string.Join(" ; ", details), pilote);
+                continue;
+            }
+            var emplacement = s.Moteur == MoteurBase.SqlServer
+                ? (s.Port is { } p ? $"localhost,{p}" : s.Adresse)
+                : $"{s.Adresse}:{s.Port}";
+            if (s.Lisible && pilote is not null) details.Add("choisissez la base, puis saisissez l’utilisateur et le mot de passe");
+            yield return new SourceDisponible($"Serveur {s.Libelle}", s.Lisible && pilote is not null ? ChaineServeur(pilote, s.Moteur, emplacement) : null,
+                "serveur", string.Join(" ; ", details), pilote, emplacement);
+        }
+    }
+
+    /// <summary>Chaîne d'un serveur : SQL Server prend « hôte,port » ou « hôte\instance » ; les autres moteurs un port à part.</summary>
+    public static string ChaineServeur(string pilote, MoteurBase moteur, string emplacement)
+    {
+        // Pilote 18 : chiffrement obligatoire par défaut ; l'instance locale (SQL Express) n'a qu'un certificat auto-signé
+        if (moteur == MoteurBase.SqlServer)
+            return $"Driver={{{pilote}}};Server={emplacement};" + (pilote.Contains("Driver 18", StringComparison.OrdinalIgnoreCase) ? "TrustServerCertificate=yes;" : "");
+        var i = emplacement.LastIndexOf(':');
+        return i > 0 && int.TryParse(emplacement[(i + 1)..], out var port)
+            ? $"Driver={{{pilote}}};Server={emplacement[..i]};Port={port};"
+            : $"Driver={{{pilote}}};Server={emplacement};";
+    }
+
+    private static string PiloteAInstaller(MoteurBase m) => m switch
+    {
+        MoteurBase.SqlServer => "« ODBC Driver 18 for SQL Server » (Microsoft)",
+        MoteurBase.PostgreSql => "psqlODBC 64 bits (postgresql.org)",
+        MoteurBase.MariaDb => "MariaDB Connector/ODBC ou MySQL Connector/ODBC 64 bits",
+        MoteurBase.MySql => "MySQL Connector/ODBC 64 bits",
+        MoteurBase.Firebird => "le pilote ODBC Firebird 64 bits (firebirdsql.org)",
+        MoteurBase.Hfsql => "le pilote ODBC HFSQL (PC SOFT)",
+        _ => "le pilote ODBC 64 bits du moteur"
+    };
+
     public IReadOnlyList<string> Pilotes() => PilotesInstalles().Append(LecteurCsv.Moteur).Append(LecteurExcel.Moteur).OrderBy(p => p).ToList();
 
     private static List<string> PilotesInstalles()
@@ -114,6 +179,58 @@ public sealed class SourceOdbc : ISourceReprise
     }
 
     // ---- Connexion et structure ---------------------------------------------------
+
+    public async Task<IReadOnlyList<string>> BasesAsync(string chaineConnexion, CancellationToken ct = default)
+    {
+        if (LecteurCsv.EstCsv(chaineConnexion, out _) || LecteurExcel.EstExcel(chaineConnexion, out _)) return [];
+        // PostgreSQL sans base : le pilote prend le nom de l'utilisateur comme base (souvent absente) ; « postgres » existe toujours
+        if (chaineConnexion.Contains("PostgreSQL", StringComparison.OrdinalIgnoreCase)
+            && !chaineConnexion.Contains("Database=", StringComparison.OrdinalIgnoreCase))
+            chaineConnexion = chaineConnexion.TrimEnd().TrimEnd(';') + ";Database=postgres;";
+        await using var cnx = await Ouvrir(chaineConnexion, ct, verifierBasePropre: false);
+        var produit = Produit(cnx);
+        string? sql = produit switch
+        {
+            "sqlserver" => "SELECT name FROM sys.databases WHERE database_id > 4 ORDER BY name",
+            "postgresql" => "SELECT datname FROM pg_database WHERE NOT datistemplate AND datallowconn AND datname <> 'postgres' ORDER BY datname",
+            "mysql" => "SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN ('information_schema', 'mysql', 'performance_schema', 'sys') ORDER BY schema_name",
+            _ => null
+        };
+        if (sql is null) throw new RegleMetierException("Ce moteur ne donne pas la liste de ses bases : saisissez le nom de la base (ou choisissez le fichier).");
+        var bases = new List<string>();
+        try
+        {
+            await using var cmd = Commande(cnx, sql);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) if (Texte(r, 0) is { } b) bases.Add(b);
+        }
+        catch (OdbcException e)
+        {
+            throw new RegleMetierException($"Liste des bases impossible : {e.Message.Split('\n')[0].Trim()}");
+        }
+        return produit == "postgresql" && basePharmaOfficine is not null
+            ? bases.Where(b => !string.Equals(b, basePharmaOfficine, StringComparison.OrdinalIgnoreCase)).ToList()
+            : bases;
+    }
+
+    /// <summary>Moteur derrière la connexion : sqlserver, postgresql, mysql (MariaDB compris), firebird ou autre.</summary>
+    private static string Produit(OdbcConnection cnx)
+    {
+        string nom;
+        try
+        {
+            using var info = cnx.GetSchema("DataSourceInformation");
+            nom = info.Rows.Count > 0 ? info.Rows[0]["DataSourceProductName"]?.ToString() ?? "" : "";
+        }
+        catch (Exception e) when (e is OdbcException or ArgumentException or InvalidOperationException) { nom = ""; }
+        nom += " " + cnx.Driver;
+        bool A(string s) => nom.Contains(s, StringComparison.OrdinalIgnoreCase);
+        if (A("SQL Server") || A("SQLSRV") || A("msodbcsql") || A("sqlncli")) return "sqlserver";
+        if (A("PostgreSQL") || A("psqlodbc")) return "postgresql";
+        if (A("MySQL") || A("MariaDB") || A("myodbc") || A("maodbc")) return "mysql";
+        if (A("Firebird") || A("InterBase") || A("odbcfb")) return "firebird";
+        return "autre";
+    }
 
     public async Task<InfoSource> TesterAsync(string chaineConnexion, CancellationToken ct = default)
     {
@@ -196,13 +313,24 @@ public sealed class SourceOdbc : ISourceReprise
         }
     }
 
-    private static async Task<OdbcConnection> Ouvrir(string chaine, CancellationToken ct)
+    private async Task<OdbcConnection> Ouvrir(string chaine, CancellationToken ct, bool verifierBasePropre = true)
     {
         var cnx = new OdbcConnection(chaine) { ConnectionTimeout = 20 };
         try
         {
             await cnx.OpenAsync(ct);
+            if (verifierBasePropre && basePharmaOfficine is not null && Produit(cnx) == "postgresql")
+            {
+                await using var cmd = Commande(cnx, "SELECT current_database()");
+                if (string.Equals(Convert.ToString(await cmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture), basePharmaOfficine, StringComparison.OrdinalIgnoreCase))
+                    throw new RegleMetierException("C’est la base de Pharma Officine elle-même : choisissez la base de l’ancien logiciel.");
+            }
             return cnx;
+        }
+        catch (RegleMetierException)
+        {
+            await cnx.DisposeAsync();
+            throw;
         }
         catch (Exception e) when (e is OdbcException or ArgumentException or InvalidOperationException)
         {
@@ -212,12 +340,28 @@ public sealed class SourceOdbc : ISourceReprise
         }
     }
 
+    /// <summary>Vues du moteur lui-même (SQL Server, PostgreSQL, MySQL), jamais des données de l'ancien logiciel.</summary>
+    private static readonly HashSet<string> SchemasSysteme = new(StringComparer.OrdinalIgnoreCase)
+        { "sys", "INFORMATION_SCHEMA", "pg_catalog", "mysql", "performance_schema", "sys_schema" };
+
     private static List<string> NomsDeTables(OdbcConnection cnx)
     {
         using var schema = cnx.GetSchema("Tables");
-        return schema.Rows.Cast<DataRow>()
+        var noms = schema.Rows.Cast<DataRow>()
             .Where(r => r["TABLE_TYPE"]?.ToString() is "TABLE" or "VIEW")
-            .Select(r => r["TABLE_NAME"]!.ToString()!)
+            .Select(r => r["TABLE_NAME"]!.ToString()!).ToList();
+        // « Tables » ne rend que les tables : les vues (clients ou grossistes tirés d'une table commune, par ex.) sont à part.
+        // Constaté avec psqlODBC le 2026-12-18. Pilote sans cette liste : tables seules.
+        try
+        {
+            using var vues = cnx.GetSchema("Views");
+            var schemaCol = vues.Columns.Contains("TABLE_SCHEM") ? "TABLE_SCHEM" : null;
+            noms.AddRange(vues.Rows.Cast<DataRow>()
+                .Where(r => schemaCol is null || !SchemasSysteme.Contains(r[schemaCol]?.ToString() ?? ""))
+                .Select(r => r["TABLE_NAME"]?.ToString()).OfType<string>());
+        }
+        catch (Exception e) when (e is OdbcException or ArgumentException or NotSupportedException) { }
+        return noms
             .Where(n => !n.StartsWith("MSys", StringComparison.OrdinalIgnoreCase))
             .Distinct().OrderBy(n => n).ToList();
     }

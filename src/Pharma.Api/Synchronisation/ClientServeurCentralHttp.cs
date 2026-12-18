@@ -1,4 +1,5 @@
-using System.Net.Http.Headers;
+﻿using System.Net.Http.Headers;
+using System.Net.Security;
 using System.Net.Http.Json;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
@@ -33,11 +34,50 @@ public sealed partial class ClientServeurCentralHttp(ICertificatSync certificats
     public async Task<ReponseActivationSync> ActiverAsync(string adresse, string code, string demandePem, Guid officine, CancellationToken ct = default)
     {
         if (CodeActivationSync.Lire(code) is not { } lu) throw new ServeurCentralException("code d'activation mal formé (vérifiez la saisie, point compris)");
-        using var http = Client(adresse, null, null, lu.Epinglage);
+        using var autorite = await AutoriteEpingleeAsync(adresse, lu.Epinglage, ct);
+        using var http = Client(adresse, null, autorite, null);
         using var rep = await http.PostAsJsonAsync("api/v1/activation", new DemandeActivationDto(code, demandePem, officine), ct);
         var r = await LireAsync<ReponseActivationDto>(rep, ct);
         return new ReponseActivationSync(r.OfficineId, r.Serveur, r.CertificatPem, r.AutoritePem, r.Echeance.UtcDateTime, lu.Epinglage,
             r.FicheLegere is { } f ? new FicheLegereSync(f.Nom, f.Adresse, f.Telephone) : null);
+    }
+
+    /// <summary>
+    /// Autorité du serveur central avant activation : lue sur sa route publique, sur une connexion qui ne transporte RIEN de secret, puis
+    /// acceptée seulement si elle correspond à l'épinglage du code et signe le certificat vu pendant cette poignée de main
+    /// (<see cref="EpinglageServeur.AutoriteDuCode"/>). Le code part ensuite sur une connexion épinglée à cette autorité.
+    /// </summary>
+    private static async Task<X509Certificate2> AutoriteEpingleeAsync(string adresse, string epinglage, CancellationToken ct)
+    {
+        X509Certificate2? vu = null;
+        var erreursVues = SslPolicyErrors.None;
+        var gestionnaire = new SocketsHttpHandler
+        {
+            ConnectTimeout = TimeSpan.FromSeconds(20),
+            SslOptions =
+            {
+                EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+                // Certificat seulement noté ici : il est jugé avec l'autorité lue, avant tout envoi du code
+                RemoteCertificateValidationCallback = (_, c, _, erreurs) =>
+                {
+                    if (c is not null && vu is null) { vu = X509CertificateLoader.LoadCertificate(c.GetRawCertData()); erreursVues = erreurs; }
+                    return c is not null;
+                }
+            }
+        };
+        using var http = new HttpClient(gestionnaire, disposeHandler: true) { BaseAddress = new Uri(adresse.TrimEnd('/') + "/"), Timeout = Delai, MaxResponseContentBufferSize = 64 * 1024 };
+        try
+        {
+            string pem;
+            using (var rep = await http.GetAsync("api/v1/autorite", ct))
+            {
+                if (!rep.IsSuccessStatusCode) throw new ServeurCentralException($"serveur central : {(int)rep.StatusCode} autorité non publiée (serveur central à mettre à jour ?)", (int)rep.StatusCode);
+                pem = await rep.Content.ReadAsStringAsync(ct);
+            }
+            return EpinglageServeur.AutoriteDuCode(pem, epinglage, vu, erreursVues)
+                ?? throw new ServeurCentralException("le serveur central ne présente pas l'autorité du code d'activation : activation abandonnée (adresse ou code à vérifier)");
+        }
+        finally { vu?.Dispose(); }
     }
 
     public async Task<AccuseLotSync> DeposerAsync(string adresse, byte[] lot, long versionDescendante, CancellationToken ct = default)

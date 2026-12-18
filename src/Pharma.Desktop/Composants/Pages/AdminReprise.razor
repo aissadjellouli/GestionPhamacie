@@ -183,7 +183,8 @@
                         <button type="button" class="btn" disabled="@enCours" @onclick="ChercherAsync">Chercher les bases</button>
                     </div>
                     <p class="detail" style="margin: 0">
-                        Dossier lisible par le PC serveur (ce PC ou un partage \\SERVEUR\…) ; sans dossier : sources ODBC déjà déclarées.
+                        Dossier lisible par le PC serveur (ce PC ou un partage \\SERVEUR\…) ; sans dossier : sources ODBC déjà déclarées et
+                        serveurs de base installés sur le PC serveur (SQL Server, PostgreSQL, MySQL, MariaDB, Firebird…).
                     </p>
 
                     @if (sources.Count > 0)
@@ -261,8 +262,11 @@
                             {
                                 <div class="champ" style="flex: 1 1 200px">
                                     <label for="rp-base">Base de données</label>
-                                    <input id="rp-base" type="text" @bind="baseDeDonnees" @bind:event="oninput" @bind:after="Recalculer" />
+                                    <input id="rp-base" type="text" list="rp-bases" @bind="baseDeDonnees" @bind:event="oninput" @bind:after="Recalculer" />
+                                    <datalist id="rp-bases">@foreach (var b in bases) { <option value="@b"></option> }</datalist>
                                 </div>
+                                <button type="button" class="btn" disabled="@(enCours || string.IsNullOrWhiteSpace(emplacement))" @onclick="ListerBasesAsync"
+                                        title="Avec l’utilisateur et le mot de passe saisis ; la base de Pharma Officine n’est jamais proposée">Lister les bases</button>
                             }
                         </div>
                     }
@@ -668,7 +672,7 @@
 
     private void ChoisirSource(SourceRepriseDto s)
     {
-        (chaineModifiee, baseDeDonnees, encodage) = (false, null, "auto");
+        (chaineModifiee, baseDeDonnees, encodage, bases) = (false, null, "auto", []);
         if (s.Dsn is not null) (pilote, dsn, emplacement) = (ChaineOdbc.SourceDeclaree, s.Dsn, null);
         else (pilote, dsn, emplacement) = (s.Pilote, null, s.Emplacement);
         // Pilote non listé (cas rare) : on garde la chaîne proposée telle quelle
@@ -702,6 +706,22 @@
         ChaineOdbc.Famille.Serveur => "Serveur (adresse, nom ou instance)",
         _ => "Fichier de la base"
     };
+
+    // Bases du serveur choisi (SQL Server, PostgreSQL, MySQL, MariaDB), proposées dans le champ « Base de données »
+    private List<string> bases = [];
+
+    private async Task ListerBasesAsync()
+    {
+        await Executer(async () =>
+        {
+            var (b, e) = await Api.BasesRepriseAsync(ChaineOdbc.Construire(pilote, null, emplacement, null, utilisateur, motDePasse));
+            if (e is not null) return e;
+            bases = b!;
+            message = bases.Count == 0 ? "Aucune base sur ce serveur (ou aucune lisible avec ce compte)."
+                : $"{bases.Count} base(s) sur ce serveur : choisissez-la dans le champ « Base de données ».";
+            return null;
+        });
+    }
 
     private async Task ChercherAsync() => await ChercherAsync(false);
 

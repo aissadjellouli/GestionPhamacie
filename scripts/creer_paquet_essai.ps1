@@ -96,8 +96,9 @@ else { & $obfusquer -Dossier $Sortie -Obfuscateur $Obfuscateur -Correspondances 
 
 # Base : scripts numérotés (structure et référentiel), puis données fictives de démonstration
 $db = New-Item -ItemType Directory -Force (Join-Path $Sortie "database\data")
-# Tous les scripts numérotés (001 à 1xx) ; les scripts d'administrateur (*b_*.sql, superutilisateur) restent hors paquet
-Copy-Item (Join-Path $racine "database\migration\officine\*.sql") (Join-Path $Sortie "database") -Exclude "*b_*.sql"
+# Tous les scripts numérotés ; les scripts d'administrateur (<3 chiffres>b_*.sql, superutilisateur) restent hors paquet
+# (« *b_*.sql » écartait aussi les scripts dont le nom contient « b_ », comme 215_qarib_…)
+Copy-Item (Join-Path $racine "database\migration\officine\*.sql") (Join-Path $Sortie "database") -Exclude "???b_*.sql"
 Copy-Item (Join-Path $racine "database\data\9*.sql") $db
 
 Copy-Item (Join-Path $PSScriptRoot "paquet\*") $Sortie

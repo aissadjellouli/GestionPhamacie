@@ -7,7 +7,10 @@ namespace Pharma.Application.Reprise;
 
 // ---- Modèles -------------------------------------------------------------------
 
-/// <summary>Source trouvée sur le PC serveur. Origine : dsn (source ODBC déclarée) ou fichier (base trouvée dans un dossier).</summary>
+/// <summary>
+/// Source trouvée sur le PC serveur. Origine : dsn (source ODBC déclarée), fichier (base trouvée dans un dossier) ou serveur (serveur de
+/// base reconnu parmi les services Windows : SQL Server, PostgreSQL, MySQL, MariaDB, Firebird…).
+/// </summary>
 public sealed record SourceDisponible(string Libelle, string? ChaineConnexion, string Origine, string? Remarque,
     string? Pilote = null, string? Emplacement = null, string? Dsn = null);
 
@@ -77,6 +80,11 @@ public interface ISourceReprise
     Task<IReadOnlyList<SourceDisponible>> SourcesAsync(string? dossier, CancellationToken ct = default);
     /// <summary>Pilotes ODBC installés sur le PC serveur (64 bits).</summary>
     IReadOnlyList<string> Pilotes();
+    /// <summary>
+    /// Bases d'un serveur (SQL Server, PostgreSQL, MySQL ou MariaDB) joint avec la chaîne donnée, sans les bases du moteur lui-même
+    /// ni celle de Pharma Officine. Les autres moteurs n'en ont pas de liste : le nom de la base (ou le fichier) se saisit.
+    /// </summary>
+    Task<IReadOnlyList<string>> BasesAsync(string chaineConnexion, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<string>>([]);
     Task<InfoSource> TesterAsync(string chaineConnexion, CancellationToken ct = default);
     Task<IReadOnlyList<TableSource>> ScannerAsync(string chaineConnexion, int exemples, CancellationToken ct = default);
     /// <summary>Lit toutes les lignes des colonnes demandées (vérifiées dans la structure de la table), en lecture seule.</summary>
@@ -87,6 +95,13 @@ public interface ISourceReprise
     /// des nombres déjà en notation invariante (classeur .xlsx, base ODBC) : le séparateur décimal d'un profil ne vaut que pour la première.
     /// </summary>
     bool NombresEnTexte(string chaineConnexion) => true;
+}
+
+/// <summary>Nomenclature nationale et catalogue de Pharma Officine, pour reconnaître les valeurs d'une ancienne base.</summary>
+public interface IReferentielReprise
+{
+    /// <summary>Parmi les valeurs données, celles qui sont des désignations, n° d'enregistrement ou codes-barres connus.</summary>
+    Task<ReferentielReprise> ReconnaitreAsync(IReadOnlyCollection<string> valeurs, CancellationToken ct = default);
 }
 
 public interface IRepriseImport
@@ -123,8 +138,20 @@ public sealed class ListerSourcesReprise(ISourceReprise source, SuperAdmin.Super
     }
 }
 
+/// <summary>Bases d'un serveur de l'ancien logiciel, pour choisir la bonne sans connaître son nom (super admin).</summary>
+public sealed class ListerBasesReprise(ISourceReprise source, SuperAdmin.SuperAdminCourant superAdmin)
+{
+    public async Task<IReadOnlyList<string>> ExecuterAsync(string? chaineConnexion, CancellationToken ct = default)
+    {
+        superAdmin.Exiger("préparer la reprise de données");
+        if (string.IsNullOrWhiteSpace(chaineConnexion)) throw new RegleMetierException("Renseignez le pilote et le serveur.");
+        return await source.BasesAsync(chaineConnexion, ct);
+    }
+}
+
 /// <summary>Connexion en lecture seule à l'ancienne base, puis scan de sa structure et correspondance proposée.</summary>
-public sealed class ScannerSourceReprise(ISourceReprise source, SuperAdmin.SuperAdminCourant superAdmin, Caisse.ISessionsCaisse? caisse = null)
+public sealed class ScannerSourceReprise(ISourceReprise source, SuperAdmin.SuperAdminCourant superAdmin, Caisse.ISessionsCaisse? caisse = null,
+    IReferentielReprise? referentiel = null)
 {
     public const int Exemples = 8;
     public const string Masque = "•••";
@@ -136,7 +163,13 @@ public sealed class ScannerSourceReprise(ISourceReprise source, SuperAdmin.Super
         var info = await source.TesterAsync(chaineConnexion, ct);
         var tables = await source.ScannerAsync(chaineConnexion, Exemples, ct);
         // La correspondance se calcule sur les vraies valeurs ; l'écran ne reçoit que des exemples masqués
-        var propositions = DetectionReprise.Proposer(tables);
+        // Valeurs d'exemple retrouvées dans la nomenclature et le catalogue (désignations, n° d'enregistrement, codes-barres)
+        var connues = await ReconnaitreAsync(tables, ct);
+        var propositions = DetectionReprise.Proposer(tables, connues is null ? null : new LiensReprise(null, null, connues));
+        // Deuxième passage : une colonne dont les valeurs sont des identifiants de produits (ou de grossistes) y renvoie
+        var liens = new LiensReprise(await ClesAsync(chaineConnexion, propositions, CibleReprise.Produits, ct),
+            await ClesAsync(chaineConnexion, propositions, CibleReprise.Fournisseurs, ct), connues);
+        if (liens.ClesProduits is not null || liens.ClesFournisseurs is not null) propositions = DetectionReprise.Proposer(tables, liens);
         var masquees = tables.Select(t => t with
         {
             Colonnes = t.Colonnes.Select(c => DetectionReprise.EstPersonnelle(t.Nom, c.Nom)
@@ -145,6 +178,52 @@ public sealed class ScannerSourceReprise(ISourceReprise source, SuperAdmin.Super
         }).ToList();
         var exiger = caisse is null || (await caisse.ParametresAsync(ct)).ExigerProduitsRepriseHistorique;
         return new ResultatScan(info with { NombreTables = tables.Count }, masquees, propositions, exiger);
+    }
+
+    /// <summary>Valeurs d'exemple envoyées au plus au référentiel.</summary>
+    public const int ValeursReferentielMax = 50_000;
+
+    /// <summary>Valeurs d'exemple reconnues dans le référentiel ; null sans référentiel ou s'il ne répond pas (signal facultatif).</summary>
+    private async Task<ReferentielReprise?> ReconnaitreAsync(IReadOnlyList<TableSource> tables, CancellationToken ct)
+    {
+        if (referentiel is null) return null;
+        var valeurs = tables.SelectMany(t => t.Colonnes).SelectMany(c => c.Exemples)
+            .Where(v => !string.IsNullOrWhiteSpace(v) && v.Trim().Length <= 200).Select(v => v!.Trim())
+            .Distinct().Take(ValeursReferentielMax).ToList();
+        if (valeurs.Count == 0) return null;
+        try
+        {
+            var r = await referentiel.ReconnaitreAsync(valeurs, ct);
+            return r.EstVide ? null : r;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Identifiants lus au plus pour relier les tables : au-delà, le lien se fait sur cette part.</summary>
+    public const int ClesMax = 100_000;
+
+    /// <summary>Identifiants de la table proposée pour la cible (colonne « identifiant »), null si aucune ou illisible.</summary>
+    private async Task<IReadOnlySet<string>?> ClesAsync(string chaine, IReadOnlyList<PropositionReprise> propositions, CibleReprise cible, CancellationToken ct)
+    {
+        var p = propositions.First(x => x.Cible == cible);
+        if (p.Table is null || p.Colonnes.GetValueOrDefault("ref_source") is not { } colonne) return null;
+        var cles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            await foreach (var ligne in source.LireAsync(chaine, p.Table, [colonne], ct))
+            {
+                if (ligne.Length > 0 && !string.IsNullOrWhiteSpace(ligne[0])) cles.Add(ligne[0]!.Trim());
+                if (cles.Count >= ClesMax) break;
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return null;    // lien facultatif : la proposition reste celle des noms et des valeurs
+        }
+        return cles.Count > 0 ? cles : null;
     }
 }
 
