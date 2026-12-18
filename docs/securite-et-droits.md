@@ -409,7 +409,7 @@ Tests : `CodeOffreObligatoireTests`, `JetonVenteOuverteTests`. Aucune baisse de 
   chaque révocation. Limite connue : base illisible ou en lecture seule (2e serveur en veille) : la déconnexion réussit, l'erreur est notée au journal (une ligne par minute,
   sans identifiant de jeton) et seule la mémoire du serveur protège jusqu'au retour de la base ; le contrôle de l'état du compte, lui aussi en base, échoue dans les mêmes cas.
 - **Droits propres de la clé de l'offre** : le descripteur de sécurité de la clé CNG « PharmaOfficine-Serveur » (SYSTEM et Administrateurs) peut recevoir, pour le **seul compte
-  virtuel du service de l'API**, la lecture et l'usage (jamais l'écriture ni le changement des droits) : `Pharma.Api.exe --autoriser-cle-serveur "<compte>"` (administrateur,
+  virtuel du service de l'API**, la lecture et l'usage (jamais l'écriture ni le changement des droits) : `Tracodex.Api.exe --autoriser-cle-serveur "<compte>"` (administrateur,
   idempotent, relu après écriture), seul ou avec `--creer-cle-serveur` ; retrait par `--retirer-cle-serveur`. Un groupe ou un compte large (Tout le monde, Utilisateurs,
   Utilisateurs authentifiés, Invités, Anonyme, Utilisateurs du domaine) est refusé ; SYSTEM et Administrateurs ne se retirent jamais. `passer-api-compte-service.ps1` l'appelle avant
   le changement de compte et le retire avec `-Annuler`. **Non essayé sur une vraie clé de machine ni sur TPM.**

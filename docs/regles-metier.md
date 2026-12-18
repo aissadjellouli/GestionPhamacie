@@ -1751,8 +1751,8 @@ Sources : `database/init/officine/03_seed_referentiel.sql`, `src/Pharma.Domain/S
 - **Droits propres de la clé de l'offre** (décision du titulaire du 2026-11-29) : la clé CNG « PharmaOfficine-Serveur » porte son propre descripteur de sécurité
   (propriété « Security Descr »), distinct du fichier qui la range : SYSTEM et Administrateurs, tout ; personne d'autre. Le compte virtuel du service de l'API peut
   y recevoir **la lecture et l'usage** (accès `GENERIC_READ` : ouvrir la clé et signer ; jamais l'écriture, la suppression ni le changement des droits), **pour ce compte
-  seulement** : à la création (`Pharma.Api.exe --creer-cle-serveur --autoriser-cle-serveur "<compte>"`) ou sur une clé existante
-  (`Pharma.Api.exe --autoriser-cle-serveur "<compte>"`, administrateur, idempotent, descripteur relu avant et après l'écriture). Refusés : tout groupe ou compte large
+  seulement** : à la création (`Tracodex.Api.exe --creer-cle-serveur --autoriser-cle-serveur "<compte>"`) ou sur une clé existante
+  (`Tracodex.Api.exe --autoriser-cle-serveur "<compte>"`, administrateur, idempotent, descripteur relu avant et après l'écriture). Refusés : tout groupe ou compte large
   (Tout le monde, Utilisateurs, Utilisateurs authentifiés, Invités, Anonyme, Utilisateurs du domaine…), un compte inconnu, une clé absente ; SYSTEM et Administrateurs ne se
   retirent jamais. `passer-api-compte-service.ps1` appelle la commande **avant** de changer le compte du service ; `-Annuler` la retire (`--retirer-cle-serveur "<compte>"`).
   **Non essayé sur une vraie clé de machine** (ni sur TPM : le fournisseur TPM peut refuser le réglage, la commande le dit et ne change rien). — `src/Pharma.Infrastructure/Offre/DescripteurCleServeur.cs`, `src/Pharma.Infrastructure/Offre/CleServeur.cs`, `src/Pharma.Api/Securite/ConsoleCleServeur.cs`, `scripts/mep/passer-api-compte-service.ps1`, `tests/Pharma.Architecture.Tests/DescripteurCleServeurTests.cs`

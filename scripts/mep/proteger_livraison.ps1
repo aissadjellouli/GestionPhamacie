@@ -23,9 +23,15 @@ function Get-MotDePasseCle {
 
 function Initialize-OutilEditeur([string]$Racine) {
     $dossier = Join-Path ([System.IO.Path]::GetTempPath()) ("pharma_editeur_" + [guid]::NewGuid().ToString("N"))
-    & dotnet build (Join-Path $Racine "src\Pharma.Editeur\Pharma.Editeur.csproj") -c Release -o $dossier -nologo -v q | Out-Null
+    $projet = Join-Path $Racine "src\Pharma.Editeur\Pharma.Editeur.csproj"
+    & dotnet build $projet -c Release -o $dossier -nologo -v q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Échec de la compilation de Pharma.Editeur." }
-    return (Join-Path $dossier "Pharma.Editeur.dll")
+    # Nom du programme lu dans le projet (AssemblyName, « Tracodex.Editeur » depuis le renommage), jamais supposé
+    $nom = ([xml](Get-Content -LiteralPath $projet -Raw)).Project.PropertyGroup.AssemblyName | Where-Object { $_ } | Select-Object -First 1
+    if (-not $nom) { $nom = "Pharma.Editeur" }
+    $dll = Join-Path $dossier "$nom.dll"
+    if (-not (Test-Path -LiteralPath $dll -PathType Leaf)) { throw "Outil de l'éditeur compilé introuvable ($nom.dll)." }
+    return $dll
 }
 
 function Invoke-Editeur([string]$Editeur, [string[]]$Arguments) {

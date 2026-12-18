@@ -208,7 +208,7 @@ public sealed class CleServeurCng : ICleServeurLocale
                 throw new InvalidOperationException($"Le fournisseur « {f.Provider} » refuse de régler les droits de la clé ({e.Message.Trim()}) : rien n'est changé.", e);
             }
         }
-        throw new InvalidOperationException("Aucune clé sur ce serveur : créez-la d'abord (Pharma.Api.exe --creer-cle-serveur).");
+        throw new InvalidOperationException("Aucune clé sur ce serveur : créez-la d'abord (Tracodex.Api.exe --creer-cle-serveur).");
     }
 
     /// <summary>SID du compte : « S-1-5-… » tel quel, sinon nom Windows traduit (un compte de service existe pour Windows dès que son service existe).</summary>

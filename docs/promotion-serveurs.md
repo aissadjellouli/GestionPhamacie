@@ -168,7 +168,7 @@ consultable dans **Administration › 2e serveur › Rapports de bascule** (list
 Limites : le cas 3 (relais) n'est pas une promotion, donc sans rapport ; une bascule manuelle (F3) n'en produit pas ; les ventes interrompues
 renvoyées par les postes partent après la promotion et le serveur ne les distingue pas des autres ventes : le rapport demande de les vérifier à la caisse.
 
-**Levée d'une fausse alerte** : `Pharma.Api.exe --lever-ecart` (compte titulaire, motif d'au moins 10 caractères, journalisée) est **refusée si
+**Levée d'une fausse alerte** : `Tracodex.Api.exe --lever-ecart` (compte titulaire, motif d'au moins 10 caractères, journalisée) est **refusée si
 l'autre serveur est encore principal avec une timeline plus grande** ; seule l'option `--forcer` (notée au journal) passe outre.
 
 ## 10. Diagnostic rapide
