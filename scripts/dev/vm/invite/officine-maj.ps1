@@ -1,11 +1,21 @@
 ﻿# OUTIL DE DEVELOPPEMENT, JAMAIS DE PRODUCTION. Exécuté DANS win11 par scripts\dev\vm\lancer_dans_vm.ps1 (docs\essai-machines-virtuelles.md).
 # Mise à jour de l'API de l'officine (mise-en-production.md, « Mise à jour », étapes 3, 11 et 12) avec C:\essai\livraison\Api.
-# Étape 4 (base) non rejouée : la livraison a les mêmes scripts SQL que celle qui a créé la base (dernier script 263).
+# Étape 4 (base) non rejouée : refusé plus bas si les scripts SQL de la livraison diffèrent de ceux installés.
+# Livraison signée (manifeste) : l'API contrôle au démarrage Api ET scripts contre le manifeste posé à côté (C:\Program Files\Tracodex) ;
+# les trois sont donc remplacés ensemble, puis contrôlés et protégés par scripts\verifier_livraison.ps1 (étape 4.2).
 $ErrorActionPreference = "Continue"
 $E = "C:\essai"
 function Etape($t) { Write-Output ""; Write-Output "=== $t ($(Get-Date -Format HH:mm:ss))" }
-$api = "C:\Program Files\Tracodex\Api"
-$ancien = "C:\Program Files\Tracodex\Api_ancien_$(Get-Date -Format yyyyMMdd-HHmmss)"
+$racine = "C:\Program Files\Tracodex"
+$api = "$racine\Api"
+$horodatage = Get-Date -Format yyyyMMdd-HHmmss
+$ancien = "$racine\Api_ancien_$horodatage"
+
+Etape "Contrôle préalable : scripts SQL de la livraison identiques à ceux installés"
+function Get-EmpreintesSql($d) { Get-ChildItem $d -Recurse -File -Filter *.sql | ForEach-Object { "$($_.FullName.Substring($d.Length)) $((Get-FileHash $_.FullName -Algorithm SHA256).Hash)" } | Sort-Object }
+$diff = @(Compare-Object @(Get-EmpreintesSql "$api\database") @(Get-EmpreintesSql "$E\livraison\Api\database"))
+if ($diff.Count -gt 0) { $diff | Select-Object -First 5 | ForEach-Object { "  $($_.SideIndicator) $($_.InputObject)" }; throw "Scripts SQL différents ($($diff.Count) écart(s)) : la base doit d'abord être mise à jour (étape 4, mettre_a_jour_base_officine.ps1). Rien n'a été touché." }
+"Scripts SQL identiques : étape 4 (base) inutile."
 
 Etape "3 Arrêt du service"
 Stop-Service "Tracodex API" -Force
@@ -26,7 +36,27 @@ $nouveaux = @(Get-ChildItem $api -Recurse -File | ForEach-Object { $_.FullName.S
 $absents = @(Get-ChildItem $ancien -Recurse -File | ForEach-Object { $_.FullName.Substring($ancien.Length) } | Where-Object { $_ -notin $nouveaux })
 "Fichiers de l'ancien dossier absents du nouveau : $($absents.Count)"
 foreach ($f in $absents) {
-    if ($f -like "\appsettings*.json") { Copy-Item "$ancien$f" "$api$f"; "  recopié : $f" } else { "  laissé : $f" }
+    # Configuration écrite sur le PC (jamais celle de développement)
+    if ($f -like "\appsettings*.json" -and $f -notlike "*Development*") { Copy-Item "$ancien$f" "$api$f"; "  recopié : $f" } else { "  laissé : $f" }
+}
+
+Etape "11 bis Scripts et manifeste signé de la livraison (anciens gardés : *_ancien_$horodatage)"
+if (Test-Path "$E\livraison\scripts") {
+    if (Test-Path "$racine\scripts") { Rename-Item "$racine\scripts" "scripts_ancien_$horodatage" }
+    Copy-Item -Recurse "$E\livraison\scripts" "$racine\scripts"
+    "Scripts remplacés : $((Get-ChildItem "$racine\scripts" -Recurse -File -Filter *.ps1).Count) fichier(s) .ps1"
+}
+foreach ($n in "manifeste-livraison.json", "manifeste-livraison.sig") {
+    if (Test-Path "$racine\$n") { Rename-Item "$racine\$n" "$n.ancien_$horodatage" }
+    if (Test-Path "$E\livraison\$n") { Copy-Item "$E\livraison\$n" "$racine\$n"; "Copié : $n" } else { "Livraison sans $n (livraison d'essai sans manifeste)" }
+}
+if (Test-Path "$racine\manifeste-livraison.json") {
+    Push-Location $racine
+    "--- verifier_livraison.ps1"
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verifier_livraison.ps1 2>&1 | ForEach-Object { "  $_" }
+    "--- verifier_livraison.ps1 -Proteger"
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verifier_livraison.ps1 -Proteger 2>&1 | ForEach-Object { "  $_" }
+    Pop-Location
 }
 icacls $api | Select-Object -First 6
 
@@ -35,6 +65,9 @@ Start-Service "Tracodex API"
 Start-Sleep 15
 (Get-Service "Tracodex API").Status
 try { "healthcheck : $((Invoke-WebRequest http://localhost:5080/api/healthcheck -UseBasicParsing).StatusCode)" } catch { "healthcheck : ÉCHEC $($_.Exception.Message)" }
-Get-Content (Get-ChildItem C:\Logs\Tracodex\Api -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName -Tail 6
+$journal = (Get-ChildItem C:\Logs\Tracodex\Api -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
+Get-Content $journal -Tail 6
+"--- Contrôle de la livraison au démarrage (journal)"
+Select-String -Path $journal -Pattern "Livraison :|Démarrage refusé" | Select-Object -Last 3 | ForEach-Object { "  $($_.Line)" }
 Remove-Item -Recurse -Force "$E\livraison" -ErrorAction SilentlyContinue
 Etape "Fin"

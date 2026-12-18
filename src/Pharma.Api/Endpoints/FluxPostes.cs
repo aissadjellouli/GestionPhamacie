@@ -20,8 +20,11 @@ public static class FluxPostes
     public static readonly TimeSpan Vie = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan DureeMax = TimeSpan.FromMinutes(10);
 
+    // Lambda, jamais la méthode privée directement (constaté le 2026-12-18 sur la livraison obfusquée : les paramètres d'une méthode
+    // privée sont renommés, ASP.NET Core ne peut plus les relier et l'API refuse de démarrer). Règle : RoutesObfuscationTests.
     internal static void MapFluxPostes(this RouteGroupBuilder caisse) =>
-        caisse.MapGet("/evenements", OuvrirAsync).ExigerConnexion();
+        caisse.MapGet("/evenements", (HttpContext ctx, DiffuseurCaisse diffuseur, ILoggerFactory journaux) => OuvrirAsync(ctx, diffuseur, journaux))
+            .ExigerConnexion();
 
     private static async Task OuvrirAsync(HttpContext ctx, DiffuseurCaisse diffuseur, ILoggerFactory journaux)
     {

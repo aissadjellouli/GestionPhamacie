@@ -14,7 +14,8 @@ public class FluxPostesTests
     {
         var flux = Lire("Pharma.Api", "Endpoints", "FluxPostes.cs");
         Assert.Contains("public const string Route = \"/api/caisse/evenements\";", flux);
-        Assert.Contains("caisse.MapGet(\"/evenements\", OuvrirAsync).ExigerConnexion();", flux);
+        // Lambda (jamais la méthode privée : paramètres renommés par l'obfuscation, RoutesObfuscationTests), connexion exigée
+        Assert.Matches(@"caisse\.MapGet\(""/evenements"", \(HttpContext ctx, DiffuseurCaisse diffuseur, ILoggerFactory journaux\) => OuvrirAsync\(ctx, diffuseur, journaux\)\)\s*\.ExigerConnexion\(\);", flux);
         Assert.Contains("$\"event: {kv.Key}\\ndata: {kv.Value.ToString(CultureInfo.InvariantCulture)}\\n\\n\"", flux);
         // Fermé au plus tard à l'expiration du jeton et toutes les 10 minutes : la reconnexion revérifie preuve, jeton, compte, poste
         Assert.Contains("fin.CancelAfter(Duree(ctx.User, DateTimeOffset.UtcNow));", flux);

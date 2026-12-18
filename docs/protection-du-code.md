@@ -386,6 +386,13 @@ nouvel enregistrement non public apparaît sans l'attribut dans un fichier qui m
 **Limites de la règle** : elle ne voit que les enregistrements déclarés en début de ligne ; une classe non publique à constructeur
 paramétré relue depuis du JSON n'est pas détectée (aucune trouvée à ce jour) ; seul l'essai du § 9.6 prouve le résultat.
 
+**Routes de l'API (constaté le 2026-12-18, livraison de production 18c en machine virtuelle)** : l'API obfusquée refusait de démarrer
+(« An item with the same key has already been added », `RequestDelegateFactory`). Cause : la route des événements de caisse
+(`FluxPostes`, ajoutée le 2026-11-29, après l'essai du § 9.8) était branchée sur une **méthode privée nommée** ; l'outil renomme les
+paramètres des méthodes non publiques, alors qu'ASP.NET Core relie les paramètres d'une route **par leur nom**. Les lambdas gardent les
+leurs (essai du § 9.8). Règle : une route a toujours une **lambda** pour traitement, jamais un nom de méthode ; figée par
+`RoutesObfuscationTests`. Leçon : une livraison obfusquée se démarre réellement (§ 9.6) avant d'être remise, à chaque version.
+
 ### 9.8 Résultat de l'essai après correctif (2026-11-27 au soir, outil en version complète)
 
 - Livraison refabriquée, 7 assemblys obfusqués avec `-licensed` (54 s au total), API témoin et API obfusquée sur la même base jetable,

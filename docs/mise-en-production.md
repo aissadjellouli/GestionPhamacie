@@ -821,6 +821,11 @@ Les publications étant autonomes (.NET inclus), Windows Update ne corrige **pas
   - Utiliser le dossier `Api` préparé à l'étape 1 (clé USB).
   - Renommer l'ancien dossier (`C:\Program Files\Tracodex\Api` devient `Api_ancien`) pour pouvoir revenir en arrière. Copier le nouveau dossier à la place.
   - `appsettings.Https.json` n'est pas dans le dossier publié : **vérifier qu'il est recopié** depuis `Api_ancien` si absent. Les variables d'environnement restent en place.
+  - **Livraison signée (2026-12-18)** : remplacer **en même temps**, depuis la même livraison, le dossier `scripts` (`C:\Program Files\Tracodex\scripts`
+    devient `scripts_ancien`) et le manifeste (`manifeste-livraison.json` et `.sig` dans `C:\Program Files\Tracodex`, anciens renommés). Au
+    démarrage, l'API contrôle `Api` **et** `scripts` contre ce manifeste : un seul des trois venant d'une autre livraison, et elle refuse de
+    démarrer. Puis, depuis `C:\Program Files\Tracodex` : `.\scripts\verifier_livraison.ps1` (attendu `[OK] Livraison conforme au manifeste
+    signé`), puis `.\scripts\verifier_livraison.ps1 -Proteger` (étape 4.2).
 - [ ] **12.** Démarrer le service et vérifier. **Où** : PC serveur. **Compte** : administrateur Windows.
   ```powershell
   Start-Service "Tracodex API"
@@ -828,7 +833,7 @@ Les publications étant autonomes (.NET inclus), Windows Update ne corrige **pas
   (Invoke-WebRequest http://localhost:5080/api/healthcheck -UseBasicParsing).StatusCode
   ```
   - **Attendu** : `Running`, et `200`.
-  - **Si échec** : journal du serveur (annexe, dépannage). Pour revenir en arrière : arrêter le service, remettre `Api_ancien` à la place de `Api`, redémarrer. Les scripts de base déjà appliqués restent (ils sont sans perte).
+  - **Si échec** : journal du serveur (annexe, dépannage). Pour revenir en arrière : arrêter le service, remettre `Api_ancien` à la place de `Api`, **ainsi que `scripts_ancien` et l'ancien manifeste** (livraison signée : les trois vont ensemble), redémarrer. Les scripts de base déjà appliqués restent (ils sont sans perte).
 - [ ] **13.** Mettre à jour les postes. **Où** : chaque poste. **Compte** : administrateur Windows.
   - Fermer Tracodex Officine sur le poste, puis remplacer le dossier du poste par le dossier `Poste` préparé à l'étape 1 (clé USB). Les variables `TRACODEX_API` et `TRACODEX_POSTE` ne changent pas.
   - Si la nomenclature nationale a été mise à jour : Administration, Nomenclature, « Importer le fichier Excel… ». L'import remplace l'ancienne liste sans toucher au catalogue.
